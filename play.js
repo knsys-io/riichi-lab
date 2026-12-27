@@ -60,25 +60,61 @@ const Play=(()=>{
       <div class="lobby-options">${Blind.setup()}${Dojo.settings()}${House.panel()}</div>${Dojo.ladder()}${personalities()}
       <p>Full matches start with you as East. You can change coach visibility during play.</p>`;
   }
+  // Keep inline single-hand reviews independent of a previous-match dialog.
+  const reviews={};
   function matchReview(history,quick=false){
     const notes=history.flatMap(h=>h.notes||[]);
     const count=level=>notes.filter(n=>n.level===level).length;
     const describe=r=>M.name(r.tile)+' · '+(r.steps?r.steps+' shanten':'Tenpai')+' · '+r.outs+' improving copies · '+r.risk+' risk'+(r.furiten?' · Furiten':'')+(r.bonus?' · Loses '+r.bonus+' dora':'')+(r.after!=null?' · '+r.after+' follow-up copies':'')+(r.points!=null?' · '+number(r.points)+' average points on wins · '+r.ron+' ron copies':'');
     const entries=history.flatMap((h,i)=>(h.notes||[]).map((n,j)=>({n,film:h.film,label:h.round+' · '+h.honba+' honba · Move '+(j+1)})));
     entries.forEach((entry,id)=>entry.id=id);
-    const row=({n,label,film,id},i)=>`<details data-move="${id}" class="move-review" ${quick&&i===0&&focus.length?'open':''}><summary><small>${label} · ${n.independent?'Solo':'Guided'}</small><br>
-      <strong>${n.level}</strong> · ${n.move} ${M.name(n.tile)}</summary>
-      ${zone(n.hand)}${n.melds.length?'<p>Calls · '+n.melds.map(format).join(' ')+'</p>':''}
-      ${n.actual?'<p><b>Played</b> · '+describe(n.actual)+'</p>':''}
-      ${n.other?'<p><b>Alternative</b> · '+describe(n.other)+'</p>':''}
-      <p>${n.reason}</p><div class="film-tools">${film&&Number.isInteger(n.frame)&&saved.films?.some(m=>m.hands.some(h=>h.id===film))?btn('film-open_'+film+'_'+n.frame,'Replay this move','text-btn')+btn('film-compare_'+film+'_'+n.frame,'Estimate point cost','text-btn'):''}${Books.related(n)}</div></details>`;
-    const focus=entries.filter(({n})=>!Report.good(n));
+    const scope=quick?'quick':'dialog',misses=Report.ranked(entries);
     const rest=entries.filter(({n})=>Report.good(n));
-    return `<div class="guide">${Report.panel(entries)}${Replay.assignment(entries)}<h3>${count('Blunder')} blunders · ${count('Risky push')} risky pushes</h3>
+    const filters=Report.filters(misses);
+    let category='all',order='priority';
+    function answer({n}){
+      return `<p><b>You played</b> · ${n.move} ${M.name(n.tile)} · ${n.level}</p>
+        ${zone(n.hand||[])}${n.melds?.length?'<p>Calls · '+n.melds.map(format).join(' ')+'</p>':''}
+        ${n.actual?'<p><b>Played</b> · '+describe(n.actual)+'</p>':''}
+        ${n.other?'<p><b>Recorded alternative</b> · '+describe(n.other)+'</p>':''}
+        <p>${n.reason||''}</p>${Books.related(n)}`;
+    }
+    function row(entry,i){
+      const {n,label,id}=entry,level=Report.band(n);
+      return `<article class="move-review retry-card" data-move="${id}">
+        <small>${label} · ${n.independent?'Solo':'Guided'}</small>
+        <h4><span class="severity" data-level="${level}">${level}</span> ${i+1}. ${Report.concepts[Report.concept(n)][0]}</h4>
+        <div class="film-tools">${Replay.reviewActions(entry)}</div>
+        <div id="answer-${scope}-${id}" aria-live="polite">${action('inspect_'+scope+'_'+id,'Reveal answer','text-btn')}</div>
+      </article>`;
+    }
+    function list(){
+      const shown=Report.ranked(entries,category,order);
+      const choices=(items,active)=>items.map(([key,label])=>
+        '<button type="button" '+(key==='all'?'data-review-all ':'')+'aria-pressed="'+(key===active)+'" data-action="play-sort_'+scope+'_'+key+'">'+label+'</button>').join('');
+      return '<div class="review-options" role="group" aria-label="Sort decisions">'+choices([['priority','Highest priority'],['time','Chronological']],order)+'</div>'+
+        '<div class="review-options" role="group" aria-label="Filter mistakes">'+choices(filters,category)+'</div>'+
+        '<p aria-live="polite">'+shown.length+' of '+misses.length+' flagged decisions</p>'+
+        Replay.assignment(entries,category,order)+shown.map(row).join('');
+    }
+    reviews[scope]=(command,key)=>{
+      if(command==='inspect'){
+        const box=$('answer-'+scope+'-'+key);
+        if(box&&entries[key])box.innerHTML=answer(entries[key])+Replay.recordedComparison(entries[key]);
+        return;
+      }
+      if(key==='priority'||key==='time')order=key;
+      else if(filters.some(([id])=>id===key))category=key;
+      const block=$('review-'+scope);
+      if(!block)return;
+      block.innerHTML=list();
+      block.querySelector?.('[data-action="play-sort_'+scope+'_'+key+'"]')?.focus({preventScroll:true});
+    };
+    return `<div class="guide">${Report.panel(entries)}<h3>${count('Blunder')} blunders · ${count('Risky push')} risky pushes</h3>
       <p>${notes.filter(n=>n.independent).length} of ${notes.length} decisions made with the coach hidden. Forced discards are skipped.</p>
-      <p>These estimates use what you could see at the time. A blunder means passing a win, losing shanten, or losing at least half your improving copies (four or more). Aiming for a specific yaku or placement can justify a different move.</p>
-      ${focus.sort((a,b)=>Report.severity(b.n)-Report.severity(a.n)).map(row).join('')||'<p>'+(notes.length?'No moves flagged.':'No decisions recorded yet.')+'</p>'}
-      ${rest.length?'<details><summary>Other moves and trade-offs ('+rest.length+')</summary>'+rest.map(entry=>row(entry)).join('')+'</details>':''}</div>`;
+      <div id="review-${scope}">${misses.length?list():notes.length?'No moves flagged.':'No decisions recorded yet.'}</div>
+      ${rest.length?'<details><summary>Other moves and trade-offs ('+rest.length+')</summary>'+rest.map(e=>
+        '<details class="move-review" data-move="'+e.id+'"><summary>'+e.label+' · '+e.n.level+'</summary>'+answer(e)+Replay.reviewActions(e)+'</details>').join('')+'</details>':''}</div>`;
   }
   function result(g){
     const r=g.result,s=r.nagashi?null:r.score,who=G.roster(g)[r.winner],p=g.players[r.winner];
@@ -273,6 +309,10 @@ const Play=(()=>{
     commit();
   }
   function handle(a){
+    if(a.startsWith('sort_')||a.startsWith('inspect_')){
+      const [command,scope,key]=a.split('_');
+      return reviews[scope]?.(command,key);
+    }
     const g=saved.match;
     Felt.unlock();
     if(a==='physical'||a==='unsorted'){saved[a]=!saved[a];persist();return paint();}

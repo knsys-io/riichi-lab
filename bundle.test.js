@@ -81,6 +81,202 @@ test('tobi presets, custom toggle and existing settings',()=>{
   run("House.handle('classic')");
   assert.ok(!run('saved.rules.tobi'));
 });
+function retryFixture(hand='3456m1135p126679s'){
+  const h=portableHarness(),run=h.open(()=>0);
+  run(`const reviewGame=saved.match=Match.create(4,()=>.42,false);
+    reviewGame.players[0].hand=M.parse('${hand}');
+    reviewGame.dead[4]=32;
+    Replay.capture(reviewGame);
+    const candidates=Match.analyze(reviewGame,0),bestCut=candidates[0].tile,badCut=candidates.at(-1).tile;
+    Match.reviewMove(reviewGame,true,{type:'Discard',tile:badCut},candidates);
+    Object.assign(reviewGame.notes[0],{level:'Blunder',reason:'ORIGINAL_EXPLANATION'});
+    reviewGame.log.push('FUTURE_DISCARD');
+    Match.finish(reviewGame);Replay.capture(reviewGame);
+    const item=saved.redo[0],recordedHand=saved.films[0].hands[0];
+    saved.lastReview=reviewGame.history;
+    const retryNow=()=>Replay.handle('attempt_'+item.id);
+    const answerWith=t=>{Replay.handle('tile_'+t);Replay.handle('discard')};
+    persist()`);
+  return {...h,run};
+}
+const hiddenReview=/ORIGINAL_EXPLANATION|FUTURE_DISCARD|You played|Balanced ·|bot-rack|film-outlook|film-simulate|frame-slider/;
+test('interactive ranked review launches a retry without showing answers in the report',()=>{
+  const {run}=retryFixture();
+  run("click('previous')");
+  const text=run('modal.innerHTML');
+  assert.doesNotMatch(text,/ORIGINAL_EXPLANATION|→ 3m|<b>Alternative/);
+  assert.match(text,/Highest priority/);
+  run("click('sort_dialog_time');click('sort_dialog_critical')");
+  const filtered=run("$('review-dialog').innerHTML");
+  assert.match(filtered,/aria-pressed="true" data-action="play-sort_dialog_time"/);
+  assert.match(filtered,/aria-pressed="true" data-action="play-sort_dialog_critical"/);
+  assert.doesNotMatch(filtered,/ORIGINAL_EXPLANATION/);
+  const retry=text.match(/film-(attempt_[0-9_]+)/);
+  assert.ok(retry);
+  run("click('"+retry[1]+"','film')");
+  assert.match(run('page.innerHTML'),/What would you do/);
+});
+test('interactive quick review and normal replay gate flagged explanations',()=>{
+  const {run}=retryFixture();
+  run("reviewGame.length=1;go('play')");
+  assert.doesNotMatch(run('page.innerHTML'),/ORIGINAL_EXPLANATION/);
+  run("Replay.handle('open_'+recordedHand.id)");
+  assert.doesNotMatch(run('page.innerHTML'),/ORIGINAL_EXPLANATION|Balanced ·|You played/);
+  run("Replay.handle('answer')");
+  assert.match(run('page.innerHTML'),/ORIGINAL_EXPLANATION/);
+});
+test('interactive retry hides future information, opponent tiles and recommendation while selecting',()=>{
+  const {run}=retryFixture();
+  run("retryNow();Replay.handle('tile_'+badCut);Replay.handle('reveal');Replay.handle('outlook')");
+  assert.match(run('page.innerHTML'),/Reveal answer/);
+  assert.doesNotMatch(run('page.innerHTML'),hiddenReview);
+  assert.equal(run('item.stage'),0);
+});
+test('interactive correct discard earns exactly one scheduled success',()=>{
+  const {run,open}=retryFixture();
+  run("retryNow();answerWith(bestCut);Replay.handle('discard')");
+  assert.match(run('page.innerHTML'),/Good choice/);
+  assert.equal(open(()=>0)('saved.redo[0].stage'),1);
+  assert.equal(run('saved.conceptPractice[Report.concept(item.n)].attempts'),1);
+});
+test('interactive equivalent alternate discard receives credit',()=>{
+  const {run}=retryFixture();
+  run("retryNow();answerWith(candidates[1].tile)");
+  assert.equal(run('candidates[0].plan.rating'),run('candidates[1].plan.rating'));
+  assert.match(run('page.innerHTML'),/Good choice/);
+});
+test('interactive incorrect retry reveals feedback, leaving the original match intact',()=>{
+  const {run}=retryFixture();
+  run('const priorMatch=JSON.stringify(saved.match);retryNow();answerWith(badCut)');
+  assert.match(run('page.innerHTML'),/Review this move/);
+  assert.match(run('page.innerHTML'),/ORIGINAL_EXPLANATION/);
+  assert.equal(run('item.stage'),0);
+  assert.equal(run('JSON.stringify(saved.match)'),run('priorMatch'));
+});
+test('interactive reveal earns no mastery even at the final stage',()=>{
+  const {run}=retryFixture();
+  run("item.stage=4;const beforeReveal=JSON.stringify(saved);retryNow();Replay.handle('answer');answerWith(bestCut)");
+  assert.match(run('page.innerHTML'),/Answer revealed/);
+  assert.match(run('page.innerHTML'),/ORIGINAL_EXPLANATION/);
+  assert.equal(run('JSON.stringify(saved)'),run('beforeReveal'));
+});
+test('interactive legacy archive fallback works without scheduling a mastered move',()=>{
+  const {run}=retryFixture();
+  run("saved.redo=[];delete recordedHand.deal;delete recordedHand.rules;retryNow();answerWith(bestCut)");
+  assert.match(run('page.innerHTML'),/schedule unchanged/);
+  assert.equal(run('saved.redo.length'),0);
+  run("saved.films=[];click('previous')");
+  assert.doesNotMatch(run('modal.innerHTML'),/film-attempt/);
+  assert.match(run('modal.innerHTML'),/Reveal answer/);
+});
+test('interactive rotated archive retries from a backed-up snapshot with legal red-five choices',()=>{
+  const {run,open}=retryFixture('34056m1135p12669s');
+  run("saved.films=[];item.snapshot.frames[0][8]=String.fromCharCode(65+4);Object.assign(saved,Backup.decode(Backup.encode(saved)).data);persist()");
+  const restored=open(()=>0);
+  restored("click('previous');Replay.handle('attempt_'+saved.redo[0].id)");
+  const html=restored('page.innerHTML');
+  const button=id=>html.match(new RegExp('<button[^>]*data-action="film-tile_'+id+'"[^>]*>'))[0];
+  for(const id of [4,34])assert.match(button(id),/ disabled/);
+  assert.doesNotMatch(button(2),/ disabled/);
+  assert.doesNotMatch(html,hiddenReview);
+});
+test('interactive next retry clears feedback and selection',()=>{
+  const {run}=retryFixture();
+  run("const secondRetry=structuredClone(item);secondRetry.id='876_0_0';saved.redo.push(secondRetry);Replay.handle('assignment_'+item.id+'x'+secondRetry.id);Replay.handle('tile_'+badCut);Replay.handle('answer')");
+  assert.match(run('page.innerHTML'),/Next position/);
+  assert.equal(run('item.stage'),0);
+  assert.match(run('page.innerHTML'),/Answer revealed/);
+  run("Replay.handle('next')");
+  assert.match(run('page.innerHTML'),/Select a discard/);
+  assert.doesNotMatch(run('page.innerHTML'),hiddenReview);
+  assert.equal(run('secondRetry.stage'),0);
+});
+
+test('comparison renders the evaluated two-draw probabilities and exact lost tiles only after submission',()=>{
+  const {run}=retryFixture();
+  run("retryNow();Replay.handle('tile_'+M.parse('9s')[0])");
+  assert.doesNotMatch(run('page.innerHTML'),/cut-comparison|Historical coach/);
+  run("Replay.handle('discard')");
+  const html=run('page.innerHTML');
+  assert.match(html,/cut-comparison/);
+  assert.equal((html.match(/data-review-cut=/g)||[]).length,3);
+  // This match has one visible indicator, unlike the standalone R25 exercise.
+  for(const [cut,advance,twice] of [['9s',34,1.5],['3m',36.2,1.9]]){
+    const card=html.split('data-review-cut="'+cut+'"')[1].split('</article>')[0];
+    assert.ok(card.includes(advance+'%')&&card.includes(twice+'%'),cut);
+  }
+  for(const d of run("Decision.backfire(candidates.find(r=>r.tile===M.parse('9s')[0]),candidates[0]).lost"))
+    assert.ok(html.includes(run('M.code('+d.tile+')')+' × '+d.left));
+});
+test('comparison shows opponent-specific defense, dora and winning value without invented probabilities',()=>{
+  const {run}=retryFixture('88m456m678p667889s');
+  run("retryNow();answerWith(bestCut)");
+  const html=run('page.innerHTML');
+  for(const label of ['Risk by opponent','Dora kept','Average payment','Legal ron copies'])assert.ok(html.includes(label),label);
+  assert.ok(html.includes(run("number(candidates[0].plan.wait.points)")));
+  assert.ok(html.includes(run('candidates[0].risks[0].reason')));
+  assert.doesNotMatch(html,/NaN|undefined%/);
+});
+test('comparison separates saved and current advice without modifying the recording or practice branch',()=>{
+  const {run}=retryFixture();
+  run("recordedHand.notes[0].recommended=M.parse('9s')[0];const intact=JSON.stringify(saved.films);click('archive'+saved.films[0].id);click('inspect_dialog_0')");
+  const html=run("$('answer-dialog-0').innerHTML");
+  assert.match(html,/Historical coach · 9s/);
+  assert.match(html,/Current coach · 3m/);
+  run("modal.close();Replay.handle('open_'+recordedHand.id);Replay.handle('answer');Replay.handle('branch');Replay.handle('tile_'+bestCut);Replay.handle('discard')");
+  assert.match(run('page.innerHTML'),/Practice hand/);
+  assert.equal(run('JSON.stringify(saved.films)'),run('intact'));
+});
+test('comparison legacy recording with missing advice still displays a live evaluation',()=>{
+  const {run}=retryFixture();
+  run("saved.redo=[];delete recordedHand.deal;delete recordedHand.notes[0].recommended;delete recordedHand.notes[0].other;retryNow();Replay.handle('tile_'+bestCut);Replay.handle('answer')");
+  assert.match(run('page.innerHTML'),/Historical coach · Not recorded/);
+  assert.match(run('page.innerHTML'),/Current coach · 3m/);
+  assert.equal((run('page.innerHTML').match(/data-review-cut=/g)||[]).length,2);
+});
+test('comparison survives archive rotation from the retry snapshot alone',()=>{
+  const {run,open}=retryFixture();
+  run('saved.films=[];persist()');
+  const again=open(()=>0);
+  again("Replay.handle('daily');Replay.handle('answer')");
+  assert.match(again('page.innerHTML'),/cut-comparison/);
+  assert.match(again('page.innerHTML'),/Current coach · 3m/);
+  assert.equal(again('saved.films.length'),0);
+});
+test('comparison final scheduled success retires once and remains readable',()=>{
+  const {run,open}=retryFixture();
+  run("item.stage=4;retryNow();answerWith(bestCut);Replay.handle('discard');Replay.handle('answer')");
+  assert.match(run('page.innerHTML'),/cut-comparison/);
+  const again=open(()=>0);
+  assert.equal(again('saved.masteredMoves'),1);
+  assert.equal(again('saved.redo.length'),0);
+  assert.equal(again('saved.results.length'),1);
+});
+test('comparison backup import restores the review without storing transient comparison rows',async()=>{
+  const {run,open}=retryFixture();
+  run("retryNow();Replay.handle('answer');const exportText=Backup.encode(saved);modal.querySelector=()=>true;window.location={reload(){}}");
+  assert.doesNotMatch(run('exportText'),/cut-comparison|advancePairs/);
+  await run("Backup.choose({files:[{size:exportText.length,text:async()=>exportText}]})");
+  run("localStorage.removeItem(saveKey);Backup.handle('confirm')");
+  const restored=open(()=>0);
+  restored("Replay.handle('daily');Replay.handle('answer')");
+  assert.match(restored('page.innerHTML'),/cut-comparison/);
+  assert.equal(restored('saved.redo[0].stage'),0);
+});
+test('comparison profile switching isolates retries and mastery progress',()=>{
+  const {run,open,store}=retryFixture();
+  store.set('riichi-lab-players-v1',JSON.stringify({active:0,players:[{id:0,name:'A'},{id:1,name:'B'}]}));
+  run("retryNow();answerWith(bestCut);window.location={reload(){}};Profiles.handle('switch1')");
+  const other=open(()=>0);
+  assert.equal(other('saved.redo?.length||0'),0);
+  assert.doesNotMatch(other('page.innerHTML'),/ORIGINAL_EXPLANATION|cut-comparison/);
+  other("window.location={reload(){}};Profiles.handle('switch0')");
+  const again=open(()=>0);
+  assert.equal(again('saved.redo[0].stage'),1);
+  again("Replay.handle('attempt_'+saved.redo[0].id);Replay.handle('answer')");
+  assert.match(again('page.innerHTML'),/cut-comparison/);
+});
+
 function tobiHarness(){
   const harness=openingHarness();
   harness.run("g.rules.tobi=true;Replay.capture(g);Match.finish(g,0,true);Replay.capture(g)");
@@ -730,7 +926,9 @@ test('portable HTML starts, scores all nine drills and restores saved sessions',
   const after=open();
   after("go('play');click('previous')");
   assert.match(after('modal.innerHTML'),/Solo/);
-  assert.match(after('modal.innerHTML'),/could have declared tsumo/);
+  assert.doesNotMatch(after('modal.innerHTML'),/could have declared tsumo/);
+  after("click('inspect_dialog_0')");
+  assert.match(after("$('answer-dialog-0').innerHTML"),/could have declared tsumo/);
   after(`modal.close();saved.step=true;saved.match=Match.create(4,()=>.42);
     saved.match.players[0].hand=Scoring.example('pinfu').hand;
     saved.match.dead[4]=32;Play.open();

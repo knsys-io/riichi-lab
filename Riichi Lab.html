@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-+dej2nk+wECbjzrBxcM+2c6jI6nHztSo9UAkf9lTIas='; frame-src 'self' file:; connect-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Gjhk9Jj5AfwSKJP6v8Nf6adLZWH1B3ApGxc8Hx8lCWM='; frame-src 'self' file:; connect-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
   <title>Riichi Lab · Training</title>
   <style>*{box-sizing:border-box}
 :root{--ink:#192e2b;--muted:#60736f;--green:#096b58;--line:#e1e7e3;--pale:#e6f5ee;font:15px/1.45 "Segoe UI",system-ui,sans-serif;color:var(--ink);background:#f5f7f5}
@@ -1076,6 +1076,53 @@ button.nameplate:hover:not(:disabled),button.nameplate:focus-visible{background:
 @media(max-width:440px){.river-large small{font-size:10px}.river-large b{font-size:10px}}
 </style>
   <style>
+
+/* Post-match decisions use the current light or dark theme palette. */
+.review-options{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
+.review-options button{background:transparent;color:var(--ink);border:1px solid var(--line);padding:7px 12px;border-radius:16px;font:inherit;font-size:14px;cursor:pointer}
+.review-options button[aria-pressed=true]{background:var(--pale);border-color:var(--green);color:var(--green);font-weight:700}
+.retry-card{min-width:0;overflow-wrap:anywhere;padding:16px 0;scroll-margin-block:90px}
+.retry-card h4{display:flex;align-items:center;gap:8px;margin:6px 0;flex-wrap:wrap}
+.retry-card .film-tools{gap:6px;margin:8px 0}
+.retry-card .film-tools:empty{display:none}
+.retry-card small,.film-panel>small{display:block;color:var(--muted)}
+.severity{font-size:12px;border-radius:6px;padding:4px 8px;background:var(--pale);color:var(--green)}
+.severity[data-level="Critical"]{background:#ffebe8;color:#982d20}
+.severity[data-level="High"]{background:#fff2cf;color:#7e4600}
+.dark .severity[data-level="Critical"]{background:#542c2c;color:#ffb6ab}
+.dark .severity[data-level="High"]{background:#483818;color:#ffda8b}
+@media(max-width:600px){
+  .review-options button,.retry-card button,.film-panel button{min-height:44px;max-width:100%;white-space:normal}
+  .retry-card .film-tools .primary{flex:1 0 100%}
+  .review-options button{flex:auto}
+  .film-panel{min-width:0;overflow-wrap:anywhere}
+}
+
+.cut-comparison{margin:20px 0;padding:16px;border:1px solid var(--line);border-radius:16px;color:var(--ink);overflow-wrap:anywhere;scroll-margin-block:90px}
+.cut-comparison>h3,.review-cut h4,.review-cut h5{margin:0}
+.cut-comparison>p,.review-cut p{font-size:14px;line-height:1.55;margin:10px 0}
+.cut-advice{display:flex;gap:8px;flex-wrap:wrap}
+.cut-advice span{font-weight:650;background:var(--pale);color:var(--green);padding:5px 10px;border-radius:8px}
+.cut-advice span:first-child{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.review-cuts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,265px),1fr));gap:12px;align-items:start}
+.review-cut{min-width:0;padding:14px;border-radius:12px;border:1px solid var(--line);text-align:left}
+.review-cut .cut-heading{display:flex;align-items:center;gap:12px}
+.review-cut .cut-heading .tile{width:36px;flex:none}
+.review-cut h4{font-size:14px;line-height:1.5}
+.review-cut h4 b{font-size:18px;color:var(--green)}
+.review-cut h5{font-size:14px}
+.review-cut dl{margin:12px 0;font-size:14px}
+.review-cut dl div{display:flex;justify-content:space-between;gap:8px;align-items:baseline;padding:6px 0;border-bottom:1px solid var(--line)}
+.review-cut dt{color:var(--muted)}
+.review-cut dd{margin:0;text-align:right;font-weight:650;font-variant-numeric:tabular-nums}
+.review-cut summary{font-size:14px;color:var(--green);padding:10px 0;cursor:pointer}
+.review-cut ul{padding-left:18px;font-size:14px}
+@media(max-width:600px){
+  .cut-comparison{padding:10px;margin-bottom:calc(84px + env(safe-area-inset-bottom))}
+  .review-cut{padding:10px}
+  .review-cut summary{min-height:44px}
+}
+
 .cut-pair{margin:14px 0}
 .cut-view h3{font-size:15px;margin:10px 0 5px}
 .cut-view h3+h3{font-size:13px;font-weight:500}
@@ -5250,8 +5297,39 @@ const Report=(()=>{
     if(n.reach===false)return 'reach';
     return ({'Review call':'call','Dead wait':'waits',Furiten:'waits','Riichi choice':'reach','Hand value':'value',Dora:'value',Shape:'shape'})[n.level]||'speed';
   }
+  // Use only legal rows recomputed for this frame. A recorded recommendation
+  // is historical context, never a substitute for a missing current row.
+  function cuts(note,rows,retry){
+    if(!rows.length||!['Discard','Riichi'].includes(note?.move))return null;
+    const decision=typeof module==='undefined'?Decision:require('./decision');
+    const best=rows[0],byTile=new Map();
+    function add(id,role,reach){
+      const row=rows.find(r=>r.tile===id);
+      if(!row)return;
+      if(!byTile.has(id))byTile.set(id,{row,roles:[],backfire:row===best?null:decision.backfire(row,best)});
+      byTile.get(id).roles.push(role+(reach?' (riichi)':''));
+    }
+    add(note.tile,'Original',note.move==='Riichi');
+    if(retry)add(retry.tile,'Retry',retry.move==='Riichi');
+    add(best.tile,'Current coach',best.declare&&best.plan.wait?.lock);
+    const recorded=note.recommended??note.other?.tile;
+    const historical=Number.isInteger(recorded)&&recorded>=0&&recorded<=36?recorded:null;
+    return {historical,coach:best.tile,cuts:[...byTile.values()]};
+  }
   function severity(n){
     return (concept(n)==='win'?120:({Blunder:100,'Risky push':90,'Dead wait':80,Furiten:75,'Review call':65,'Riichi choice':60})[n.level]||50)+Math.min(9,(n.gap||0)/3);
+  }
+  const priority=(a,b)=>severity(b.n)-severity(a.n)||(b.n.gap||0)-(a.n.gap||0);
+  const band=n=>severity(n)>=90?'Critical':severity(n)>=65?'High':'Review';
+  function ranked(entries,category='all',order='priority'){
+    const rows=entries.filter(({n})=>measurable(n)&&!good(n)&&
+      (category==='all'||(category==='critical'?band(n)==='Critical':concept(n)===category)));
+    return order==='time'?rows:rows.sort(priority);
+  }
+  function filters(entries){
+    const topics=new Set(entries.map(e=>concept(e.n)));
+    return [['all','All mistakes'],['critical','Critical'],...Object.entries(concepts)
+      .filter(([key])=>topics.has(key)).map(([key,[name]])=>[key,name])];
   }
   function history(data,limit){
     const list=data.slice(-limit),counts={};
@@ -5276,10 +5354,9 @@ const Report=(()=>{
   }
   function highlights(misses){
     if(!misses.length)return '';
-    return '<h3>Critical moves</h3><div class="critical-list">'+misses.slice(0,3).map(({n,id,label},i)=>{
-      const [name,tip]=concepts[concept(n)];
-      return '<button class="review-link" data-action="report-'+id+'"><small>'+(i+1)+' · '+label+'</small><b>'+name+' · '+n.move+' '+M.code(n.tile)+(n.other?' → '+M.code(n.other.tile):'')+'</b><span>'+tip+'</span></button>';
-    }).join('')+'</div>';
+    return '<h3>Critical moves</h3><div class="critical-list">'+misses.slice(0,3).map(({n,id,label},i)=>
+      '<button class="review-link" data-action="report-'+id+'"><small>'+(i+1)+' · '+label+'</small><b>'+band(n)+' · '+concepts[concept(n)][0]+'</b></button>'
+    ).join('')+'</div>';
   }
   function analyze(entries){
     const samples=entries.filter(e=>measurable(e.n));
@@ -5288,8 +5365,7 @@ const Report=(()=>{
       const list=samples.filter(e=>typeof e.n[k]==='boolean');
       return {k,label,total:list.length,right:list.filter(e=>e.n[k]).length};
     });
-    const risk=severity;
-    const misses=samples.filter(e=>!good(e.n)).sort((a,b)=>risk(b.n)-risk(a.n)||(b.n.gap||0)-(a.n.gap||0));
+    const misses=ranked(samples);
     const strong=samples.filter(({n})=>good(n)&&n.level==='OK'&&(n.actual||n.calls)).sort((a,b)=>{
       const score=n=>Number(n.pressure===true)*4+Number(n.independent)*2+Number(n.reach===true)+Number(n.efficient===true)+Number(n.recommended===n.tile);
       return score(b.n)-score(a.n);
@@ -5306,7 +5382,7 @@ const Report=(()=>{
     if(!r.total)return '';
     const card=(title,e)=>e?'<button class="review-link" data-action="report-'+e.id+'"><small>'+title+' · '+e.label+'</small><b>'+e.n.move+' '+M.code(e.n.tile)+' · '+e.n.level+' '+icon('arrow')+'</b></button>':'';
     const trend=r.trend.map(e=>{
-      const title=e.label+' · '+e.n.move+' '+M.code(e.n.tile)+' · '+e.n.level+' · '+e.right+' / '+e.total;
+      const title=e.label+' · '+(good(e.n)?'Accepted':band(e.n))+' · '+e.right+' / '+e.total;
       return '<button type="button" data-action="report-'+e.id+'" title="'+title+'" aria-label="'+title+'" class="'+(good(e.n)?'hit':severity(e.n)>=90?'miss major':'miss')+'"><i style="height:'+Math.max(6,100*e.right/e.total)+'%"></i></button>';
     }).join('');
     const next=r.skill||Advanced.target().k;
@@ -5320,15 +5396,18 @@ const Report=(()=>{
       <div class="film-tools">${btn('advanced-'+next,'Practice '+Advanced.labels[next]+icon('arrow'),'text-btn')}</div></section>`;
   }
   function jump(button,id){
-    const target=button.closest('.guide')?.querySelector('[data-move="'+id+'"]');
+    const guide=button.closest('.guide');
+    const find=()=>guide?.querySelector('[data-move="'+id+'"]');
+    if(!find())guide?.querySelector('[data-review-all]')?.click();
+    const target=find();
     if(!target)return;
-    target.open=true;
+    if(target.tagName==='DETAILS')target.open=true;
     const group=target.parentElement.closest('details');
     if(group)group.open=true;
-    target.querySelector('summary').focus({preventScroll:true});
+    target.querySelector('summary,button')?.focus({preventScroll:true});
     target.scrollIntoView({block:'nearest'});
   }
-  return {analyze,panel,jump,concept,concepts,history,severity,good};
+  return {cuts,ranked,priority,band,filters,analyze,panel,jump,concept,concepts,history,severity,good};
 })();
 if(typeof module!=='undefined')module.exports=Report;
 
@@ -5413,7 +5492,7 @@ const Replay=(()=>{
       rules:t.rules,difficulty:t.difficulty??2,aka:!!t.aka,round:t.round,firstDealer:t.firstDealer,lineup:t.lineup,styles:t.styles,preferences:t.preferences,honba:t.honba,length:t.length};
   }
   const due=()=> (saved.redo||[]).filter(q=>q.due<=day()).sort((a,b)=>a.due.localeCompare(b.due)||
-    Number(b.n.level==='Blunder')-Number(a.n.level==='Blunder')||b.stage-a.stage);
+    Report.priority(a,b)||b.stage-a.stage);
   function focusTopics(){
     const weights={efficiency:1,defense:1,rules:1,waits:0,yaku:0,score:0,dora:0};
     for(const r of (saved.results||[]).slice(-20)){
@@ -5450,7 +5529,7 @@ const Replay=(()=>{
     const ids=new Set(recent.map(h=>h.recordId).filter(Boolean));
     const candidates=(saved.redo||[]).filter(q=>Report.concept(q.n)===k&&
       (ids.has(q.id.slice(0,q.id.lastIndexOf('_')))||(!q.recordId&&recent.length===(saved.results||[]).length)));
-    return candidates.reverse().sort((a,b)=>Report.severity(b.n)-Report.severity(a.n)).slice(0,5);
+    return Report.ranked(candidates.reverse(),k).slice(0,5);
   }
   function focusPlan(){
     const topics={win:['rules','waits'],defense:['defense'],shanten:['shanten','efficiency'],waits:['waits','rules'],call:['yaku','rules'],reach:['rules','waits'],value:['dora','yaku','score'],shape:['efficiency','waits'],speed:['efficiency','shanten']};
@@ -5525,11 +5604,11 @@ const Replay=(()=>{
     if(view!=='stats')go('stats');
     modal.close();window.scrollTo(0,0);
   }
-  let branch=null;
+  let branch=null,answerShown=false;
   function seek(j){
     branch=null;
     index=Math.max(0,Math.min(j,tape.frames.length-1));
-    focus=null;feedback=null;
+    focus=null;feedback=null;answerShown=false;
     position=restore(tape,index);
     refresh();
   }
@@ -5557,6 +5636,8 @@ const Replay=(()=>{
   const schedule=(q,ok)=>Mistakes.schedule(q,ok);
   function submit(action,k){
     if(!question||feedback)return;
+    const revealOnly=action==='answer';
+    if(!revealOnly&&!(calls.length?action==='call':action==='discard'||action==='reach'||winning&&action==='tsumo'))return;
     const best=rows[0],r=rows.find(x=>x.tile===focus);
     let ok,why;
     if(calls.length){
@@ -5569,15 +5650,19 @@ const Replay=(()=>{
     }else if(winning){
       ok=action==='tsumo';why='Declare tsumo before discarding. Your draw completes a legal win.';
     }else{
-      if(!r)return;
-      const close=best.plan.rating-r.plan.rating<1.5&&r.plan.dead===best.plan.dead&&r.furiten===best.furiten;
-      const reach=!!(r.declare&&r.plan.wait.lock);
+      if(!best||(!revealOnly&&(!r||action==='reach'&&!r.declare)))return;
+      const close=r&&best.plan.rating-r.plan.rating<1.5&&r.plan.dead===best.plan.dead&&r.furiten===best.furiten;
+      const reach=!!(r?.declare&&r.plan.wait.lock);
       ok=close&&reach===(action==='reach');
       why=(best.declare&&best.plan.wait.lock?'Riichi on ':'Discard ')+M.name(best.tile)+'. '+
-        (Decision.compare(best,r)||'This is the balanced recommendation.')+' '+(r.plan.wait?.reason||'');
+        (Decision.compare(best,revealOnly?null:r)||'This is the balanced recommendation.')+' '+(r?.plan.wait?.reason||'');
     }
-    Profiles.track();
-    feedback={ok,why,schedule:schedule(question,ok)};persist();
+    if(revealOnly){
+      feedback={revealed:true,why,schedule:'No practice credit. Schedule unchanged.'};
+    }else{
+      Profiles.track();
+      feedback={ok,why,retry:r&&!winning?{tile:r.tile,move:action==='reach'?'Riichi':'Discard'}:null,schedule:schedule(question,ok)};persist();
+    }
     paint();
   }
   function originalDeal(t,j){
@@ -5686,17 +5771,36 @@ const Replay=(()=>{
     focus=null;
     refresh();
   }
-  function assignment(entries){
-    const ids=new Set(entries.filter(e=>e.film&&flagged(e.n)).map(e=>e.film+'_'+e.n.frame));
-    const items=(saved.redo||[]).filter(q=>ids.has(q.id)).sort((a,b)=>Report.severity(b.n)-Report.severity(a.n));
-    const available=[...ids].filter(id=>saved.films?.some(f=>f.hands.some(h=>h.id===id.slice(0,id.lastIndexOf('_')))));
+  function source(id){
+    const split=id.lastIndexOf('_'),hand=id.slice(0,split),frame=Number(id.slice(split+1));
+    const tape=saved.films?.find(f=>f.hands.some(t=>t.id===hand))?.hands.find(t=>t.id===hand);
+    const savedItem=saved.redo?.find(q=>q.id===id);
+    const note=tape?.notes.find(n=>n.frame===frame);
+    // Mastered decisions can still be practised without adding a scheduled item.
+    const item=savedItem||(note&&tape.frames[frame]?{id,n:note,snapshot:{...tape,frames:[tape.frames[frame]]}}:null);
+    return {item,recorded:!!tape?.frames[frame]};
+  }
+  function reviewActions({film,n}){
+    if(!film||!Number.isInteger(n.frame)||n.frame<0)return '';
+    const id=film+'_'+n.frame,{item,recorded}=source(id);
+    return (flagged(n)&&item?button('attempt_'+id,'Retry decision','primary'):'')+
+      (recorded?button('open_'+id,'Replay this move')+button('compare_'+id,'Estimate point cost'):'');
+  }
+  function assignment(entries,category='all',order='priority'){
+    const ids=new Set(Report.ranked(entries,category,order).filter(e=>e.film&&Number.isInteger(e.n.frame)&&e.n.frame>=0)
+      .map(e=>e.film+'_'+e.n.frame));
+    const items=[],available=[];
+    for(const id of ids){
+      const {item,recorded}=source(id);
+      if(item)items.push(id);
+      if(recorded)available.push(id);
+    }
     const estimate=available.length?button('estimates_'+available.join('x'),'Estimate all flagged moves'):'';
     if(!items.length)return estimate;
-    const topics=[...new Set(items.map(q=>Report.concept(q.n)))];
-    const ordered=topics.map(k=>items.find(q=>Report.concept(q.n)===k));
-    const selected=[...new Set(ordered.concat(items))].slice(0,5);
-    return '<section class="assignment"><h3>Practice after this match</h3><p>'+ordered.slice(0,5).map(q=>Report.concepts[Report.concept(q.n)][0]).join(' · ')+'</p>'+
-      button('assignment_'+selected.map(q=>q.id).join('x'),'Retry '+selected.length+(selected.length===1?' decision':' decisions'),'primary')+estimate+'</section>';
+    const selected=items.slice(0,5);
+    return '<section class="assignment"><h3>Practice after this match</h3><p>Try the first '+selected.length+
+      ' in this list before seeing the answers.</p>'+
+      button('assignment_'+selected.join('x'),'Retry '+selected.length+(selected.length===1?' decision':' decisions'),'primary')+estimate+'</section>';
   }
   function timeline(){
     const end=tape.frames.length-1,ix=film.hands.indexOf(tape);
@@ -5722,11 +5826,58 @@ const Replay=(()=>{
       <div class="my-rack">${hand.map((x,j)=>'<button aria-label="'+M.name(x)+'" data-action="film-tile_'+x+'" class="'+(selected===j?'lift ':'')+(rows.length&&!g.called&&j===hand.length-1?'draw-gap':'')+'" '+(!rows.some(a=>a.tile===x)||feedback?'disabled':'')+'>'+tile(x)+'</button>').join('')}</div>
       <div class="match-moves">${actions}</div></section>`;
   }
-  function panel(n){
+  function cutCard({row:r,roles,backfire},g,coach){
+    const {future,wait,kept,goals}=r.plan;
+    const metric=(label,value)=>'<div><dt>'+label+'</dt><dd>'+value+'</dd></div>';
+    const copies=list=>list.map(d=>M.code(d.tile)+' × '+d.left).join(', ')||'None';
+    const draws=r.tile===coach?'':!backfire?
+      '<p>Different shanten. Improving draws have different targets.</p>':
+      '<h5>Backfire vs '+M.code(coach)+'</h5><p><b>Lost</b> · '+copies(backfire.lost)+
+      '<br><b>Gained</b> · '+copies(backfire.gained)+'</p>';
+    const risks=r.risks.map((risk,j)=>'<li>'+Match.roster(g)[j+1]+' · '+M.label(risk.value)+' · '+risk.reason+'</li>').join('');
+    const value=wait?metric('Legal ron copies',wait.ron)+metric('Tsumo copies',wait.draw)+
+      metric('Average payment',wait.points?number(wait.points)+' pts':'No legal win'):
+      future?.points?metric('Avg. winning self-draw',number(future.points)+' pts'):'';
+    const route=goals[0];
+    return '<article class="review-cut" data-review-cut="'+M.code(r.tile)+'"><div class="cut-heading">'+tile(r.tile)+
+      '<h4>'+roles.join(' + ')+'<br><b>'+M.code(r.tile)+'</b></h4></div><dl>'+
+      metric('Distance',progress(r))+metric('Improving copies',r.ukeire)+
+      (future?metric('Avg. next copies',future.after)+metric('Improve at least once',future.advance+'%')+
+        metric('Improve twice',future.twice+'%'):'')+
+      metric('Estimated risk',M.label(r.danger))+metric('Dora kept',kept)+value+'</dl>'+
+      (r.furiten?'<p>Furiten blocks ron.</p>':'')+
+      (wait?.action?'<p>'+wait.action+' · '+wait.reason+'</p>':'')+
+      (route?'<p>Possible route · '+route.name+' ('+route.steps+' shanten, '+route.han+' han)</p>':'')+
+      draws+'<details><summary>Risk by opponent</summary><ul>'+risks+'</ul></details>'+
+      '<details><summary>Improving tiles</summary><p>'+copies(r.draws)+'</p></details></article>';
+  }
+  function cutPanel(n,g,options,retry){
+    const view=Report.cuts(n,options,retry);
+    if(!view)return '';
+    const {historical,coach,cuts}=view;
+    const old=historical==null?'Not recorded':M.code(historical);
+    return '<section class="cut-comparison" tabindex="-1"><h3>Compare discards</h3>'+
+      '<p class="cut-advice"><span>Historical coach · '+old+'</span><span>Current coach · '+M.code(coach)+'</span></p>'+
+      '<p>All cards use the current Balanced evaluation of the recorded position. '+
+      (cuts.some(c=>c.row.plan.future)?'Two-draw estimates count unseen tiles without replacement. Improving twice also counts toward improving at least once. ':'')+
+      'Risk is an estimate, not a deal-in probability.</p>'+
+      '<div class="review-cuts">'+cuts.map(c=>cutCard(c,g,coach)).join('')+'</div></section>';
+  }
+  function recordedComparison({film,n}){
+    if(!film||!Number.isInteger(n.frame)||!['Riichi','Discard'].includes(n.move))return '';
+    const {item}=source(film+'_'+n.frame);
+    if(!item)return '';
+    const g=restore(item.snapshot,0);
+    if(g.turn!==0||g.phase!=='turn'||Match.win(g,0,true)?.valid)return '';
+    return cutPanel(n,g,Match.analyze(g,0));
+  }
+  function panel(n,hasComparison){
     if(branch)return practicePanel();
-    if(question&&!feedback)return '<h2>What would you do?</h2><p>Use the board to choose a move. Try to balance speed, safety and value.</p><p>Positions left · '+(queue.length+1)+'</p><p>Scheduled successes · '+question.stage+' / 5</p>';
-    let out=feedback?'<h2>'+(feedback.ok?'Good choice':'Review this move')+'</h2><p>'+feedback.why+'</p><p>'+feedback.schedule+'</p>'+
+    if(question&&!feedback)return '<h2>What would you do?</h2><p>Use the board to choose a move. Try to balance speed, safety and value.</p><p>Positions left · '+(queue.length+1)+'</p>'+(question.stage==null?'':'<p>Scheduled successes · '+question.stage+' / 5</p>')+button('answer','Reveal answer')+'<small>Revealing skips practice credit.</small>';
+    if(!question&&n&&flagged(n)&&!answerShown)return '<h2>Revisit this decision</h2><p>Try the position before checking the original move.</p>'+button('retry','Retry this move','primary')+button('answer','Reveal answer');
+    let out=feedback?'<h2>'+(feedback.revealed?'Answer revealed':feedback.ok?'Good choice':'Review this move')+'</h2><p>'+feedback.why+'</p><p>'+feedback.schedule+'</p>'+
       (queue.length?button('next','Next position','primary'):btn('go-stats','Finish practice','primary')):'';
+    if(hasComparison)out+=button('cuts','Compare discards ↓','primary');
     if((rows.length||calls.length)&&(!question||feedback))out+=button('simulate','Simulation Lab','text-btn');
     if(!question&&(rows.length||calls.length))out+=button('branch','Play from here','primary')+'<p>Try another move with '+(tape.deal?'the recorded wall':'a shuffled wall for this older replay')+'. Your recording stays unchanged.</p>';
     if(n){
@@ -5749,16 +5900,24 @@ const Replay=(()=>{
   }
   function paint(){
     const n=question?.n||tape.notes.find(x=>x.frame===index);
+    const comparison=!branch&&!winning&&rows.length&&(question?feedback:answerShown)
+      ?cutPanel(n,position,rows,feedback?.retry):'';
     page.innerHTML=`<div class="title game-title"><h1>${branch?'Practice hand':question?'Retry':'Replay'} <small>· ${tape.title}</small></h1>
       <div>${btn('progress-matches','Match stats','text-btn')}${btn('go-play','Back to play','text-btn')}</div></div>
       ${branch?practiceTools():question?'':timeline()}${tape.partial?'<p>Recording begins when this hand was resumed.</p>':''}
-      <div class="match-layout"><div>${board(n)}</div><aside class="panel block film-panel">${panel(n)}</aside></div>`;
+      <div class="match-layout"><div>${board(n)}</div><aside class="panel block film-panel">${panel(n,!!comparison)}</aside></div>${comparison}`;
   }
   function handle(arg){
     const [action,...parts]=arg.split('_'),[k,i]=parts.map(Number);
+    if(action==='cuts')return page.querySelector('.cut-comparison')?.focus();
     if(action==='estimates')return SimulationLab.review(arg.slice(10).split('x'));
+    if(action==='attempt'){
+      const {item}=source(arg.slice(8));
+      if(item)return start([item]);
+      return go('stats');
+    }
     if(action==='assignment'){
-      const items=arg.slice(11).split('x').map(id=>saved.redo?.find(q=>q.id===id)).filter(Boolean);
+      const items=arg.slice(11).split('x').map(id=>source(id).item).filter(Boolean);
       if(items.length)return start(items);
       return go('stats');
     }
@@ -5783,15 +5942,17 @@ const Replay=(()=>{
     }
     if(action==='branch'&&!question&&!branch&&(rows.length||calls.length))return beginPractice();
     if(branch&&action!=='tile')return practiceMove(action,k);
-    if(action==='tile'){focus=k;return paint();}
+    if(action==='tile'){
+      if(!feedback&&rows.some(r=>r.tile===k)){focus=k;paint();}
+      return;
+    }
     if(question)return submit(action,k);
+    if(action==='answer'){answerShown=true;return paint();}
     if(action==='reveal'){reveal=!reveal;return paint();}
     if(action==='seek')return seek(k);
     if(action==='retry'){
-      const q=saved.redo?.find(x=>x.id===tape.id+'_'+index);
-      const n=tape.notes.find(x=>x.frame===index);
-      if(q)return start([q]);
-      question={n,stage:3};reveal=false;return seek(index);
+      const {item}=source(tape.id+'_'+index);
+      if(item)return start([item]);
     }
     if(action==='step'){
       const j=index+(parts[0]==='back'?-1:1),ix=film.hands.indexOf(tape);
@@ -5800,7 +5961,7 @@ const Replay=(()=>{
       return seek(j);
     }
   }
-  return {assignment,capture,restore,originalDeal,handle,dashboard,daily,resultLinks,seek,focusTopics,focusPlan};
+  return {recordedComparison,reviewActions,assignment,capture,restore,originalDeal,handle,dashboard,daily,resultLinks,seek,focusTopics,focusPlan};
 })();
 
 ;
@@ -9388,25 +9549,61 @@ const Play=(()=>{
       <div class="lobby-options">${Blind.setup()}${Dojo.settings()}${House.panel()}</div>${Dojo.ladder()}${personalities()}
       <p>Full matches start with you as East. You can change coach visibility during play.</p>`;
   }
+  // Keep inline single-hand reviews independent of a previous-match dialog.
+  const reviews={};
   function matchReview(history,quick=false){
     const notes=history.flatMap(h=>h.notes||[]);
     const count=level=>notes.filter(n=>n.level===level).length;
     const describe=r=>M.name(r.tile)+' · '+(r.steps?r.steps+' shanten':'Tenpai')+' · '+r.outs+' improving copies · '+r.risk+' risk'+(r.furiten?' · Furiten':'')+(r.bonus?' · Loses '+r.bonus+' dora':'')+(r.after!=null?' · '+r.after+' follow-up copies':'')+(r.points!=null?' · '+number(r.points)+' average points on wins · '+r.ron+' ron copies':'');
     const entries=history.flatMap((h,i)=>(h.notes||[]).map((n,j)=>({n,film:h.film,label:h.round+' · '+h.honba+' honba · Move '+(j+1)})));
     entries.forEach((entry,id)=>entry.id=id);
-    const row=({n,label,film,id},i)=>`<details data-move="${id}" class="move-review" ${quick&&i===0&&focus.length?'open':''}><summary><small>${label} · ${n.independent?'Solo':'Guided'}</small><br>
-      <strong>${n.level}</strong> · ${n.move} ${M.name(n.tile)}</summary>
-      ${zone(n.hand)}${n.melds.length?'<p>Calls · '+n.melds.map(format).join(' ')+'</p>':''}
-      ${n.actual?'<p><b>Played</b> · '+describe(n.actual)+'</p>':''}
-      ${n.other?'<p><b>Alternative</b> · '+describe(n.other)+'</p>':''}
-      <p>${n.reason}</p><div class="film-tools">${film&&Number.isInteger(n.frame)&&saved.films?.some(m=>m.hands.some(h=>h.id===film))?btn('film-open_'+film+'_'+n.frame,'Replay this move','text-btn')+btn('film-compare_'+film+'_'+n.frame,'Estimate point cost','text-btn'):''}${Books.related(n)}</div></details>`;
-    const focus=entries.filter(({n})=>!Report.good(n));
+    const scope=quick?'quick':'dialog',misses=Report.ranked(entries);
     const rest=entries.filter(({n})=>Report.good(n));
-    return `<div class="guide">${Report.panel(entries)}${Replay.assignment(entries)}<h3>${count('Blunder')} blunders · ${count('Risky push')} risky pushes</h3>
+    const filters=Report.filters(misses);
+    let category='all',order='priority';
+    function answer({n}){
+      return `<p><b>You played</b> · ${n.move} ${M.name(n.tile)} · ${n.level}</p>
+        ${zone(n.hand||[])}${n.melds?.length?'<p>Calls · '+n.melds.map(format).join(' ')+'</p>':''}
+        ${n.actual?'<p><b>Played</b> · '+describe(n.actual)+'</p>':''}
+        ${n.other?'<p><b>Recorded alternative</b> · '+describe(n.other)+'</p>':''}
+        <p>${n.reason||''}</p>${Books.related(n)}`;
+    }
+    function row(entry,i){
+      const {n,label,id}=entry,level=Report.band(n);
+      return `<article class="move-review retry-card" data-move="${id}">
+        <small>${label} · ${n.independent?'Solo':'Guided'}</small>
+        <h4><span class="severity" data-level="${level}">${level}</span> ${i+1}. ${Report.concepts[Report.concept(n)][0]}</h4>
+        <div class="film-tools">${Replay.reviewActions(entry)}</div>
+        <div id="answer-${scope}-${id}" aria-live="polite">${action('inspect_'+scope+'_'+id,'Reveal answer','text-btn')}</div>
+      </article>`;
+    }
+    function list(){
+      const shown=Report.ranked(entries,category,order);
+      const choices=(items,active)=>items.map(([key,label])=>
+        '<button type="button" '+(key==='all'?'data-review-all ':'')+'aria-pressed="'+(key===active)+'" data-action="play-sort_'+scope+'_'+key+'">'+label+'</button>').join('');
+      return '<div class="review-options" role="group" aria-label="Sort decisions">'+choices([['priority','Highest priority'],['time','Chronological']],order)+'</div>'+
+        '<div class="review-options" role="group" aria-label="Filter mistakes">'+choices(filters,category)+'</div>'+
+        '<p aria-live="polite">'+shown.length+' of '+misses.length+' flagged decisions</p>'+
+        Replay.assignment(entries,category,order)+shown.map(row).join('');
+    }
+    reviews[scope]=(command,key)=>{
+      if(command==='inspect'){
+        const box=$('answer-'+scope+'-'+key);
+        if(box&&entries[key])box.innerHTML=answer(entries[key])+Replay.recordedComparison(entries[key]);
+        return;
+      }
+      if(key==='priority'||key==='time')order=key;
+      else if(filters.some(([id])=>id===key))category=key;
+      const block=$('review-'+scope);
+      if(!block)return;
+      block.innerHTML=list();
+      block.querySelector?.('[data-action="play-sort_'+scope+'_'+key+'"]')?.focus({preventScroll:true});
+    };
+    return `<div class="guide">${Report.panel(entries)}<h3>${count('Blunder')} blunders · ${count('Risky push')} risky pushes</h3>
       <p>${notes.filter(n=>n.independent).length} of ${notes.length} decisions made with the coach hidden. Forced discards are skipped.</p>
-      <p>These estimates use what you could see at the time. A blunder means passing a win, losing shanten, or losing at least half your improving copies (four or more). Aiming for a specific yaku or placement can justify a different move.</p>
-      ${focus.sort((a,b)=>Report.severity(b.n)-Report.severity(a.n)).map(row).join('')||'<p>'+(notes.length?'No moves flagged.':'No decisions recorded yet.')+'</p>'}
-      ${rest.length?'<details><summary>Other moves and trade-offs ('+rest.length+')</summary>'+rest.map(entry=>row(entry)).join('')+'</details>':''}</div>`;
+      <div id="review-${scope}">${misses.length?list():notes.length?'No moves flagged.':'No decisions recorded yet.'}</div>
+      ${rest.length?'<details><summary>Other moves and trade-offs ('+rest.length+')</summary>'+rest.map(e=>
+        '<details class="move-review" data-move="'+e.id+'"><summary>'+e.label+' · '+e.n.level+'</summary>'+answer(e)+Replay.reviewActions(e)+'</details>').join('')+'</details>':''}</div>`;
   }
   function result(g){
     const r=g.result,s=r.nagashi?null:r.score,who=G.roster(g)[r.winner],p=g.players[r.winner];
@@ -9601,6 +9798,10 @@ const Play=(()=>{
     commit();
   }
   function handle(a){
+    if(a.startsWith('sort_')||a.startsWith('inspect_')){
+      const [command,scope,key]=a.split('_');
+      return reviews[scope]?.(command,key);
+    }
     const g=saved.match;
     Felt.unlock();
     if(a==='physical'||a==='unsorted'){saved[a]=!saved[a];persist();return paint();}

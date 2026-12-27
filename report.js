@@ -24,8 +24,39 @@ const Report=(()=>{
     if(n.reach===false)return 'reach';
     return ({'Review call':'call','Dead wait':'waits',Furiten:'waits','Riichi choice':'reach','Hand value':'value',Dora:'value',Shape:'shape'})[n.level]||'speed';
   }
+  // Use only legal rows recomputed for this frame. A recorded recommendation
+  // is historical context, never a substitute for a missing current row.
+  function cuts(note,rows,retry){
+    if(!rows.length||!['Discard','Riichi'].includes(note?.move))return null;
+    const decision=typeof module==='undefined'?Decision:require('./decision');
+    const best=rows[0],byTile=new Map();
+    function add(id,role,reach){
+      const row=rows.find(r=>r.tile===id);
+      if(!row)return;
+      if(!byTile.has(id))byTile.set(id,{row,roles:[],backfire:row===best?null:decision.backfire(row,best)});
+      byTile.get(id).roles.push(role+(reach?' (riichi)':''));
+    }
+    add(note.tile,'Original',note.move==='Riichi');
+    if(retry)add(retry.tile,'Retry',retry.move==='Riichi');
+    add(best.tile,'Current coach',best.declare&&best.plan.wait?.lock);
+    const recorded=note.recommended??note.other?.tile;
+    const historical=Number.isInteger(recorded)&&recorded>=0&&recorded<=36?recorded:null;
+    return {historical,coach:best.tile,cuts:[...byTile.values()]};
+  }
   function severity(n){
     return (concept(n)==='win'?120:({Blunder:100,'Risky push':90,'Dead wait':80,Furiten:75,'Review call':65,'Riichi choice':60})[n.level]||50)+Math.min(9,(n.gap||0)/3);
+  }
+  const priority=(a,b)=>severity(b.n)-severity(a.n)||(b.n.gap||0)-(a.n.gap||0);
+  const band=n=>severity(n)>=90?'Critical':severity(n)>=65?'High':'Review';
+  function ranked(entries,category='all',order='priority'){
+    const rows=entries.filter(({n})=>measurable(n)&&!good(n)&&
+      (category==='all'||(category==='critical'?band(n)==='Critical':concept(n)===category)));
+    return order==='time'?rows:rows.sort(priority);
+  }
+  function filters(entries){
+    const topics=new Set(entries.map(e=>concept(e.n)));
+    return [['all','All mistakes'],['critical','Critical'],...Object.entries(concepts)
+      .filter(([key])=>topics.has(key)).map(([key,[name]])=>[key,name])];
   }
   function history(data,limit){
     const list=data.slice(-limit),counts={};
@@ -50,10 +81,9 @@ const Report=(()=>{
   }
   function highlights(misses){
     if(!misses.length)return '';
-    return '<h3>Critical moves</h3><div class="critical-list">'+misses.slice(0,3).map(({n,id,label},i)=>{
-      const [name,tip]=concepts[concept(n)];
-      return '<button class="review-link" data-action="report-'+id+'"><small>'+(i+1)+' · '+label+'</small><b>'+name+' · '+n.move+' '+M.code(n.tile)+(n.other?' → '+M.code(n.other.tile):'')+'</b><span>'+tip+'</span></button>';
-    }).join('')+'</div>';
+    return '<h3>Critical moves</h3><div class="critical-list">'+misses.slice(0,3).map(({n,id,label},i)=>
+      '<button class="review-link" data-action="report-'+id+'"><small>'+(i+1)+' · '+label+'</small><b>'+band(n)+' · '+concepts[concept(n)][0]+'</b></button>'
+    ).join('')+'</div>';
   }
   function analyze(entries){
     const samples=entries.filter(e=>measurable(e.n));
@@ -62,8 +92,7 @@ const Report=(()=>{
       const list=samples.filter(e=>typeof e.n[k]==='boolean');
       return {k,label,total:list.length,right:list.filter(e=>e.n[k]).length};
     });
-    const risk=severity;
-    const misses=samples.filter(e=>!good(e.n)).sort((a,b)=>risk(b.n)-risk(a.n)||(b.n.gap||0)-(a.n.gap||0));
+    const misses=ranked(samples);
     const strong=samples.filter(({n})=>good(n)&&n.level==='OK'&&(n.actual||n.calls)).sort((a,b)=>{
       const score=n=>Number(n.pressure===true)*4+Number(n.independent)*2+Number(n.reach===true)+Number(n.efficient===true)+Number(n.recommended===n.tile);
       return score(b.n)-score(a.n);
@@ -80,7 +109,7 @@ const Report=(()=>{
     if(!r.total)return '';
     const card=(title,e)=>e?'<button class="review-link" data-action="report-'+e.id+'"><small>'+title+' · '+e.label+'</small><b>'+e.n.move+' '+M.code(e.n.tile)+' · '+e.n.level+' '+icon('arrow')+'</b></button>':'';
     const trend=r.trend.map(e=>{
-      const title=e.label+' · '+e.n.move+' '+M.code(e.n.tile)+' · '+e.n.level+' · '+e.right+' / '+e.total;
+      const title=e.label+' · '+(good(e.n)?'Accepted':band(e.n))+' · '+e.right+' / '+e.total;
       return '<button type="button" data-action="report-'+e.id+'" title="'+title+'" aria-label="'+title+'" class="'+(good(e.n)?'hit':severity(e.n)>=90?'miss major':'miss')+'"><i style="height:'+Math.max(6,100*e.right/e.total)+'%"></i></button>';
     }).join('');
     const next=r.skill||Advanced.target().k;
@@ -94,14 +123,17 @@ const Report=(()=>{
       <div class="film-tools">${btn('advanced-'+next,'Practice '+Advanced.labels[next]+icon('arrow'),'text-btn')}</div></section>`;
   }
   function jump(button,id){
-    const target=button.closest('.guide')?.querySelector('[data-move="'+id+'"]');
+    const guide=button.closest('.guide');
+    const find=()=>guide?.querySelector('[data-move="'+id+'"]');
+    if(!find())guide?.querySelector('[data-review-all]')?.click();
+    const target=find();
     if(!target)return;
-    target.open=true;
+    if(target.tagName==='DETAILS')target.open=true;
     const group=target.parentElement.closest('details');
     if(group)group.open=true;
-    target.querySelector('summary').focus({preventScroll:true});
+    target.querySelector('summary,button')?.focus({preventScroll:true});
     target.scrollIntoView({block:'nearest'});
   }
-  return {analyze,panel,jump,concept,concepts,history,severity,good};
+  return {cuts,ranked,priority,band,filters,analyze,panel,jump,concept,concepts,history,severity,good};
 })();
 if(typeof module!=='undefined')module.exports=Report;

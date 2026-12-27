@@ -78,7 +78,7 @@ const Replay=(()=>{
       rules:t.rules,difficulty:t.difficulty??2,aka:!!t.aka,round:t.round,firstDealer:t.firstDealer,lineup:t.lineup,styles:t.styles,preferences:t.preferences,honba:t.honba,length:t.length};
   }
   const due=()=> (saved.redo||[]).filter(q=>q.due<=day()).sort((a,b)=>a.due.localeCompare(b.due)||
-    Number(b.n.level==='Blunder')-Number(a.n.level==='Blunder')||b.stage-a.stage);
+    Report.priority(a,b)||b.stage-a.stage);
   function focusTopics(){
     const weights={efficiency:1,defense:1,rules:1,waits:0,yaku:0,score:0,dora:0};
     for(const r of (saved.results||[]).slice(-20)){
@@ -115,7 +115,7 @@ const Replay=(()=>{
     const ids=new Set(recent.map(h=>h.recordId).filter(Boolean));
     const candidates=(saved.redo||[]).filter(q=>Report.concept(q.n)===k&&
       (ids.has(q.id.slice(0,q.id.lastIndexOf('_')))||(!q.recordId&&recent.length===(saved.results||[]).length)));
-    return candidates.reverse().sort((a,b)=>Report.severity(b.n)-Report.severity(a.n)).slice(0,5);
+    return Report.ranked(candidates.reverse(),k).slice(0,5);
   }
   function focusPlan(){
     const topics={win:['rules','waits'],defense:['defense'],shanten:['shanten','efficiency'],waits:['waits','rules'],call:['yaku','rules'],reach:['rules','waits'],value:['dora','yaku','score'],shape:['efficiency','waits'],speed:['efficiency','shanten']};
@@ -190,11 +190,11 @@ const Replay=(()=>{
     if(view!=='stats')go('stats');
     modal.close();window.scrollTo(0,0);
   }
-  let branch=null;
+  let branch=null,answerShown=false;
   function seek(j){
     branch=null;
     index=Math.max(0,Math.min(j,tape.frames.length-1));
-    focus=null;feedback=null;
+    focus=null;feedback=null;answerShown=false;
     position=restore(tape,index);
     refresh();
   }
@@ -222,6 +222,8 @@ const Replay=(()=>{
   const schedule=(q,ok)=>Mistakes.schedule(q,ok);
   function submit(action,k){
     if(!question||feedback)return;
+    const revealOnly=action==='answer';
+    if(!revealOnly&&!(calls.length?action==='call':action==='discard'||action==='reach'||winning&&action==='tsumo'))return;
     const best=rows[0],r=rows.find(x=>x.tile===focus);
     let ok,why;
     if(calls.length){
@@ -234,15 +236,19 @@ const Replay=(()=>{
     }else if(winning){
       ok=action==='tsumo';why='Declare tsumo before discarding. Your draw completes a legal win.';
     }else{
-      if(!r)return;
-      const close=best.plan.rating-r.plan.rating<1.5&&r.plan.dead===best.plan.dead&&r.furiten===best.furiten;
-      const reach=!!(r.declare&&r.plan.wait.lock);
+      if(!best||(!revealOnly&&(!r||action==='reach'&&!r.declare)))return;
+      const close=r&&best.plan.rating-r.plan.rating<1.5&&r.plan.dead===best.plan.dead&&r.furiten===best.furiten;
+      const reach=!!(r?.declare&&r.plan.wait.lock);
       ok=close&&reach===(action==='reach');
       why=(best.declare&&best.plan.wait.lock?'Riichi on ':'Discard ')+M.name(best.tile)+'. '+
-        (Decision.compare(best,r)||'This is the balanced recommendation.')+' '+(r.plan.wait?.reason||'');
+        (Decision.compare(best,revealOnly?null:r)||'This is the balanced recommendation.')+' '+(r?.plan.wait?.reason||'');
     }
-    Profiles.track();
-    feedback={ok,why,schedule:schedule(question,ok)};persist();
+    if(revealOnly){
+      feedback={revealed:true,why,schedule:'No practice credit. Schedule unchanged.'};
+    }else{
+      Profiles.track();
+      feedback={ok,why,retry:r&&!winning?{tile:r.tile,move:action==='reach'?'Riichi':'Discard'}:null,schedule:schedule(question,ok)};persist();
+    }
     paint();
   }
   function originalDeal(t,j){
@@ -351,17 +357,36 @@ const Replay=(()=>{
     focus=null;
     refresh();
   }
-  function assignment(entries){
-    const ids=new Set(entries.filter(e=>e.film&&flagged(e.n)).map(e=>e.film+'_'+e.n.frame));
-    const items=(saved.redo||[]).filter(q=>ids.has(q.id)).sort((a,b)=>Report.severity(b.n)-Report.severity(a.n));
-    const available=[...ids].filter(id=>saved.films?.some(f=>f.hands.some(h=>h.id===id.slice(0,id.lastIndexOf('_')))));
+  function source(id){
+    const split=id.lastIndexOf('_'),hand=id.slice(0,split),frame=Number(id.slice(split+1));
+    const tape=saved.films?.find(f=>f.hands.some(t=>t.id===hand))?.hands.find(t=>t.id===hand);
+    const savedItem=saved.redo?.find(q=>q.id===id);
+    const note=tape?.notes.find(n=>n.frame===frame);
+    // Mastered decisions can still be practised without adding a scheduled item.
+    const item=savedItem||(note&&tape.frames[frame]?{id,n:note,snapshot:{...tape,frames:[tape.frames[frame]]}}:null);
+    return {item,recorded:!!tape?.frames[frame]};
+  }
+  function reviewActions({film,n}){
+    if(!film||!Number.isInteger(n.frame)||n.frame<0)return '';
+    const id=film+'_'+n.frame,{item,recorded}=source(id);
+    return (flagged(n)&&item?button('attempt_'+id,'Retry decision','primary'):'')+
+      (recorded?button('open_'+id,'Replay this move')+button('compare_'+id,'Estimate point cost'):'');
+  }
+  function assignment(entries,category='all',order='priority'){
+    const ids=new Set(Report.ranked(entries,category,order).filter(e=>e.film&&Number.isInteger(e.n.frame)&&e.n.frame>=0)
+      .map(e=>e.film+'_'+e.n.frame));
+    const items=[],available=[];
+    for(const id of ids){
+      const {item,recorded}=source(id);
+      if(item)items.push(id);
+      if(recorded)available.push(id);
+    }
     const estimate=available.length?button('estimates_'+available.join('x'),'Estimate all flagged moves'):'';
     if(!items.length)return estimate;
-    const topics=[...new Set(items.map(q=>Report.concept(q.n)))];
-    const ordered=topics.map(k=>items.find(q=>Report.concept(q.n)===k));
-    const selected=[...new Set(ordered.concat(items))].slice(0,5);
-    return '<section class="assignment"><h3>Practice after this match</h3><p>'+ordered.slice(0,5).map(q=>Report.concepts[Report.concept(q.n)][0]).join(' · ')+'</p>'+
-      button('assignment_'+selected.map(q=>q.id).join('x'),'Retry '+selected.length+(selected.length===1?' decision':' decisions'),'primary')+estimate+'</section>';
+    const selected=items.slice(0,5);
+    return '<section class="assignment"><h3>Practice after this match</h3><p>Try the first '+selected.length+
+      ' in this list before seeing the answers.</p>'+
+      button('assignment_'+selected.join('x'),'Retry '+selected.length+(selected.length===1?' decision':' decisions'),'primary')+estimate+'</section>';
   }
   function timeline(){
     const end=tape.frames.length-1,ix=film.hands.indexOf(tape);
@@ -387,11 +412,58 @@ const Replay=(()=>{
       <div class="my-rack">${hand.map((x,j)=>'<button aria-label="'+M.name(x)+'" data-action="film-tile_'+x+'" class="'+(selected===j?'lift ':'')+(rows.length&&!g.called&&j===hand.length-1?'draw-gap':'')+'" '+(!rows.some(a=>a.tile===x)||feedback?'disabled':'')+'>'+tile(x)+'</button>').join('')}</div>
       <div class="match-moves">${actions}</div></section>`;
   }
-  function panel(n){
+  function cutCard({row:r,roles,backfire},g,coach){
+    const {future,wait,kept,goals}=r.plan;
+    const metric=(label,value)=>'<div><dt>'+label+'</dt><dd>'+value+'</dd></div>';
+    const copies=list=>list.map(d=>M.code(d.tile)+' × '+d.left).join(', ')||'None';
+    const draws=r.tile===coach?'':!backfire?
+      '<p>Different shanten. Improving draws have different targets.</p>':
+      '<h5>Backfire vs '+M.code(coach)+'</h5><p><b>Lost</b> · '+copies(backfire.lost)+
+      '<br><b>Gained</b> · '+copies(backfire.gained)+'</p>';
+    const risks=r.risks.map((risk,j)=>'<li>'+Match.roster(g)[j+1]+' · '+M.label(risk.value)+' · '+risk.reason+'</li>').join('');
+    const value=wait?metric('Legal ron copies',wait.ron)+metric('Tsumo copies',wait.draw)+
+      metric('Average payment',wait.points?number(wait.points)+' pts':'No legal win'):
+      future?.points?metric('Avg. winning self-draw',number(future.points)+' pts'):'';
+    const route=goals[0];
+    return '<article class="review-cut" data-review-cut="'+M.code(r.tile)+'"><div class="cut-heading">'+tile(r.tile)+
+      '<h4>'+roles.join(' + ')+'<br><b>'+M.code(r.tile)+'</b></h4></div><dl>'+
+      metric('Distance',progress(r))+metric('Improving copies',r.ukeire)+
+      (future?metric('Avg. next copies',future.after)+metric('Improve at least once',future.advance+'%')+
+        metric('Improve twice',future.twice+'%'):'')+
+      metric('Estimated risk',M.label(r.danger))+metric('Dora kept',kept)+value+'</dl>'+
+      (r.furiten?'<p>Furiten blocks ron.</p>':'')+
+      (wait?.action?'<p>'+wait.action+' · '+wait.reason+'</p>':'')+
+      (route?'<p>Possible route · '+route.name+' ('+route.steps+' shanten, '+route.han+' han)</p>':'')+
+      draws+'<details><summary>Risk by opponent</summary><ul>'+risks+'</ul></details>'+
+      '<details><summary>Improving tiles</summary><p>'+copies(r.draws)+'</p></details></article>';
+  }
+  function cutPanel(n,g,options,retry){
+    const view=Report.cuts(n,options,retry);
+    if(!view)return '';
+    const {historical,coach,cuts}=view;
+    const old=historical==null?'Not recorded':M.code(historical);
+    return '<section class="cut-comparison" tabindex="-1"><h3>Compare discards</h3>'+
+      '<p class="cut-advice"><span>Historical coach · '+old+'</span><span>Current coach · '+M.code(coach)+'</span></p>'+
+      '<p>All cards use the current Balanced evaluation of the recorded position. '+
+      (cuts.some(c=>c.row.plan.future)?'Two-draw estimates count unseen tiles without replacement. Improving twice also counts toward improving at least once. ':'')+
+      'Risk is an estimate, not a deal-in probability.</p>'+
+      '<div class="review-cuts">'+cuts.map(c=>cutCard(c,g,coach)).join('')+'</div></section>';
+  }
+  function recordedComparison({film,n}){
+    if(!film||!Number.isInteger(n.frame)||!['Riichi','Discard'].includes(n.move))return '';
+    const {item}=source(film+'_'+n.frame);
+    if(!item)return '';
+    const g=restore(item.snapshot,0);
+    if(g.turn!==0||g.phase!=='turn'||Match.win(g,0,true)?.valid)return '';
+    return cutPanel(n,g,Match.analyze(g,0));
+  }
+  function panel(n,hasComparison){
     if(branch)return practicePanel();
-    if(question&&!feedback)return '<h2>What would you do?</h2><p>Use the board to choose a move. Try to balance speed, safety and value.</p><p>Positions left · '+(queue.length+1)+'</p><p>Scheduled successes · '+question.stage+' / 5</p>';
-    let out=feedback?'<h2>'+(feedback.ok?'Good choice':'Review this move')+'</h2><p>'+feedback.why+'</p><p>'+feedback.schedule+'</p>'+
+    if(question&&!feedback)return '<h2>What would you do?</h2><p>Use the board to choose a move. Try to balance speed, safety and value.</p><p>Positions left · '+(queue.length+1)+'</p>'+(question.stage==null?'':'<p>Scheduled successes · '+question.stage+' / 5</p>')+button('answer','Reveal answer')+'<small>Revealing skips practice credit.</small>';
+    if(!question&&n&&flagged(n)&&!answerShown)return '<h2>Revisit this decision</h2><p>Try the position before checking the original move.</p>'+button('retry','Retry this move','primary')+button('answer','Reveal answer');
+    let out=feedback?'<h2>'+(feedback.revealed?'Answer revealed':feedback.ok?'Good choice':'Review this move')+'</h2><p>'+feedback.why+'</p><p>'+feedback.schedule+'</p>'+
       (queue.length?button('next','Next position','primary'):btn('go-stats','Finish practice','primary')):'';
+    if(hasComparison)out+=button('cuts','Compare discards ↓','primary');
     if((rows.length||calls.length)&&(!question||feedback))out+=button('simulate','Simulation Lab','text-btn');
     if(!question&&(rows.length||calls.length))out+=button('branch','Play from here','primary')+'<p>Try another move with '+(tape.deal?'the recorded wall':'a shuffled wall for this older replay')+'. Your recording stays unchanged.</p>';
     if(n){
@@ -414,16 +486,24 @@ const Replay=(()=>{
   }
   function paint(){
     const n=question?.n||tape.notes.find(x=>x.frame===index);
+    const comparison=!branch&&!winning&&rows.length&&(question?feedback:answerShown)
+      ?cutPanel(n,position,rows,feedback?.retry):'';
     page.innerHTML=`<div class="title game-title"><h1>${branch?'Practice hand':question?'Retry':'Replay'} <small>· ${tape.title}</small></h1>
       <div>${btn('progress-matches','Match stats','text-btn')}${btn('go-play','Back to play','text-btn')}</div></div>
       ${branch?practiceTools():question?'':timeline()}${tape.partial?'<p>Recording begins when this hand was resumed.</p>':''}
-      <div class="match-layout"><div>${board(n)}</div><aside class="panel block film-panel">${panel(n)}</aside></div>`;
+      <div class="match-layout"><div>${board(n)}</div><aside class="panel block film-panel">${panel(n,!!comparison)}</aside></div>${comparison}`;
   }
   function handle(arg){
     const [action,...parts]=arg.split('_'),[k,i]=parts.map(Number);
+    if(action==='cuts')return page.querySelector('.cut-comparison')?.focus();
     if(action==='estimates')return SimulationLab.review(arg.slice(10).split('x'));
+    if(action==='attempt'){
+      const {item}=source(arg.slice(8));
+      if(item)return start([item]);
+      return go('stats');
+    }
     if(action==='assignment'){
-      const items=arg.slice(11).split('x').map(id=>saved.redo?.find(q=>q.id===id)).filter(Boolean);
+      const items=arg.slice(11).split('x').map(id=>source(id).item).filter(Boolean);
       if(items.length)return start(items);
       return go('stats');
     }
@@ -448,15 +528,17 @@ const Replay=(()=>{
     }
     if(action==='branch'&&!question&&!branch&&(rows.length||calls.length))return beginPractice();
     if(branch&&action!=='tile')return practiceMove(action,k);
-    if(action==='tile'){focus=k;return paint();}
+    if(action==='tile'){
+      if(!feedback&&rows.some(r=>r.tile===k)){focus=k;paint();}
+      return;
+    }
     if(question)return submit(action,k);
+    if(action==='answer'){answerShown=true;return paint();}
     if(action==='reveal'){reveal=!reveal;return paint();}
     if(action==='seek')return seek(k);
     if(action==='retry'){
-      const q=saved.redo?.find(x=>x.id===tape.id+'_'+index);
-      const n=tape.notes.find(x=>x.frame===index);
-      if(q)return start([q]);
-      question={n,stage:3};reveal=false;return seek(index);
+      const {item}=source(tape.id+'_'+index);
+      if(item)return start([item]);
     }
     if(action==='step'){
       const j=index+(parts[0]==='back'?-1:1),ix=film.hands.indexOf(tape);
@@ -465,5 +547,5 @@ const Replay=(()=>{
       return seek(j);
     }
   }
-  return {assignment,capture,restore,originalDeal,handle,dashboard,daily,resultLinks,seek,focusTopics,focusPlan};
+  return {recordedComparison,reviewActions,assignment,capture,restore,originalDeal,handle,dashboard,daily,resultLinks,seek,focusTopics,focusPlan};
 })();
