@@ -74,7 +74,7 @@ const Match=((m,sc,decision)=>{
       extra:others.flatMap(o=>o.melds.flat()),rivers:g.players.flatMap(o=>o.river.filter((_,j)=>!o.taken.includes(j))),
       opponents:others.map(({river,riichi,passed,melds},j)=>({river,riichi,passed,melds,seat:27+seat(g,(i+j+1)%4)})),
       seat:27+seat(g,i),round:27+Math.floor(g.round/4),concealedKans:p.concealedKans,riichi:p.riichi,
-      called:g.called,remaining:g.wall.length,final:g.round>=g.length-1,firstRiichi:!!g.rules?.double&&!p.river.length&&untouched(g),doubleRiichi:!!p.double,kiriage:!!g.rules?.kiriage,
+      rules:g.rules,called:g.called,remaining:g.wall.length,final:g.round>=g.length-1,firstRiichi:!!g.rules?.double&&!p.river.length&&untouched(g),doubleRiichi:!!p.double,kiriage:!!g.rules?.kiriage,
       tieOrder:[0,1,2,3].map(d=>(i+d-(g.firstDealer??0)+4)%4),
       scores:[0,1,2,3].map(d=>g.scores[(i+d)%4]),honba:g.honba,sticks:g.sticks};
   }
@@ -125,7 +125,7 @@ const Match=((m,sc,decision)=>{
     else if(g.rob===true)events.push('Chankan');
     else if(!g.wall.length&&!g.replacement)events.push(tsumo?'Haitei':'Houtei');
     const ura=p.riichi&&settle?g.dead.slice(9,10+g.kans):[];
-    const r=sc.score({hand,melds:p.melds,concealedKans:p.concealedKans,seat:27+seat(g,i),round:27+Math.floor(g.round/4),
+    const r=sc.score({rules:g.rules,hand,melds:p.melds,concealedKans:p.concealedKans,seat:27+seat(g,i),round:27+Math.floor(g.round/4),
       indicators:indicators(g).concat(ura),tsumo,riichi:p.riichi,doubleRiichi:!!p.double,kiriage:!!g.rules?.kiriage,honba:g.honba,sticks:g.sticks,events,renhou:renhouEligibility(g,i,tsumo),firstTurnYakuman:firstTurnYakuman(g,i,tsumo)});
     if(!r)return null;
     r.ura=ura;
@@ -374,9 +374,10 @@ const Match=((m,sc,decision)=>{
   }
   function liability(p,s){
     for(const [id,first,count] of [['dragons',31,3],['bigwinds',27,4]]){
-      if(!s.yaku.some(y=>y.id===id))continue;
+      const component=s.yaku.find(y=>y.id===id);
+      if(!component)continue;
       const indices=p.melds.flatMap((a,i)=>a[0]>=first&&a[0]<first+count?[i]:[]);
-      if(indices.length===count)return p.sources?.[indices.at(-1)]?.from;
+      if(indices.length===count)return {payer:p.sources?.[indices.at(-1)]?.from,units:component.yakumanUnits};
     }
   }
   function finish(g,winner=null,tsumo=false,others=[],aborted=''){
@@ -400,17 +401,18 @@ const Match=((m,sc,decision)=>{
         win(g,i,tsumo,true);
       if(!score?.valid||score.blocked)throw Error('Invalid win');
       const pay=score.payment;
-      const payer=rules.pao&&!nagashi?liability(g.players[i],score):undefined;
+      const responsibility=rules.pao&&!nagashi?liability(g.players[i],score):undefined;
+      const payer=responsibility?.payer;
       const charges=[0,0,0,0];
       if(tsumo)g.players.forEach((_,j)=>{if(i!==j)charges[j]=pay.amounts[j===east?2:0];});
       else charges[g.last.from]=pay.amounts[0];
       if(payer!=null){
         if(tsumo){
-          const unit=sc.payments({yakuman:1,tsumo:true,dealer:i===east,honba:g.honba});
+          const unit=sc.payments({yakuman:responsibility.units,tsumo:true,dealer:i===east,honba:g.honba});
           for(let j=0;j<4;j++)if(j!==i)charges[j]-=unit.amounts[j===east?2:0];
           charges[payer]+=unit.total;
         }else if(payer!==g.last.from){
-          const half=i===east?24000:16000;
+          const half=responsibility.units*(i===east?24000:16000);
           charges[g.last.from]-=half;charges[payer]+=half;
         }
       }

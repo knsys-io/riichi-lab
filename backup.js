@@ -1,5 +1,6 @@
 // Portable, local-only snapshots. Parsing and preview never write to storage.
 const Backup=(()=>{
+  const doubleRules=['doubleKokushi','doubleSuuankou','doubleChuuren','doubleDaisuushii'];
   const limit=16*1024*1024;
   function encode(data){
     return JSON.stringify({format:'riichi-lab',version:1,created:new Date().toISOString(),data});
@@ -36,6 +37,7 @@ const Backup=(()=>{
     if(d.mastery)for(const k of ['speed','defense','value','reach','call','score','final'])ok(Array.isArray(d.mastery[k]?.last));
     for(const r of d.results||[])ok(Array.isArray(r.errors)&&['efficient','pressure','reach'].every(k=>Array.isArray(r[k])));
     const validRules=rules=>rules===undefined||(record(rules)&&
+      doubleRules.every(k=>rules[k]===undefined||typeof rules[k]==='boolean')&&
       (rules.renhou===undefined||[0,1,2].includes(rules.renhou))&&
       (rules.tobi===undefined||typeof rules.tobi==='boolean'));
     const validSeats=a=>a===undefined||(list(a,i=>Number.isInteger(i)&&i>=0&&i<4)&&new Set(a).size===a.length);

@@ -656,3 +656,48 @@ test('Renhou triple-ron abort takes precedence',()=>{
   G.resolve(g,null,false,(_,i,a)=>a.find(x=>x.type==='Ron'));
   assert.equal(g.result.aborted,'Triple ron');assert.equal(total(g),100000);
 });
+
+function windAward({dealer=false,tsumo=false,mixed=false,from=3,upgrade=true,pao=true,honba=0,sticks=0,tobi=false}={}){
+  const g=game(),i=dealer?0:1,p=g.players[i],tile=mixed?31:13;
+  Object.assign(g.rules,{doubleDaisuushii:upgrade,pao,tobi});
+  g.honba=honba;g.sticks=sticks;g.scores[0]-=1000*sticks;
+  p.melds=M.parse('1234z').map(t=>[t,t,t]);
+  p.sources=[{from:3},{from:2},{from:3},{from:2}];
+  p.hand=tsumo?[tile,tile]:[tile];g.last={from,tile};
+  G.finish(g,i,tsumo);
+  assert.equal(total(g),100000);
+  return g;
+}
+for(const [label,opts,charges] of [
+  ['ordinary winds',{upgrade:false},[0,0,16000,16000]],
+  ['third-party ron',{},[0,0,32000,32000]],
+  ['dealer ron',{dealer:true},[0,0,48000,48000]],
+  ['liable discard',{from:2},[0,0,64000,0]],
+  ['disabled pao',{pao:false},[0,0,0,64000]],
+  ['tsumo',{tsumo:true},[0,0,64000,0]],
+  ['dealer tsumo',{dealer:true,tsumo:true},[0,0,96000,0]],
+  ['mixed ron',{mixed:true},[0,0,32000,64000]],
+  ['mixed tsumo',{mixed:true,tsumo:true},[16000,0,72000,8000]],
+  ['mixed dealer tsumo',{mixed:true,dealer:true,tsumo:true},[0,16000,112000,16000]],
+  ['ron honba',{honba:2,sticks:2},[0,0,32000,32600]],
+  ['tsumo honba',{tsumo:true,honba:2,sticks:2},[0,0,64600,0]]
+])test('Variant wind liability '+label,()=>{
+  const g=windAward(opts),a=g.result.awards[0];
+  assert.deepEqual(a.charges,charges);
+  assert.equal(a.score.payment.total,charges.reduce((x,y)=>x+y)+1000*(opts.sticks||0));
+  assert.equal(g.sticks,0);
+});
+test('Variant tobi uses both liable and discarding seats after settlement',()=>{
+  const r=windAward({tobi:true}).result;
+  assert.deepEqual(r.bankrupt,[2,3]);assert.ok(r.end);
+});
+test('Variant small winds stay single under Daisuushii rule',()=>{
+  const s=S.score({hand:M.parse('11122233344z123m'),rules:{doubleDaisuushii:true}});
+  assert.equal(s.yakuman,1);assert.equal(s.yaku[0].id,'winds');
+});
+test('Variant independent flags preserve legacy scoring and double riichi',()=>{
+  for(const rules of [{},{double:true},{doubleChuuren:true,doubleKokushi:true,doubleSuuankou:true}]){
+    const s=S.score({hand:M.parse('55m'),melds:M.parse('1234z').map(t=>[t,t,t]),rules});
+    assert.equal(s.yakuman,1);
+  }
+});

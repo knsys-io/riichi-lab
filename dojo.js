@@ -46,7 +46,7 @@ const Dojo=(()=>{
   }
   const yakuNames=[...Object.values(Scoring.book).map(x=>x[0]),'Double riichi','Ippatsu','Haitei','Houtei','Chankan','Rinshan kaihou','Renhou'].sort();
   function checks(){
-    return '<fieldset class="yaku-pick"><legend>Declare every yaku</legend><p>Mark each name once. Count repeated yakuhai in total han. Dora are bonuses.</p>'+yakuNames.map((n,i)=>'<label><input type="checkbox" name="yaku" value="'+i+'">'+n+'</label>').join('')+'</fieldset>';
+    return '<fieldset class="yaku-pick"><legend>Declare every yaku</legend><p>Mark each name once, even for double yakuman. Count repeated yakuhai in total han. Dora are bonuses.</p>'+yakuNames.map((n,i)=>'<label><input type="checkbox" name="yaku" value="'+i+'">'+n+'</label>').join('')+'</fieldset>';
   }
   function count(s,data,split){
     const answer=[...new Set(s.yaku.map(y=>y.name))],picked=data.getAll('yaku').map(i=>yakuNames[i]);

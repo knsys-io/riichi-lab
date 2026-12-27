@@ -1123,3 +1123,44 @@ test('Renhou is available for manual declaration and explained in rules',()=>{
   run("House.handle('open')");
   assert.match(run('modal.innerHTML'),/Renhou/);
 });
+
+const variantKeys=['doubleKokushi','doubleSuuankou','doubleChuuren','doubleDaisuushii'];
+test('Variant Extended enables independent flags and Classic resets them',()=>{
+  const run=portableHarness().open(()=>0);
+  run("House.handle('extended')");
+  for(const key of variantKeys){
+    assert.equal(run('saved.rules.'+key),true);
+    run("House.handle('"+key+"')");
+    assert.equal(run('saved.rules.'+key),false);assert.ok(run('saved.rules.double'));
+  }
+  run("House.handle('extended');House.handle('classic')");
+  for(const key of variantKeys)assert.ok(!run('saved.rules.'+key));
+});
+test('Variant manual declaration counts one name and double payment',()=>{
+  const {run}=openingHarness();
+  run("g.rules={doubleKokushi:true};g.players[0].hand=M.parse('19m19p19s1234567z1m');const doubled=Match.win(g,0,true)");
+  assert.equal(run('doubled.yakuman'),2);
+  assert.ok(run(`Dojo.count(doubled,{getAll:()=>[Dojo.checks().match(/value="([0-9]+)">Kokushi musou</)[1]],get:()=>32000},false).ok`));
+});
+test('Variant replay and practice preserve rules and legacy fallback',()=>{
+  const {run}=openingHarness();
+  run("g.rules={doubleKokushi:true};g.players[0].hand=M.parse('19m19p19s1234567z1m');Replay.capture(g)");
+  for(const frame of ['Replay.restore(g.recording,0)','Match.practice(Replay.restore(g.recording,0))']){
+    assert.equal(run('Match.win('+frame+',0,true).yakuman'),2);
+  }
+  run('delete g.recording.rules');
+  assert.equal(run('Match.win(Replay.restore(g.recording,0),0,true).yakuman'),1);
+});
+test('Variant backup rejects nonboolean options across profile, match and tape',()=>{
+  const {run}=tobiHarness();
+  const backup=require('./backup');
+  const snapshot=run('structuredClone(saved)');
+  snapshot.rules={doubleDaisuushii:true};
+  assert.equal(backup.decode(backup.encode(snapshot)).data.rules.doubleDaisuushii,true);
+  for(const key of variantKeys){
+    for(const path of ['rules','match.rules','films[0].hands[0].rules']){
+      assert.throws(()=>run('(()=>{const d=structuredClone(saved);d.'+path+'={'+key+':1};Backup.decode(Backup.encode(d))})()'));
+    }
+    assert.equal(run('saved.rules={'+key+':true};Backup.decode(Backup.encode(saved)).data.rules.'+key),true);
+  }
+});

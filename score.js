@@ -1,5 +1,5 @@
 const Scoring = ((m)=>{
-  // Name, closed han, open han, condition. A value of 13 denotes one yakuman.
+  // Name, closed han, open han, condition. A value of 13 marks a natural yakuman.
   const book = {
     riichi:['Riichi',1,0,'Declare with a closed hand in tenpai. You must keep the same waits.'],
     tsumo:['Menzen tsumo',1,0,'Draw your own winning tile with a closed hand.'],
@@ -107,6 +107,19 @@ const Scoring = ((m)=>{
     if(c[i]>=3) add([i,i,i]);
     if(i<27 && i%9<=6 && c[i+1] && c[i+2]) add([i,i+1,i+2]);
   }
+  function doubles(id,rules,tenhou,hand,win){
+    if(id==='bigwinds')return rules.doubleDaisuushii===true;
+    // The initial dealer hand has no reliable winning tile for wait upgrades.
+    if(tenhou)return false;
+    if(id==='four')return rules.doubleSuuankou===true&&win===-1;
+    if(id==='orphans')return rules.doubleKokushi===true&&new Set(hand.slice(0,-1)).size===13;
+    if(id==='gates'&&rules.doubleChuuren===true&&hand.length===14){
+      // Nine Gates already guarantees one numbered suit. Compare normalized ranks.
+      const before=m.counts(hand.slice(0,-1)),start=9*Math.floor(hand[0]/9);
+      return [3,1,1,1,1,1,1,1,3].every((n,i)=>before[start+i]===n);
+    }
+    return false;
+  }
   function score({hand,melds=[],indicators=[],red=0,seat=27,round=27,riichi=false,tsumo=false,...opts}) {
     const concealedKans=opts.concealedKans||[];
     const physicalMelds=melds,aka=hand.concat(melds.flat()).filter(m.red);
@@ -186,7 +199,13 @@ const Scoring = ((m)=>{
       }
       const ordinary=y.length>0;
       if(renhou===1||renhou===2)y.push({id:'renhou',name:'Renhou',han:renhou===2?13:0});
-      const yakuman=y.filter(a=>a.han===13).length;
+      const natural=y.filter(a=>a.han===13);
+      const tenhou=natural.some(a=>a.id==='tenhou');
+      let yakuman=0;
+      for(const item of natural){
+        item.yakumanUnits=doubles(item.id,opts.rules||{},tenhou,hand,win)?2:1;
+        yakuman+=item.yakumanUnits;
+      }
       const bonus=indicators.reduce((v,t)=>v+counts[m.dora(t)],Number(red));
       const valid=y.length>0;
       const sum=parts.reduce((v,f)=>v+f.points,0);
@@ -197,7 +216,7 @@ const Scoring = ((m)=>{
       if(renhou===1&&(!ordinary||payment.base<2000)){
         payment=payments({...opts,han:5,fu:0,dealer:false,tsumo:false,yakuman:0});
       }
-      results.push({valid,han,fu:rounded,parts,yaku:yakuman?y.filter(a=>a.han===13):y,bonus,payment,yakuman,
+      results.push({valid,han,fu:rounded,parts,yaku:yakuman?natural:y,bonus,payment,yakuman,
         groups:kind==='normal'?[...groups,[pair,pair]]:kind==='pairs'?m.types.filter(t=>counts[t]===2).map(t=>[t,t]):[all]});
     }
     if(closed&&c.filter(n=>n===2).length===7) evaluate([],null,null,'pairs');

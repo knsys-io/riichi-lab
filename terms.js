@@ -11,6 +11,10 @@ const Terms = ((book)=>{
     const access=!open?'closed only':open===closed?'open or closed':open+' han when open';
     define(name,description+' '+value+', '+access+'.');
   }
+  define('Kokushi 13-sided wait','All thirteen distinct terminals and honors were held before winning. Any of them could complete the pair.');
+  define('Suuankou Tanki','Four concealed triplets or quads with the winning tile completing the pair.');
+  define('Junsei Chuuren Poutou','Pure Nine Gates. Before winning you held 1112345678999 in one suit and could win on any rank in that suit.');
+  define('Double Daisuushii','Optional rule awarding two yakuman for four wind sets, open or closed.');
   define('Renhou','Blessing of Man. A non-dealer wins by ron before their first draw, before any call or kan. House rules can award a mangan minimum or one stackable yakuman.','Blessing of Man');
   define('Tobi','Bankruptcy cutoff. If enabled, the match ends when any player has fewer than 0 points after all hand payments. Exactly 0 is safe.','Bankruptcy');
   define('First-turn yakuman','Optional rule for Tenhou and Chiihou. Win on the initial deal as dealer or your first draw as a non-dealer. A chi, pon or kan interrupts the opening turns. Riichi alone does not.');

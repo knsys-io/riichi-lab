@@ -635,3 +635,68 @@ test('Renhou pass creates furiten only on a legal claim',()=>{
     assert.equal(!!g.players[2].temporary,!!mode);
   }
 });
+
+const upgrades={doubleKokushi:true,doubleSuuankou:true,doubleChuuren:true,doubleDaisuushii:true};
+function variant(tiles,options={}){
+  return S.score({hand:parse(tiles),seat:28,rules:upgrades,...options});
+}
+const thirteen='19m19p19s1234567z',tanki='222555m777p999s11z';
+test('Variant Kokushi all thirteen completions retain the 13 han marker',()=>{
+  for(const tile of parse(thirteen)){
+    const s=variant(thirteen,{hand:parse(thirteen).concat(tile)});
+    assert.equal(s.yakuman,2);assert.equal(s.yaku[0].han,13);assert.equal(s.yaku[0].yakumanUnits,2);
+  }
+});
+test('Variant Kokushi single wait and concealed robbery stay single',()=>{
+  const g=renOpening();g.rules=upgrades;g.rob='concealed';g.last.tile=33;
+  g.players[1].hand=parse('119m19p19s123456z');
+  assert.equal(G.win(g,1,false).yakuman,1);
+  g.players[1].hand=parse(thirteen);assert.equal(G.win(g,1,false),null);
+});
+test('Variant Suuankou Tanki applies on ron and tsumo',()=>{
+  for(const tsumo of [false,true])assert.equal(variant(tanki,{tsumo}).yakuman,2);
+});
+test('Variant shanpon is single on tsumo and loses Suuankou on ron',()=>{
+  const tiles='222555m777p99s11z9s';
+  assert.equal(variant(tiles,{tsumo:true}).yakuman,1);
+  assert.equal(variant(tiles).yakuman,0);
+});
+test('Variant Tanki counts a concealed quad but excludes exposed sets',()=>{
+  const melds=[parse('2222m')];
+  assert.equal(variant('555m777p999s11z',{melds,concealedKans:[0]}).yakuman,2);
+  assert.equal(variant('555m777p999s11z',{melds}).yakuman,0);
+});
+test('Variant pure Nine Gates covers every rank in each suit',()=>{
+  for(const suit of 'mps')for(let n=1;n<=9;n++)
+    assert.equal(variant('1112345678999'+n+suit).yakuman,2);
+});
+test('Variant ordinary Nine Gates remains single',()=>{
+  assert.equal(variant('11122345678999p').yakuman,1);
+});
+test('Variant red fives preserve physical identity without bonus inflation',()=>{
+  for(const suit of 'mps')for(const tiles of ['11123406789995','11123456789990']){
+    const s=variant(tiles+suit,{indicators:parse('4'+suit)});
+    assert.equal(s.red,1);assert.equal(s.han,26);assert.equal(s.groups.flat().filter(M.red).length,1);
+  }
+});
+test('Variant Tenhou suppresses all wait upgrades',()=>{
+  for(const tiles of [thirteen+'1m',tanki,'11123456789995s']){
+    const s=variant(tiles,{tsumo:true,seat:27,firstTurnYakuman:'tenhou'});
+    assert.equal(s.yakuman,2);assert.ok(s.yaku.some(y=>y.id==='tenhou'));
+  }
+});
+test('Variant Chiihou stacks with pure wait',()=>{
+  assert.equal(variant(thirteen+'1m',{tsumo:true,firstTurnYakuman:'chiihou'}).yakuman,3);
+});
+test('Variant Renhou stacks with thirteen-sided Kokushi',()=>{
+  assert.equal(variant(thirteen+'1m',{renhou:2}).yakuman,3);
+});
+test('Variant four winds and Tanki stack with honors, Tenhou keeps wind upgrade',()=>{
+  const tiles='11122233344455z';
+  assert.equal(variant(tiles).yakuman,5);
+  assert.equal(variant(tiles,{seat:27,tsumo:true,firstTurnYakuman:'tenhou'}).yakuman,5);
+});
+test('Variant toggles never multiply counted yakuman',()=>{
+  const s=variant('111222333m456p55s',{riichi:true,indicators:parse('999m4s3p')});
+  assert.ok(s.han>=13);assert.equal(s.yakuman,0);assert.equal(s.payment.base,8000);
+});
