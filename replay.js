@@ -25,7 +25,7 @@ const Replay=(()=>{
       return a.length-1;
     });
     const f=[g.turn,g.phase,g.wall.length,pack(Match.indicators(g)),g.sticks,g.scores.slice(),
-      g.last?.from??-1,g.last?.tile??-1,pack(g.banned),+g.called,+g.rob,+g.pending,+g.replacement,refs,g.log.length,g.botSeed??null];
+      g.last?.from??-1,g.last?.tile??-1,pack(g.banned),+g.called,g.rob==='concealed'?2:+g.rob,+g.pending,+g.replacement,refs,g.log.length,g.botSeed??null];
     if(JSON.stringify(f)!==JSON.stringify(t.frames.at(-1)))t.frames.push(f);
     if(g.phase!=='result')return;
     const h=g.history.at(-1);
@@ -73,7 +73,7 @@ const Replay=(()=>{
     const [turn,phase,remaining,ind,sticks,scores,from,tile,banned,called,rob,pending,replacement,refs]=t.frames[index];
     return {turn,phase,wall:{length:remaining},dead:[0,0,0,0,...unpack(ind)],kans:ind.length-1,
       sticks,scores:scores.slice(),last:from<0?null:{from,tile},banned:unpack(banned),called:!!called,
-      rob:!!rob,pending:!!pending,replacement:!!replacement,players:refs.map((k,i)=>player(t.seats[i][k])),
+      rob:rob===2?'concealed':!!rob,pending:!!pending,replacement:!!replacement,players:refs.map((k,i)=>player(t.seats[i][k])),
       rules:t.rules,difficulty:t.difficulty??2,aka:!!t.aka,round:t.round,firstDealer:t.firstDealer,lineup:t.lineup,styles:t.styles,preferences:t.preferences,honba:t.honba,length:t.length};
   }
   const due=()=> (saved.redo||[]).filter(q=>q.due<=day()).sort((a,b)=>a.due.localeCompare(b.due)||
@@ -374,7 +374,7 @@ const Replay=(()=>{
   function board(n){
     const g=position,hand=g.players[0].hand;
     const selected=hand.lastIndexOf(focus),r=rows.find(a=>a.tile===focus);
-    const label=g.phase==='result'?(branch?practiceOutcome():tape.outcome):g.phase==='react'?Match.roster(g)[g.last.from]+(g.rob?' added ':' discarded ')+M.name(g.last.tile):
+    const label=g.phase==='result'?(branch?practiceOutcome():tape.outcome):g.phase==='react'?Match.roster(g)[g.last.from]+(g.rob==='concealed'?' declared concealed kan on ':g.rob?' added ':' discarded ')+M.name(g.last.tile):
       (g.turn===0?'Your turn':Match.roster(g)[g.turn]+' to play')+(g.called?' after calling':g.replacement?' · replacement draw':'');
     const actions=(!question&&!branch)||feedback||g.phase==='result'?'':calls.length?calls.map((a,i)=>button('call_'+i,nameOf(a),'gold')).join('')+button('call_99','Pass','ghost'):
       (branch?Match.kanOptions(g).map(t=>button('kan_'+t,(g.players[0].riichi?'Concealed kan ':'Kan ')+M.code(t),'ghost')).join(''):'')+(winning?button('tsumo','Tsumo','gold'):'')+(r?button('discard','Discard '+M.code(focus),'gold')+(r.declare?button('reach','Riichi + '+M.code(focus),'ghost'):''):'Select a discard');

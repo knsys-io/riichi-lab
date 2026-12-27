@@ -83,6 +83,9 @@ const Scoring = ((m)=>{
     return {limit,base,total,amounts,text};
   }
   const outside=t=>t>=27||t%9===0||t%9===8;
+  function isKokushi(hand){
+    return hand.length===14&&hand.every(outside)&&new Set(hand).size===13;
+  }
   function decompositions(c, groups, pair, visit) {
     const i=c.findIndex(n=>n);
     if(i<0) { if(pair!==null && groups.length===4) visit(groups,pair); return; }
@@ -186,7 +189,7 @@ const Scoring = ((m)=>{
         groups:kind==='normal'?[...groups,[pair,pair]]:kind==='pairs'?m.types.filter(t=>counts[t]===2).map(t=>[t,t]):[all]});
     }
     if(closed&&c.filter(n=>n===2).length===7) evaluate([],null,null,'pairs');
-    if(closed&&all.every(outside)&&new Set(all).size===13) evaluate([],null,null,'orphans');
+    if(closed&&isKokushi(all)) evaluate([],null,null,'orphans');
     decompositions(c,melds,null,(groups,pair)=>{
       if(last===pair) evaluate(groups,pair,-1);
       groups.forEach((g,i)=>{if(i>=melds.length&&g.includes(last)) evaluate(groups,pair,i);});
@@ -202,6 +205,6 @@ const Scoring = ((m)=>{
     }
     return result;
   }
-  return {payments,score,decompositions,book,example,examples};
+  return {payments,score,isKokushi,decompositions,book,example,examples};
 })(typeof module==='undefined'?Mahjong:require('./engine'));
 if(typeof module!=='undefined') module.exports=Scoring;

@@ -191,6 +191,110 @@ test('added kan allows only chankan and furiten blocks ron without filtering lat
   assert.deepEqual(new Set(rows.map(row=>row.tile)),new Set(turn.players[0].hand));
 });
 
+const robberyTable=require('./chankan.fixture');
+for(const [name,rank] of [['terminal',0],['honor',33]]){
+  test('concealed robbery allows Kokushi on a missing '+name,()=>{
+    const g=robberyTable({rank});
+    G.kan(g,rank);
+    assert.equal(g.phase,'react');
+    assert.equal(g.rob,'concealed');
+    assert.deepEqual(G.reactions(g,0).map(a=>a.type),['Ron']);
+    assert.deepEqual(G.reactions(g,3),[]);
+    assert.deepEqual(g.players[3].melds,[]);
+    assert.equal(G.win(g,0,false).yaku[0].id,'orphans');
+  });
+}
+
+test('concealed robbery rejects ordinary ron and creates no spurious furiten',()=>{
+  const g=robberyTable();
+  const p=g.players[1];
+  p.hand=parse('23m456p456s789s55p');
+  p.riichi=true;
+  G.kan(g,0);
+  assert.deepEqual(G.reactions(g,1),[]);
+  assert.ok(!G.win(g,1,false)?.valid);
+  G.resolve(g,null,false,()=>null);
+  assert.ok(!p.temporary&&!p.locked);
+});
+
+test('concealed robbery rejects seven pairs and Nine Gates',()=>{
+  for(const hand of ['1122334455667p','1112345678999m']){
+    const g=robberyTable();
+    g.players[1].hand=parse(hand);
+    g.last={from:3,tile:hand.endsWith('p')?parse('7p')[0]:0};
+    g.phase='react';
+    g.rob='concealed';
+    assert.ok(!G.win(g,1,false)?.valid);
+    assert.deepEqual(G.reactions(g,1),[]);
+  }
+});
+
+test('concealed robbery skips simple tiles even with an ordinary sequence wait',()=>{
+  const g=discardTurn('5555m123p456s789s1z');
+  g.players[1].hand=parse('34m234p345s789p55z');
+  G.kan(g,4);
+  assert.equal(g.phase,'turn');
+  assert.equal(g.kans,1);
+});
+
+test('concealed robbery excludes the physically impossible thirteen-sided wait',()=>{
+  const g=robberyTable();
+  g.players[0].hand=parse('19m19p19s1234567z');
+  assert.equal(G.waits(g.players[0]).length,13);
+  G.kan(g,0);
+  assert.equal(g.phase,'turn');
+  assert.equal(g.kans,1);
+});
+
+test('concealed robbery interrupts a legal riichi ankan',()=>{
+  const g=robberyTable();
+  g.players[3].riichi=true;
+  assert.ok(G.canRiichiAnkan(g));
+  G.kan(g,0);
+  G.resolve(g,G.reactions(g,0)[0]);
+  assert.equal(g.result.winner,0);
+  assert.equal(g.kans,0);
+});
+
+for(const [reason,flags] of [['own discard',{river:[0]}],['temporary',{temporary:true}],['permanent',{riichi:true,locked:true}]]){
+  test('concealed robbery respects '+reason+' furiten',()=>{
+    const g=robberyTable();
+    Object.assign(g.players[0],flags);
+    G.kan(g,0);
+    assert.equal(g.phase,'turn');
+    assert.equal(g.kans,1);
+    assert.ok(!g.rob);
+  });
+}
+
+test('concealed robbery pass applies furiten and commits the kan exactly once',()=>{
+  for(const riichi of [false,true]){
+    const g=robberyTable(),p=g.players[0],draw=g.dead[0];
+    p.riichi=riichi;
+    G.kan(g,0);
+    G.resolve(g);
+    assert.ok(p.temporary);
+    assert.equal(!!p.locked,riichi);
+    assert.equal(g.kans,1);
+    assert.deepEqual(g.players[3].concealedKans,[0]);
+    assert.equal(g.players[3].hand.at(-1),draw);
+    assert.equal(g.phase,'turn');
+    assert.ok(!g.rob);
+  }
+});
+
+test('concealed robbery restrictions preserve ordinary added-kan chankan',()=>{
+  const g=discardTurn('123p456p789s1z5m');
+  g.players[0].melds=[parse('555m')];
+  g.players[1].hand=parse('34m123p456s789s11z');
+  G.kan(g,4);
+  assert.equal(g.rob,true);
+  assert.ok(G.win(g,1,false).yaku.some(y=>y.name==='Chankan'));
+  G.resolve(g,null,true);
+  assert.equal(g.result.winner,1);
+  assert.equal(g.players[0].melds[0].length,3);
+});
+
 function lockedTurn(hand='111m234p678s34m22z1m'){
   const g=discardTurn(hand);
   g.players[0].riichi=true;

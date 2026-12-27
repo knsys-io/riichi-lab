@@ -18,11 +18,14 @@ const Simulation=((M,G)=>{
     const take=t=>{const j=bag.indexOf(t);if(j<0)throw Error('The public tiles exceed the available copies.');bag.splice(j,1);};
     for(const t of g.shown)take(t);
     for(const p of g.players)for(const t of [...p.hand,...p.melds.flat(),...p.river.filter((_,i)=>!p.taken.includes(i))])take(t);
-    if(g.rob)take(g.last.tile);
+    // The announced tiles still belong to the declarer until ron resolves.
+    const pending=g.rob&&g.last.from!==0,concealed=pending&&g.rob==='concealed';
+    if(pending)for(let j=0;j<(concealed?4:1);j++)take(g.last.tile);
     shuffle(bag,rand);
     const seats=shuffle([1,2,3],rand).sort((a,b)=>Number(g.players[b].riichi)-Number(g.players[a].riichi));
     for(const i of seats){
-      const p=g.players[i],sets=4-p.melds.length;
+      const p=g.players[i],reserved=concealed&&i===g.last.from?Array(3).fill(g.last.tile):[];
+      const sets=4-p.melds.length-(reserved.length?1:0);
       const required=sets*3+1;
       // Bias later hands toward developed shapes. Declared hands must be ready.
       const n=p.riichi?sets:Math.min(sets,Math.floor((p.river.length+rand()*6)/6));
@@ -46,12 +49,12 @@ const Simulation=((M,G)=>{
         }
         while(hand.length<required&&pool.length)hand.push(pool.splice(Math.floor(rand()*pool.length),1)[0]);
         if(hand.length!==required)throw Error('Too few tiles to complete the table.');
-        if(p.riichi&&distance(p,hand)!==0)continue;
-        hand.forEach(take);p.hand=hand;break;
+        if(p.riichi&&distance(p,hand.concat(reserved))!==0)continue;
+        hand.forEach(take);p.hand=hand.concat(reserved);break;
       }
       if(!p.hand.length)throw Error('Could not sample a legal riichi hand.');
     }
-    if(g.rob)g.players[g.last.from].hand.push(g.last.tile);
+    if(pending)g.players[g.last.from].hand.push(g.last.tile);
     shuffle(bag,rand);
     const dead=bag.splice(0,14-g.shown.length);dead.splice(4,0,...g.shown);
     bag.splice(0,g.unknown);

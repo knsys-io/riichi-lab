@@ -147,7 +147,7 @@ const Felt=(()=>{
       if(g.turn===0&&!g.called&&g.phase==='turn')motion+=' human-draw';
     }
     const last=g.last;
-    const detail=last?Match.roster(g)[last.from]+(g.rob?' added ':' discarded '):'';
+    const detail=last?Match.roster(g)[last.from]+(g.rob==='concealed'?' declared concealed kan on ':g.rob?' added ':' discarded '):'';
     return '<div class="four-seat '+motion+'">'+
       '<div class="table-field">'+
       (live&&g.physical?'<div class="bonus-tray manual-indicators"><span>Indicator</span>'+ind.map(t=>'<div>'+tile(t)+'</div>').join('')+'</div>':

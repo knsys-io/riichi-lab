@@ -184,6 +184,107 @@ test('multiple nagashi winners split settlement with one deposit award and no ab
   }
 });
 
+const robberyTable=require('./chankan.fixture');
+function robQuad(g){
+  G.kan(g,0);
+  assert.equal(g.phase,'react');
+  G.resolve(g,null,true);
+  assert.equal(g.phase,'result');
+}
+
+for(const [winner,payment] of [[0,48000],[1,32000]]){
+  test('concealed robbery pays '+payment+' from the declarer',()=>{
+    const g=robberyTable({winner});
+    robQuad(g);
+    G.resolve(g,null,true); // A stale response must not settle the claim again.
+    assert.equal(g.scores[winner],25000+payment);
+    assert.equal(g.scores[3],25000-payment);
+    assert.equal(total(g),100000);
+  });
+}
+
+test('concealed robbery settles honba and deposits once',()=>{
+  const g=robberyTable({winner:1});
+  g.scores[0]-=2000;
+  g.sticks=2;
+  g.honba=3;
+  robQuad(g);
+  assert.deepEqual(g.scores,[23000,59900,25000,-7900]);
+  assert.equal(g.sticks,0);
+  assert.equal(g.result.awards.length,1);
+  assert.equal(total(g),100000);
+});
+
+test('concealed robbery exposes no extra dora or ura indicators',()=>{
+  const g=robberyTable({priorKans:1});
+  g.players[0].riichi=true;
+  const before=G.indicators(g);
+  robQuad(g);
+  assert.deepEqual(G.indicators(g),before);
+  assert.deepEqual(g.result.score.ura,g.dead.slice(9,11));
+});
+
+test('concealed robbery leaves replacement tile and both walls untouched',()=>{
+  const g=robberyTable(),wall=g.wall.slice(),dead=g.dead.slice();
+  robQuad(g);
+  assert.deepEqual(g.wall,wall);
+  assert.deepEqual(g.dead,dead);
+  assert.equal(g.kans,0);
+  assert.ok(!g.replacement);
+  assert.deepEqual(g.players[3].melds,[]);
+});
+
+test('concealed robbery scores only the Kokushi yakuman',()=>{
+  const g=robberyTable();
+  robQuad(g);
+  assert.deepEqual(g.result.score.yaku.map(y=>y.id),['orphans']);
+  assert.equal(g.result.score.han,13);
+  assert.equal(g.result.score.yakuman,1);
+});
+
+test('concealed robbery wins before a split-owner fourth kan can abort',()=>{
+  const g=robberyTable({priorKans:3});
+  robQuad(g);
+  assert.equal(g.kans,3);
+  assert.equal(g.result.winner,0);
+  assert.ok(!g.result.aborted);
+});
+
+test('concealed robbery and nine-terminals abort use separate windows',()=>{
+  const g=robberyTable();
+  G.kan(g,0);
+  assert.equal(g.phase,'react');
+  assert.equal(G.nine(g),false);
+  assert.throws(()=>G.abort(g,'Nine terminals and honors'),/Illegal abort/);
+  G.resolve(g);
+  assert.equal(G.nine(g),false);
+});
+
+test('concealed robbery conserves all 136 physical tiles and points across seeded hands',()=>{
+  for(const seed of [12,51,131]){
+    const g=robberyTable({seed});
+    robQuad(g);
+    const tiles=g.wall.concat(g.dead,...g.players.map(p=>p.hand.concat(p.melds.flat(),p.river)));
+    assert.deepEqual(tiles.sort(),M.wall(false).sort());
+    assert.equal(total(g),100000);
+  }
+});
+
+test('concealed robbery declined reveals one indicator and cancels ippatsu',()=>{
+  const g=robberyTable(),before=g.wall.length;
+  g.players[0].ippatsu=true;
+  G.kan(g,0);
+  assert.equal(G.indicators(g).length,1);
+  G.resolve(g);
+  assert.equal(g.last,null);
+  G.resolve(g);
+  assert.equal(G.indicators(g).length,2);
+  assert.equal(g.wall.length,before-1);
+  assert.equal(g.dead.length,14);
+  assert.equal(g.players[0].ippatsu,false);
+  assert.equal(total(g),100000);
+});
+
 function riichiQuad(){
   const g=game();
   g.players[0].hand=M.parse('111m234p678s34m22z1m');

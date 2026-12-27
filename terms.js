@@ -70,7 +70,7 @@ const Terms = ((book)=>{
   define('Hanchan','A match covering the East and South rounds, with dealer repeats.');
   define('Haitei','One extra han for winning on the last live-wall draw.');
   define('Houtei','One extra han for winning on the discard after the final live-wall draw.');
-  define('Chankan','Robbing a kan. Declare ron on a tile being added to an exposed triplet for one extra han.');
+  define('Chankan','Robbing a kan. Declare ron on a tile being added to an exposed triplet for one extra han. Only Kokushi Musou can rob a concealed kan, for yakuman alone.');
   define('Rinshan kaihou','One extra han for winning on the replacement draw after a kan.');
   define('Ura','Hidden indicators below the visible ones. A riichi winner checks them for additional bonus tiles.');
   define('Kiriage mangan','An optional rule that rounds 4 han 30 fu or 3 han 60 fu up to mangan.');

@@ -99,10 +99,12 @@ const Match=((m,sc,decision)=>{
   function win(g,i,tsumo,settle=false){
     const p=g.players[i], hand=tsumo?p.hand:p.hand.concat(g.last.tile);
     if(tsumo&&g.called)return null;
+    // The declarer holds all four copies, ruling out a thirteen-sided wait.
+    if(g.rob==='concealed'&&(tsumo||i===g.last.from||p.melds.length||p.hand.includes(g.last.tile)||!sc.isKokushi(hand)))return null;
     const events=[];
     if(p.ippatsu&&p.riichi)events.push('Ippatsu');
     if(tsumo&&g.replacement)events.push('Rinshan kaihou');
-    else if(g.rob)events.push('Chankan');
+    else if(g.rob===true)events.push('Chankan');
     else if(!g.wall.length&&!g.replacement)events.push(tsumo?'Haitei':'Houtei');
     const ura=p.riichi&&settle?g.dead.slice(9,10+g.kans):[];
     const r=sc.score({hand,melds:p.melds,concealedKans:p.concealedKans,seat:27+seat(g,i),round:27+Math.floor(g.round/4),
@@ -250,17 +252,28 @@ const Match=((m,sc,decision)=>{
   }
   function interrupt(g){for(const p of g.players)p.ippatsu=false;}
   function kan(g,t){
-    if(!kanOptions(g).includes(t))throw Error('Illegal kan');
-    const p=g.players[g.turn];
-    if(p.hand.filter(x=>m.base(x)===m.base(t)).length===4){
+    if(g.phase!=='turn'||!kanOptions(g).includes(t))throw Error('Illegal kan');
+    const from=g.turn,concealed=g.players[from].hand.filter(x=>m.base(x)===m.base(t)).length===4;
+    // Keep true for added kans in existing saves. Commit only after ron resolves.
+    const attempt={rob:concealed?'concealed':true,last:{from,tile:t},phase:'react'};
+    log(g,roster(g)[from]+(concealed?' · Concealed kan ':' · Added kan ')+m.code(t));
+    if(concealed&&!g.players.some((_,i)=>reactions({...g,...attempt},i).length))return completeKan(g,from,t,true);
+    Object.assign(g,attempt);
+  }
+  function completeKan(g,from,t,concealed){
+    const p=g.players[from];
+    if(concealed){
       p.concealedKans.push(p.melds.length);
       p.melds.push(p.hand.filter(x=>m.base(x)===m.base(t)));p.hand=p.hand.filter(x=>m.base(x)!==m.base(t));
-      log(g,roster(g)[g.turn]+' · Concealed kan '+m.code(t));
-      interrupt(g);draw(g,g.turn,true);
     }else{
-      g.rob=true;g.last={from:g.turn,tile:t};g.phase='react';
-      log(g,roster(g)[g.turn]+' · Added kan '+m.code(t));
+      remove(p.hand,t);
+      const index=p.melds.findIndex(a=>a.length===3&&a.every(x=>m.base(x)===m.base(t)));
+      p.melds[index].push(t);
+      const call=p.sources?.[index];
+      if(call)p.sources[index]={...call,added:t};
     }
+    interrupt(g);
+    return draw(g,from,true);
   }
   function reactions(g,i){
     const {from,tile:id}=g.last,t=m.base(id),p=g.players[i],choices=[];
@@ -294,6 +307,7 @@ const Match=((m,sc,decision)=>{
     return choices;
   }
   function callAdvice(g,i,a){
+    if(g.rob==='concealed'&&a.type==='Ron')return {yes:true,text:'Claim ron. This tile completes Kokushi Musou, the only hand that can rob a concealed kan.'};
     if(a.type==='Ron')return {yes:true,text:'Claim ron before any other calls. Check the table rules for simultaneous claims.'};
     const p=g.players[i],t=g.last.tile;
     const value=x=>x>=31||x===27+seat(g,i)||x===27+Math.floor(g.round/4);
@@ -518,12 +532,14 @@ const Match=((m,sc,decision)=>{
       return base-10*r.bonus+Math.log2(1+points/1000)*5+2*(p?.goals?.[0]?.han||0);
   }
   function resolve(g,human=null,auto=false,policy=botCall){
+    if(g.phase!=='react')return;
     const {from,tile:t}=g.last;
     let best=null;
     const claims=[];
     for(let d=1;d<=3;d++){
       const i=(from+d)%4,p=g.players[i],opts=reactions(g,i);
-      const a=i===0&&!auto?human:policy(g,i,opts);
+      const choice=i===0&&!auto?human:policy(g,i,opts);
+      const a=g.rob?opts.find(o=>o.type===choice?.type):choice;
       if(a?.type!=='Ron'&&opts.some(x=>x.type==='Ron')){p.temporary=true;if(p.riichi)p.locked=true;}
       if(a?.type==='Ron')claims.push(i);
       if(a&&(!best||a.priority>best.priority))best={...a,i};
@@ -531,12 +547,9 @@ const Match=((m,sc,decision)=>{
     if(claims.length===3&&g.rules?.ron===2)return abort(g,'Triple ron');
     if(best?.type==='Ron')return finish(g,best.i,false,g.rules?.ron?claims.slice(1):[]);
     if(g.rob){
-      const p=g.players[from];remove(p.hand,t);
-      const index=p.melds.findIndex(a=>a.length===3&&a.every(x=>m.base(x)===m.base(t)));
-      p.melds[index].push(t);
-      const call=p.sources?.[index];
-      if(call)p.sources[index]={...call,added:t};
-      interrupt(g);return draw(g,from,true);
+      const concealed=g.rob==='concealed';
+      if(concealed)g.last=null; // The announced tile never entered a discard pile.
+      return completeKan(g,from,t,concealed);
     }
     for(const p of g.players)if(p.riichi)p.passed.push(t);
     if(g.pending){

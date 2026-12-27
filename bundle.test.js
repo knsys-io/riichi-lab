@@ -72,6 +72,56 @@ test('WWYD backup validates every bank before preview and opens boundary indices
   assert.equal(run('saved.puzzleBook'),2);
 });
 
+function pendingRobbery(blind=false){
+  const harness=portableHarness(),run=harness.open(()=>0);
+  const g=require('./chankan.fixture')();
+  g.physical=g.blind=blind;
+  run('saved.step=true;const g=saved.match='+JSON.stringify(g)+';Match.kan(g,0);go("play");persist()');
+  return {...harness,run};
+}
+
+test('concealed robbery coach identifies the Kokushi exception and offers only ron or pass',()=>{
+  const {run}=pendingRobbery();
+  assert.match(run('page.innerHTML'),/Kokushi musou/i);
+  assert.match(run('page.innerHTML'),/play-call0/);
+  assert.match(run('page.innerHTML'),/play-pass/);
+  run("click('call0')");
+  assert.equal(run('g.result.winner'),0);
+});
+
+test('concealed robbery blind prompt allows a manual ron',()=>{
+  const {run}=pendingRobbery(true);
+  assert.match(run('page.innerHTML'),/play-ron/);
+  assert.doesNotMatch(run('page.innerHTML'),/play-try(Chi|Pon|Kan)/);
+  run("click('ron')");
+  assert.equal(run('g.result.score.yaku[0].id'),'orphans');
+});
+
+test('concealed robbery resumes through local storage, backup and replay reconstruction',()=>{
+  const {run,open}=pendingRobbery();
+  const restored=open(()=>0);
+  restored("go('play')");
+  assert.equal(restored('saved.match.rob'),'concealed');
+  assert.equal(run('Backup.decode(Backup.encode(saved)).data.match.rob'),'concealed');
+  run('const branch=Replay.originalDeal(g.recording,0)');
+  assert.equal(run('branch.rob'),'concealed');
+  run('Match.resolve(branch)');
+  assert.equal(run('branch.kans'),1);
+  assert.equal(run('branch.players[3].concealedKans.length'),1);
+  restored("click('call0')");
+  assert.equal(restored('saved.match.result.winner'),0);
+});
+
+test('concealed robbery simulation reserves the quad and bots claim ron',()=>{
+  const {run}=pendingRobbery();
+  run('const board=Simulation.deal(Simulation.publicFrame(g),17)');
+  assert.equal(run('board.players[3].hand.filter(t=>t===0).length'),4);
+  assert.equal(run('Simulation.moves(board).map(a=>a.type).join()'),'Ron,Pass');
+  assert.ok(run('Simulation.play(board,Simulation.moves(board)[0]).win'));
+  run('Match.resolve(board,null,true)');
+  assert.equal(run('board.result.winner'),0);
+});
+
 test('riichi ankan is available in Play, blind training, simulation and restored frames',()=>{
   const {open}=portableHarness();
   for(const blind of [false,true]){

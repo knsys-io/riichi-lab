@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-k6VFogJt7OBmTlx799PKwEvTtzg4fTydNHPFB020aQI='; frame-src 'self' file:; connect-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-WOSwrfTdzH9m10F+nahoePi20qX8d66Ob7lYH66IQRA='; frame-src 'self' file:; connect-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
   <title>Riichi Lab · Training</title>
   <style>*{box-sizing:border-box}
 :root{--ink:#192e2b;--muted:#60736f;--green:#096b58;--line:#e1e7e3;--pale:#e6f5ee;font:15px/1.45 "Segoe UI",system-ui,sans-serif;color:var(--ink);background:#f5f7f5}
@@ -1978,6 +1978,9 @@ const Scoring = ((m)=>{
     return {limit,base,total,amounts,text};
   }
   const outside=t=>t>=27||t%9===0||t%9===8;
+  function isKokushi(hand){
+    return hand.length===14&&hand.every(outside)&&new Set(hand).size===13;
+  }
   function decompositions(c, groups, pair, visit) {
     const i=c.findIndex(n=>n);
     if(i<0) { if(pair!==null && groups.length===4) visit(groups,pair); return; }
@@ -2081,7 +2084,7 @@ const Scoring = ((m)=>{
         groups:kind==='normal'?[...groups,[pair,pair]]:kind==='pairs'?m.types.filter(t=>counts[t]===2).map(t=>[t,t]):[all]});
     }
     if(closed&&c.filter(n=>n===2).length===7) evaluate([],null,null,'pairs');
-    if(closed&&all.every(outside)&&new Set(all).size===13) evaluate([],null,null,'orphans');
+    if(closed&&isKokushi(all)) evaluate([],null,null,'orphans');
     decompositions(c,melds,null,(groups,pair)=>{
       if(last===pair) evaluate(groups,pair,-1);
       groups.forEach((g,i)=>{if(i>=melds.length&&g.includes(last)) evaluate(groups,pair,i);});
@@ -2097,7 +2100,7 @@ const Scoring = ((m)=>{
     }
     return result;
   }
-  return {payments,score,decompositions,book,example,examples};
+  return {payments,score,isKokushi,decompositions,book,example,examples};
 })(typeof module==='undefined'?Mahjong:require('./engine'));
 if(typeof module!=='undefined') module.exports=Scoring;
 
@@ -5274,7 +5277,7 @@ const Replay=(()=>{
       return a.length-1;
     });
     const f=[g.turn,g.phase,g.wall.length,pack(Match.indicators(g)),g.sticks,g.scores.slice(),
-      g.last?.from??-1,g.last?.tile??-1,pack(g.banned),+g.called,+g.rob,+g.pending,+g.replacement,refs,g.log.length,g.botSeed??null];
+      g.last?.from??-1,g.last?.tile??-1,pack(g.banned),+g.called,g.rob==='concealed'?2:+g.rob,+g.pending,+g.replacement,refs,g.log.length,g.botSeed??null];
     if(JSON.stringify(f)!==JSON.stringify(t.frames.at(-1)))t.frames.push(f);
     if(g.phase!=='result')return;
     const h=g.history.at(-1);
@@ -5322,7 +5325,7 @@ const Replay=(()=>{
     const [turn,phase,remaining,ind,sticks,scores,from,tile,banned,called,rob,pending,replacement,refs]=t.frames[index];
     return {turn,phase,wall:{length:remaining},dead:[0,0,0,0,...unpack(ind)],kans:ind.length-1,
       sticks,scores:scores.slice(),last:from<0?null:{from,tile},banned:unpack(banned),called:!!called,
-      rob:!!rob,pending:!!pending,replacement:!!replacement,players:refs.map((k,i)=>player(t.seats[i][k])),
+      rob:rob===2?'concealed':!!rob,pending:!!pending,replacement:!!replacement,players:refs.map((k,i)=>player(t.seats[i][k])),
       rules:t.rules,difficulty:t.difficulty??2,aka:!!t.aka,round:t.round,firstDealer:t.firstDealer,lineup:t.lineup,styles:t.styles,preferences:t.preferences,honba:t.honba,length:t.length};
   }
   const due=()=> (saved.redo||[]).filter(q=>q.due<=day()).sort((a,b)=>a.due.localeCompare(b.due)||
@@ -5623,7 +5626,7 @@ const Replay=(()=>{
   function board(n){
     const g=position,hand=g.players[0].hand;
     const selected=hand.lastIndexOf(focus),r=rows.find(a=>a.tile===focus);
-    const label=g.phase==='result'?(branch?practiceOutcome():tape.outcome):g.phase==='react'?Match.roster(g)[g.last.from]+(g.rob?' added ':' discarded ')+M.name(g.last.tile):
+    const label=g.phase==='result'?(branch?practiceOutcome():tape.outcome):g.phase==='react'?Match.roster(g)[g.last.from]+(g.rob==='concealed'?' declared concealed kan on ':g.rob?' added ':' discarded ')+M.name(g.last.tile):
       (g.turn===0?'Your turn':Match.roster(g)[g.turn]+' to play')+(g.called?' after calling':g.replacement?' · replacement draw':'');
     const actions=(!question&&!branch)||feedback||g.phase==='result'?'':calls.length?calls.map((a,i)=>button('call_'+i,nameOf(a),'gold')).join('')+button('call_99','Pass','ghost'):
       (branch?Match.kanOptions(g).map(t=>button('kan_'+t,(g.players[0].riichi?'Concealed kan ':'Kan ')+M.code(t),'ghost')).join(''):'')+(winning?button('tsumo','Tsumo','gold'):'')+(r?button('discard','Discard '+M.code(focus),'gold')+(r.declare?button('reach','Riichi + '+M.code(focus),'ghost'):''):'Select a discard');
@@ -6327,10 +6330,12 @@ const Match=((m,sc,decision)=>{
   function win(g,i,tsumo,settle=false){
     const p=g.players[i], hand=tsumo?p.hand:p.hand.concat(g.last.tile);
     if(tsumo&&g.called)return null;
+    // The declarer holds all four copies, ruling out a thirteen-sided wait.
+    if(g.rob==='concealed'&&(tsumo||i===g.last.from||p.melds.length||p.hand.includes(g.last.tile)||!sc.isKokushi(hand)))return null;
     const events=[];
     if(p.ippatsu&&p.riichi)events.push('Ippatsu');
     if(tsumo&&g.replacement)events.push('Rinshan kaihou');
-    else if(g.rob)events.push('Chankan');
+    else if(g.rob===true)events.push('Chankan');
     else if(!g.wall.length&&!g.replacement)events.push(tsumo?'Haitei':'Houtei');
     const ura=p.riichi&&settle?g.dead.slice(9,10+g.kans):[];
     const r=sc.score({hand,melds:p.melds,concealedKans:p.concealedKans,seat:27+seat(g,i),round:27+Math.floor(g.round/4),
@@ -6478,17 +6483,28 @@ const Match=((m,sc,decision)=>{
   }
   function interrupt(g){for(const p of g.players)p.ippatsu=false;}
   function kan(g,t){
-    if(!kanOptions(g).includes(t))throw Error('Illegal kan');
-    const p=g.players[g.turn];
-    if(p.hand.filter(x=>m.base(x)===m.base(t)).length===4){
+    if(g.phase!=='turn'||!kanOptions(g).includes(t))throw Error('Illegal kan');
+    const from=g.turn,concealed=g.players[from].hand.filter(x=>m.base(x)===m.base(t)).length===4;
+    // Keep true for added kans in existing saves. Commit only after ron resolves.
+    const attempt={rob:concealed?'concealed':true,last:{from,tile:t},phase:'react'};
+    log(g,roster(g)[from]+(concealed?' · Concealed kan ':' · Added kan ')+m.code(t));
+    if(concealed&&!g.players.some((_,i)=>reactions({...g,...attempt},i).length))return completeKan(g,from,t,true);
+    Object.assign(g,attempt);
+  }
+  function completeKan(g,from,t,concealed){
+    const p=g.players[from];
+    if(concealed){
       p.concealedKans.push(p.melds.length);
       p.melds.push(p.hand.filter(x=>m.base(x)===m.base(t)));p.hand=p.hand.filter(x=>m.base(x)!==m.base(t));
-      log(g,roster(g)[g.turn]+' · Concealed kan '+m.code(t));
-      interrupt(g);draw(g,g.turn,true);
     }else{
-      g.rob=true;g.last={from:g.turn,tile:t};g.phase='react';
-      log(g,roster(g)[g.turn]+' · Added kan '+m.code(t));
+      remove(p.hand,t);
+      const index=p.melds.findIndex(a=>a.length===3&&a.every(x=>m.base(x)===m.base(t)));
+      p.melds[index].push(t);
+      const call=p.sources?.[index];
+      if(call)p.sources[index]={...call,added:t};
     }
+    interrupt(g);
+    return draw(g,from,true);
   }
   function reactions(g,i){
     const {from,tile:id}=g.last,t=m.base(id),p=g.players[i],choices=[];
@@ -6522,6 +6538,7 @@ const Match=((m,sc,decision)=>{
     return choices;
   }
   function callAdvice(g,i,a){
+    if(g.rob==='concealed'&&a.type==='Ron')return {yes:true,text:'Claim ron. This tile completes Kokushi Musou, the only hand that can rob a concealed kan.'};
     if(a.type==='Ron')return {yes:true,text:'Claim ron before any other calls. Check the table rules for simultaneous claims.'};
     const p=g.players[i],t=g.last.tile;
     const value=x=>x>=31||x===27+seat(g,i)||x===27+Math.floor(g.round/4);
@@ -6746,12 +6763,14 @@ const Match=((m,sc,decision)=>{
       return base-10*r.bonus+Math.log2(1+points/1000)*5+2*(p?.goals?.[0]?.han||0);
   }
   function resolve(g,human=null,auto=false,policy=botCall){
+    if(g.phase!=='react')return;
     const {from,tile:t}=g.last;
     let best=null;
     const claims=[];
     for(let d=1;d<=3;d++){
       const i=(from+d)%4,p=g.players[i],opts=reactions(g,i);
-      const a=i===0&&!auto?human:policy(g,i,opts);
+      const choice=i===0&&!auto?human:policy(g,i,opts);
+      const a=g.rob?opts.find(o=>o.type===choice?.type):choice;
       if(a?.type!=='Ron'&&opts.some(x=>x.type==='Ron')){p.temporary=true;if(p.riichi)p.locked=true;}
       if(a?.type==='Ron')claims.push(i);
       if(a&&(!best||a.priority>best.priority))best={...a,i};
@@ -6759,12 +6778,9 @@ const Match=((m,sc,decision)=>{
     if(claims.length===3&&g.rules?.ron===2)return abort(g,'Triple ron');
     if(best?.type==='Ron')return finish(g,best.i,false,g.rules?.ron?claims.slice(1):[]);
     if(g.rob){
-      const p=g.players[from];remove(p.hand,t);
-      const index=p.melds.findIndex(a=>a.length===3&&a.every(x=>m.base(x)===m.base(t)));
-      p.melds[index].push(t);
-      const call=p.sources?.[index];
-      if(call)p.sources[index]={...call,added:t};
-      interrupt(g);return draw(g,from,true);
+      const concealed=g.rob==='concealed';
+      if(concealed)g.last=null; // The announced tile never entered a discard pile.
+      return completeKan(g,from,t,concealed);
     }
     for(const p of g.players)if(p.riichi)p.passed.push(t);
     if(g.pending){
@@ -6841,11 +6857,14 @@ const Simulation=((M,G)=>{
     const take=t=>{const j=bag.indexOf(t);if(j<0)throw Error('The public tiles exceed the available copies.');bag.splice(j,1);};
     for(const t of g.shown)take(t);
     for(const p of g.players)for(const t of [...p.hand,...p.melds.flat(),...p.river.filter((_,i)=>!p.taken.includes(i))])take(t);
-    if(g.rob)take(g.last.tile);
+    // The announced tiles still belong to the declarer until ron resolves.
+    const pending=g.rob&&g.last.from!==0,concealed=pending&&g.rob==='concealed';
+    if(pending)for(let j=0;j<(concealed?4:1);j++)take(g.last.tile);
     shuffle(bag,rand);
     const seats=shuffle([1,2,3],rand).sort((a,b)=>Number(g.players[b].riichi)-Number(g.players[a].riichi));
     for(const i of seats){
-      const p=g.players[i],sets=4-p.melds.length;
+      const p=g.players[i],reserved=concealed&&i===g.last.from?Array(3).fill(g.last.tile):[];
+      const sets=4-p.melds.length-(reserved.length?1:0);
       const required=sets*3+1;
       // Bias later hands toward developed shapes. Declared hands must be ready.
       const n=p.riichi?sets:Math.min(sets,Math.floor((p.river.length+rand()*6)/6));
@@ -6869,12 +6888,12 @@ const Simulation=((M,G)=>{
         }
         while(hand.length<required&&pool.length)hand.push(pool.splice(Math.floor(rand()*pool.length),1)[0]);
         if(hand.length!==required)throw Error('Too few tiles to complete the table.');
-        if(p.riichi&&distance(p,hand)!==0)continue;
-        hand.forEach(take);p.hand=hand;break;
+        if(p.riichi&&distance(p,hand.concat(reserved))!==0)continue;
+        hand.forEach(take);p.hand=hand.concat(reserved);break;
       }
       if(!p.hand.length)throw Error('Could not sample a legal riichi hand.');
     }
-    if(g.rob)g.players[g.last.from].hand.push(g.last.tile);
+    if(pending)g.players[g.last.from].hand.push(g.last.tile);
     shuffle(bag,rand);
     const dead=bag.splice(0,14-g.shown.length);dead.splice(4,0,...g.shown);
     bag.splice(0,g.unknown);
@@ -7366,7 +7385,7 @@ const Felt=(()=>{
       if(g.turn===0&&!g.called&&g.phase==='turn')motion+=' human-draw';
     }
     const last=g.last;
-    const detail=last?Match.roster(g)[last.from]+(g.rob?' added ':' discarded '):'';
+    const detail=last?Match.roster(g)[last.from]+(g.rob==='concealed'?' declared concealed kan on ':g.rob?' added ':' discarded '):'';
     return '<div class="four-seat '+motion+'">'+
       '<div class="table-field">'+
       (live&&g.physical?'<div class="bonus-tray manual-indicators"><span>Indicator</span>'+ind.map(t=>'<div>'+tile(t)+'</div>').join('')+'</div>':
@@ -7810,7 +7829,7 @@ const Dojo=(()=>{
 
   function events(g){
     const r=g.result;
-    return [g.players[0].ippatsu&&'First uninterrupted turn after declaring riichi.',g.replacement&&r.tsumo&&'Replacement draw.',g.rob&&'Added kan by an opponent.',!g.wall.length&&!g.replacement&&'Live wall empty.'].filter(Boolean).join(' ');
+    return [g.players[0].ippatsu&&'First uninterrupted turn after declaring riichi.',g.replacement&&r.tsumo&&'Replacement draw.',g.rob&&(g.rob==='concealed'?'Concealed kan by an opponent.':'Added kan by an opponent.'),!g.wall.length&&!g.replacement&&'Live wall empty.'].filter(Boolean).join(' ');
   }
   function invalid(s){
     show('Check the declaration','<p>'+(s?.blocked?'Furiten prevents ron. Check all your waits against your discards and any missed wins.':s?'The shape is complete but has no yaku. Dora alone cannot qualify.':'The tile does not complete your hand. Check your groups, pair and special shapes.')+'</p>'+btn('close','Return to the table','primary'));
@@ -8421,6 +8440,7 @@ const Blind=(()=>{
     if(g.blind){g.unsorted=true;g.physical=true;g.limit=settings.limit||0;}
   }
   function actions(g,own,chosen){
+    if(!own&&g.rob)return play('ron','Ron')+play('pass','Pass','gold');
     if(!own)return ['Chi','Pon','Kan'].map(x=>play('try'+x,x)).join('')+play('ron','Ron')+play('pass','Pass','gold');
     return play('tsumo','Tsumo')+play('tryKan','Kan')+play('reach','Riichi')+
       (g.rules?.aborts?play('nine','Nine terminals'):'')+
@@ -9210,7 +9230,7 @@ const Play=(()=>{
     ['Dealing','Deal counterclockwise starting at East. Take four tiles at a time for three passes, then one each. East takes one extra. The trainer handles this and separates the latest draw. Sort your hand without showing it.'],
     ['Playing a turn','Draw one, check for a win, then discard one face up. Put discards in rows of six, left to right. Leave a winning draw separate from the rest of your hand so the table can verify the wait and fu.'],
     ['Calling tiles','Announce chi, pon or kan clearly before taking the discard. Show the group on your right with the claimed tile sideways to indicate its source. Chi comes only from the player on your left. Pon and open kan can use any opponent’s discard. Ron has priority, then pon or kan, then chi. Discard after chi or pon without drawing.'],
-    ['Making a kan','A kan is four identical tiles. Declare it, reveal the group and take a replacement from the dead wall. Move the last live tile into the dead wall. This table reveals the new indicator immediately. An added kan can be robbed for ron.'],
+    ['Making a kan','A kan is four identical tiles. Declare it, reveal the group and take a replacement from the dead wall. Move the last live tile into the dead wall. This table reveals the new indicator immediately. An added kan can be robbed for ron. Only Kokushi Musou can rob a concealed kan. A robbed kan gives no new indicator or replacement draw.'],
     ['Declaring riichi','With a closed ready hand, say riichi, discard sideways and put out a 1,000-point stick once the discard passes. On later turns discard the drawn tile unless you win. A call interrupts the one-turn ippatsu bonus. Only a riichi winner checks hidden indicators.'],
     ['Finishing','Say ron on a winning discard or tsumo on your own draw. Reveal the hand, identify the yaku, count han and fu, then announce payments. At an exhaustive draw, show ready hands. Resolve payments and counters before moving the dealer marker.'],
     ['Rules at this table','Four players start at 25,000. Open tanyao, optional red fives (one per suit, worth one extra han each), nearest winner and no kiriage by default. After riichi, a concealed kan requires drawing the fourth copy of a fixed triplet and keeping all waits and hand interpretations. Customize abortive draws, multiple ron, double riichi, nagashi mangan, liability and match endings under House rules. Special first-turn yakuman are excluded. No bankruptcy cutoff. The dealer repeats after winning or drawing ready. Final leftover sticks go to first place. Ties favor earlier initial seats. Confirm house rules before playing in person.']
@@ -9364,7 +9384,7 @@ const Play=(()=>{
     const speed=M.rank(rows,'Efficiency',threat)[0];
     const comparison=coach==='Value'?Decision.valueReason(best):coach==='Balanced'&&Decision.compare(best,r===best?rows[1]:r);
     const lockedAdvice=G.canRiichiAnkan(g)
-      ?'A concealed kan keeps every wait and grouping. It cancels ippatsu, reveals another dora indicator for everyone and gives you a replacement draw. You can also discard the draw.'
+      ?'A concealed kan keeps every wait and grouping. Unless robbed for Kokushi Musou, it cancels ippatsu, reveals another dora indicator for everyone and gives you a replacement draw. You can also discard the draw.'
       :'Your hand is locked. Check the draw for a win, otherwise discard it.';
     const plan=p.riichi?lockedAdvice:comparison?comparison:
       threat&&speed.shanten>=2?'Consider folding. You still need at least two improvements. Lowest estimated risk · '+M.code(safe.tile)+'.':
@@ -9419,7 +9439,7 @@ const Play=(()=>{
     else if(!hidden&&pause)help='<h2>'+G.roster(g)[g.last.from]+' · '+M.name(g.last.tile)+'</h2>'+choices.map(a=>{
       const advice=G.callAdvice(g,0,a);
       return '<h3>'+a.type+(a.tiles?' with '+format(a.tiles):'')+' · '+(advice.yes?'Recommended':'Consider passing')+'</h3><p>'+advice.text+'</p>';
-    }).join('')+'<p>Ron takes priority over pon and kan, then chi. Passing a legal ron causes furiten.</p>';
+    }).join('')+'<p>'+(g.rob?'':'Ron takes priority over pon and kan, then chi. ')+'Passing a legal ron causes furiten.</p>';
     else help='<h2>Watch the discards</h2><p>Play moves to the right. Compare each discard with your waits and look for tiles you could safely discard later.</p>';
     const waits=!own?G.waits(p):[];
     if(waits.length)help+='<p>Waiting on '+waits.map(M.code).join(', ')+(p.temporary||p.locked||waits.some(t=>p.river.includes(t))?' · Furiten':'')+'</p>';
@@ -9627,7 +9647,7 @@ const Terms = ((book)=>{
   define('Hanchan','A match covering the East and South rounds, with dealer repeats.');
   define('Haitei','One extra han for winning on the last live-wall draw.');
   define('Houtei','One extra han for winning on the discard after the final live-wall draw.');
-  define('Chankan','Robbing a kan. Declare ron on a tile being added to an exposed triplet for one extra han.');
+  define('Chankan','Robbing a kan. Declare ron on a tile being added to an exposed triplet for one extra han. Only Kokushi Musou can rob a concealed kan, for yakuman alone.');
   define('Rinshan kaihou','One extra han for winning on the replacement draw after a kan.');
   define('Ura','Hidden indicators below the visible ones. A riichi winner checks them for additional bonus tiles.');
   define('Kiriage mangan','An optional rule that rounds 4 han 30 fu or 3 han 60 fu up to mangan.');

@@ -14,6 +14,7 @@ const Blind=(()=>{
     if(g.blind){g.unsorted=true;g.physical=true;g.limit=settings.limit||0;}
   }
   function actions(g,own,chosen){
+    if(!own&&g.rob)return play('ron','Ron')+play('pass','Pass','gold');
     if(!own)return ['Chi','Pon','Kan'].map(x=>play('try'+x,x)).join('')+play('ron','Ron')+play('pass','Pass','gold');
     return play('tsumo','Tsumo')+play('tryKan','Kan')+play('reach','Riichi')+
       (g.rules?.aborts?play('nine','Nine terminals'):'')+

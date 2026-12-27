@@ -11,7 +11,7 @@ const Play=(()=>{
     ['Dealing','Deal counterclockwise starting at East. Take four tiles at a time for three passes, then one each. East takes one extra. The trainer handles this and separates the latest draw. Sort your hand without showing it.'],
     ['Playing a turn','Draw one, check for a win, then discard one face up. Put discards in rows of six, left to right. Leave a winning draw separate from the rest of your hand so the table can verify the wait and fu.'],
     ['Calling tiles','Announce chi, pon or kan clearly before taking the discard. Show the group on your right with the claimed tile sideways to indicate its source. Chi comes only from the player on your left. Pon and open kan can use any opponent’s discard. Ron has priority, then pon or kan, then chi. Discard after chi or pon without drawing.'],
-    ['Making a kan','A kan is four identical tiles. Declare it, reveal the group and take a replacement from the dead wall. Move the last live tile into the dead wall. This table reveals the new indicator immediately. An added kan can be robbed for ron.'],
+    ['Making a kan','A kan is four identical tiles. Declare it, reveal the group and take a replacement from the dead wall. Move the last live tile into the dead wall. This table reveals the new indicator immediately. An added kan can be robbed for ron. Only Kokushi Musou can rob a concealed kan. A robbed kan gives no new indicator or replacement draw.'],
     ['Declaring riichi','With a closed ready hand, say riichi, discard sideways and put out a 1,000-point stick once the discard passes. On later turns discard the drawn tile unless you win. A call interrupts the one-turn ippatsu bonus. Only a riichi winner checks hidden indicators.'],
     ['Finishing','Say ron on a winning discard or tsumo on your own draw. Reveal the hand, identify the yaku, count han and fu, then announce payments. At an exhaustive draw, show ready hands. Resolve payments and counters before moving the dealer marker.'],
     ['Rules at this table','Four players start at 25,000. Open tanyao, optional red fives (one per suit, worth one extra han each), nearest winner and no kiriage by default. After riichi, a concealed kan requires drawing the fourth copy of a fixed triplet and keeping all waits and hand interpretations. Customize abortive draws, multiple ron, double riichi, nagashi mangan, liability and match endings under House rules. Special first-turn yakuman are excluded. No bankruptcy cutoff. The dealer repeats after winning or drawing ready. Final leftover sticks go to first place. Ties favor earlier initial seats. Confirm house rules before playing in person.']
@@ -165,7 +165,7 @@ const Play=(()=>{
     const speed=M.rank(rows,'Efficiency',threat)[0];
     const comparison=coach==='Value'?Decision.valueReason(best):coach==='Balanced'&&Decision.compare(best,r===best?rows[1]:r);
     const lockedAdvice=G.canRiichiAnkan(g)
-      ?'A concealed kan keeps every wait and grouping. It cancels ippatsu, reveals another dora indicator for everyone and gives you a replacement draw. You can also discard the draw.'
+      ?'A concealed kan keeps every wait and grouping. Unless robbed for Kokushi Musou, it cancels ippatsu, reveals another dora indicator for everyone and gives you a replacement draw. You can also discard the draw.'
       :'Your hand is locked. Check the draw for a win, otherwise discard it.';
     const plan=p.riichi?lockedAdvice:comparison?comparison:
       threat&&speed.shanten>=2?'Consider folding. You still need at least two improvements. Lowest estimated risk · '+M.code(safe.tile)+'.':
@@ -220,7 +220,7 @@ const Play=(()=>{
     else if(!hidden&&pause)help='<h2>'+G.roster(g)[g.last.from]+' · '+M.name(g.last.tile)+'</h2>'+choices.map(a=>{
       const advice=G.callAdvice(g,0,a);
       return '<h3>'+a.type+(a.tiles?' with '+format(a.tiles):'')+' · '+(advice.yes?'Recommended':'Consider passing')+'</h3><p>'+advice.text+'</p>';
-    }).join('')+'<p>Ron takes priority over pon and kan, then chi. Passing a legal ron causes furiten.</p>';
+    }).join('')+'<p>'+(g.rob?'':'Ron takes priority over pon and kan, then chi. ')+'Passing a legal ron causes furiten.</p>';
     else help='<h2>Watch the discards</h2><p>Play moves to the right. Compare each discard with your waits and look for tiles you could safely discard later.</p>';
     const waits=!own?G.waits(p):[];
     if(waits.length)help+='<p>Waiting on '+waits.map(M.code).join(', ')+(p.temporary||p.locked||waits.some(t=>p.river.includes(t))?' · Furiten':'')+'</p>';
