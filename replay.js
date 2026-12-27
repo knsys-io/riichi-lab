@@ -43,6 +43,7 @@ const Replay=(()=>{
     const r=g.result;
     t.bankrupt=r.bankrupt||[];
     t.outcome=handOutcome(g);
+    t.settlement=Settlement.summary(g,Match.dealer(g));
     film.hands.push(t);
     film.place=r.end?Match.order(g).indexOf(0)+1:null;
     g.recording=null;
@@ -491,7 +492,8 @@ const Replay=(()=>{
     page.innerHTML=`<div class="title game-title"><h1>${branch?'Practice hand':question?'Retry':'Replay'} <small>· ${tape.title}</small></h1>
       <div>${btn('progress-matches','Match stats','text-btn')}${btn('go-play','Back to play','text-btn')}</div></div>
       ${branch?practiceTools():question?'':timeline()}${tape.partial?'<p>Recording begins when this hand was resumed.</p>':''}
-      <div class="match-layout"><div>${board(n)}</div><aside class="panel block film-panel">${panel(n,!!comparison)}</aside></div>${comparison}`;
+      <div class="match-layout"><div>${board(n)}</div><aside class="panel block film-panel">${panel(n,!!comparison)}</aside></div>${comparison}
+      ${position.phase==='result'&&!question?Settlement.render(branch?Settlement.summary(position,Match.dealer(position)):tape.settlement,Match.roster(position)):''}`;
   }
   function handle(arg){
     const [action,...parts]=arg.split('_'),[k,i]=parts.map(Number);

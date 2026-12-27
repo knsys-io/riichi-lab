@@ -153,3 +153,15 @@ dialog.shapes{max-width:min(720px,96vw)}
 .tier-2{background:#ebdfff;color:#63378a}
 .tier-3{background:#ffe1a0;color:#6a4811}
 @media(max-width:730px){.profile-grid,.rank-grid{grid-template-columns:1fr}.bot-profiles .section-title{flex-wrap:wrap;gap:8px}}
+
+.payment-steps{box-sizing:border-box;max-width:100%;min-width:0;margin:16px 0;padding:16px 20px;border:1px solid var(--line);border-radius:16px;background:var(--pale);color:var(--ink);overflow-wrap:anywhere}
+.payment-steps>summary{cursor:pointer;font-weight:700;color:var(--green)}
+.payment-steps article{border-bottom:1px solid var(--line);padding-bottom:12px}
+.payment-steps h3,.payment-steps h4{margin:18px 0 6px}
+.payment-line{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;padding:5px 0;font-variant-numeric:tabular-nums}
+.payment-line strong{text-align:right}
+@media(max-width:600px){
+  .payment-steps{padding:12px;font-size:14px}
+  .payment-line{grid-template-columns:minmax(0,1fr);gap:1px;padding:7px 0;border-top:1px solid var(--line)}
+  .payment-line strong{text-align:left}
+}

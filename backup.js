@@ -42,14 +42,15 @@ const Backup=(()=>{
       (rules.tobi===undefined||typeof rules.tobi==='boolean'));
     const validSeats=a=>a===undefined||(list(a,i=>Number.isInteger(i)&&i>=0&&i<4)&&new Set(a).size===a.length);
     ok(validRules(d.rules));
-    const tape=t=>record(t)&&validRules(t.rules)&&validSeats(t.bankrupt)&&Array.isArray(t.frames)&&t.frames.length&&Array.isArray(t.seats)&&t.seats.length===4;
+    const validSettlement=s=>s===undefined||(typeof module==='undefined'?Settlement:require('./settlement')).valid(s);
+    const tape=t=>record(t)&&validSettlement(t.settlement)&&validRules(t.rules)&&validSeats(t.bankrupt)&&Array.isArray(t.frames)&&t.frames.length&&Array.isArray(t.seats)&&t.seats.length===4;
     for(const f of d.films||[])ok(list(f.hands,t=>tape(t)&&Array.isArray(t.notes)));
     for(const q of d.redo||[])ok(tape(q.snapshot)&&record(q.n)&&typeof q.id==='string');
     if(d.match){
       const g=d.match;
       ok(validRules(g.rules)&&validSeats(g.result?.bankrupt));
       if(g.history!=null)ok(list(g.history,h=>record(h)&&validSeats(h.bankrupt)));
-      if(g.recording)ok(validRules(g.recording.rules)&&validSeats(g.recording.bankrupt));
+      if(g.recording)ok(validSettlement(g.recording.settlement)&&validRules(g.recording.rules)&&validSeats(g.recording.bankrupt));
       ok([1,4,8].includes(g.length)&&['turn','react','result'].includes(g.phase)&&list(g.wall,tile)&&list(g.dead,tile)&&g.dead.length===14);
       ok(list(g.players,p=>list(p.hand,tile)&&list(p.river,tile)&&list(p.melds,a=>list(a,tile)))&&g.players.length===4&&list(g.scores,Number.isFinite)&&g.scores.length===4);
     }

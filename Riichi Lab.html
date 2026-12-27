@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-HUQM9kCi2ulrI/8yByaiDR7m0dg1qgXkYXHw1qxg3R4='; frame-src 'self' file:; connect-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-GyNyJDVDNaqfMqufvCKLWrYtZ5kVzgx7lafJHh5LqJU='; frame-src 'self' file:; connect-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
   <title>Riichi Lab · Training</title>
   <style>*{box-sizing:border-box}
 :root{--ink:#192e2b;--muted:#60736f;--green:#096b58;--line:#e1e7e3;--pale:#e6f5ee;font:15px/1.45 "Segoe UI",system-ui,sans-serif;color:var(--ink);background:#f5f7f5}
@@ -626,6 +626,18 @@ dialog.shapes{max-width:min(720px,96vw)}
 .tier-2{background:#ebdfff;color:#63378a}
 .tier-3{background:#ffe1a0;color:#6a4811}
 @media(max-width:730px){.profile-grid,.rank-grid{grid-template-columns:1fr}.bot-profiles .section-title{flex-wrap:wrap;gap:8px}}
+
+.payment-steps{box-sizing:border-box;max-width:100%;min-width:0;margin:16px 0;padding:16px 20px;border:1px solid var(--line);border-radius:16px;background:var(--pale);color:var(--ink);overflow-wrap:anywhere}
+.payment-steps>summary{cursor:pointer;font-weight:700;color:var(--green)}
+.payment-steps article{border-bottom:1px solid var(--line);padding-bottom:12px}
+.payment-steps h3,.payment-steps h4{margin:18px 0 6px}
+.payment-line{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;padding:5px 0;font-variant-numeric:tabular-nums}
+.payment-line strong{text-align:right}
+@media(max-width:600px){
+  .payment-steps{padding:12px;font-size:14px}
+  .payment-line{grid-template-columns:minmax(0,1fr);gap:1px;padding:7px 0;border-top:1px solid var(--line)}
+  .payment-line strong{text-align:left}
+}
 </style>
   <style>#theme{width:36px;height:36px;flex:none;border:1px solid var(--line);background:var(--pale);color:var(--green);border-radius:50%}
 #theme:hover{border-color:currentColor}
@@ -1190,6 +1202,11 @@ button.nameplate:hover:not(:disabled),button.nameplate:focus-visible{background:
 .bench-row summary{cursor:pointer;font-weight:650}
 .bench-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));max-height:250px;overflow:auto}
 
+
+.match-layout~.payment-steps{margin-top:20px;scroll-margin-block:90px}
+@media(max-width:600px){
+  .match-layout~.payment-steps{margin-bottom:calc(90px + env(safe-area-inset-bottom));width:100%}
+}
 </style>
   <style>
 .player-panel{margin:0 0 18px}
@@ -1499,6 +1516,7 @@ kbd{display:inline-block;padding:1px 7px;color:var(--ink);font:600 13px/1.6 syst
   
   
   
+
   
   
   
@@ -5438,6 +5456,91 @@ const Report=(()=>{
 if(typeof module!=='undefined')module.exports=Report;
 
 ;
+// Describe settled payments only. No hand scoring or payment estimates here.
+const Settlement=(()=>{
+  const sum=xs=>xs.reduce((a,b)=>a+b,0);
+  const seats=[0,1,2,3];
+  function summary(g,east){
+    const r=g.result;
+    if(!r?.before||!r.awards)return;
+    const kind=r.aborted?'abort':r.nagashi?'nagashi':!r.awards.length?'draw':r.tsumo?'tsumo':'ron';
+    const from=kind==='ron'?g.last.from:null;
+    const awards=r.awards.map(({i,score,payer,charges})=>{
+      const {base,total,amounts,limit}=score.payment;
+      const rounded=seats.map(j=>{
+        if(from!==null)return j===from?amounts[0]-300*g.honba:0;
+        return j===i?0:amounts[j===east?2:0]-100*g.honba;
+      });
+      return {i,base,total,limit,rounded,charges:charges.slice(),payer:payer??null,
+        pot:total-sum(amounts),han:score.han??5,fu:score.fu??0,units:score.yakuman||0};
+    });
+    return {kind,east,from,honba:g.honba,carry:1000*g.sticks,leftover:1000*(r.leftover||0),
+      delta:g.scores.map((v,i)=>v-r.before[i]),awards};
+  }
+
+  const amount=v=>Number.isSafeInteger(v)&&v>=0&&v<=100000000;
+  const points=v=>amount(v)&&v%100===0;
+  const pot=v=>amount(v)&&v%1000===0;
+  const four=(xs,test)=>Array.isArray(xs)&&xs.length===4&&xs.every(test);
+  function valid(s){
+    if(!s||!['ron','tsumo','nagashi','draw','abort'].includes(s.kind)||!seats.includes(s.east)||
+       !amount(s.honba)||!pot(s.leftover)||!pot(s.carry)||!four(s.delta,v=>Number.isInteger(v)&&points(Math.abs(v)))||
+       !Array.isArray(s.awards)||s.awards.length>4)return false;
+    const ron=s.kind==='ron',draw=s.kind==='draw'||s.kind==='abort';
+    if(ron?!seats.includes(s.from):s.from!==null)return false;
+    if(draw)return !s.awards.length&&sum(s.delta)===s.leftover;
+    if(!s.awards.length||s.carry||s.leftover||(!ron&&s.kind!=='nagashi'&&s.awards.length!==1))return false;
+    const seen=new Set(),net=[0,0,0,0];
+    for(const a of s.awards){
+      if(!a||!seats.includes(a.i)||seen.has(a.i)||a.i===s.from||
+         !(a.payer===null||seats.includes(a.payer)&&a.payer!==a.i)||
+         !amount(a.base)||!a.base||!points(a.total)||!pot(a.pot)||(seen.size&&a.pot)||
+         !amount(a.han)||!amount(a.fu)||!amount(a.units)||a.units>16||
+         !['','Mangan','Haneman','Baiman','Sanbaiman','Yakuman',a.units+'× yakuman'].includes(a.limit)||
+         !four(a.charges,points)||!four(a.rounded,points)||a.charges[a.i]||a.rounded[a.i]||
+         sum(a.charges)+a.pot!==a.total||sum(a.rounded)+300*s.honba+a.pot!==a.total)return false;
+      seen.add(a.i);
+      net[a.i]+=a.total;
+      seats.forEach(j=>net[j]-=a.charges[j]);
+    }
+    return net.every((v,i)=>s.delta[i]===v);
+  }
+
+  const fmt=n=>n.toLocaleString('en-US');
+  const row=(label,value)=>'<div class="payment-line"><span>'+label+'</span><strong>'+value+'</strong></div>';
+  function render(s,names){
+    if(!s)return '';
+    const ron=s.kind==='ron';
+    const grants=s.awards.map(a=>{
+      const dealer=a.i===s.east;
+      const base=a.limit||a.fu+' fu × 2^('+a.han+' + 2)';
+      const transfers=a.rounded.map((v,j)=>{
+        if(!v)return '';
+        const factor=ron?(dealer?6:4):(dealer||j===s.east?2:1);
+        return row(names[j]+' · '+fmt(a.base)+' × '+factor,fmt(a.base*factor)+' → '+fmt(v));
+      }).join('');
+      const each=ron?300:100;
+      return '<article><h3>'+names[a.i]+' · '+(s.kind==='nagashi'?'Nagashi mangan':ron?'Ron':'Tsumo')+'</h3>'+
+        row('1. Base points · '+base,fmt(a.base))+
+        '<h4>2. Round each payment up to 100</h4>'+transfers+
+        row('3. Honba · '+s.honba+' × '+each+(ron?'':' per payer'),'+'+fmt(300*s.honba))+
+        row('4. Riichi deposits · '+a.pot/1000+' × 1,000','+'+fmt(a.pot))+
+        (a.payer===null?'':'<h4>5. Pao · '+names[a.payer]+'</h4><p>'+(ron&&a.payer!==s.from?
+          'The responsible player and discarder split the liable portion. The discarder pays honba.':
+          'The responsible player covers the liable portion and honba.')+' Other yakuman keep their usual payments.</p>')+
+        '<h4>Final transfers</h4>'+a.charges.map((v,j)=>v?row(names[j]+' pays',fmt(v)):'').join('')+
+        row(names[a.i]+' receives including deposits',fmt(a.total))+'</article>';
+    }).join('');
+    const draw=s.kind==='abort'?'Abortive draw. No tenpai transfers.':'Exhaustive draw. Ready players share 3,000 points when one to three players are ready.';
+    return '<details class="payment-steps"><summary>How the points were calculated</summary>'+
+      (grants||'<p>'+draw+'</p>'+row(s.leftover?'Deposits paid to the leader':'Deposits carried forward',fmt(s.leftover||s.carry)))+
+      '<h4>Net change at settlement</h4>'+s.delta.map((v,i)=>row(names[i],(v>0?'+':'')+fmt(v))).join('')+'</details>';
+  }
+  return {summary,render,valid};
+})();
+if(typeof module!=='undefined')module.exports=Settlement;
+
+;
 // Store one initial wall for offline branches. Restore and analysis expose public indicators only.
 const Replay=(()=>{
   const button=(id,text,cls='text-btn')=>btn('film-'+id,text,cls);
@@ -5483,6 +5586,7 @@ const Replay=(()=>{
     const r=g.result;
     t.bankrupt=r.bankrupt||[];
     t.outcome=handOutcome(g);
+    t.settlement=Settlement.summary(g,Match.dealer(g));
     film.hands.push(t);
     film.place=r.end?Match.order(g).indexOf(0)+1:null;
     g.recording=null;
@@ -5931,7 +6035,8 @@ const Replay=(()=>{
     page.innerHTML=`<div class="title game-title"><h1>${branch?'Practice hand':question?'Retry':'Replay'} <small>· ${tape.title}</small></h1>
       <div>${btn('progress-matches','Match stats','text-btn')}${btn('go-play','Back to play','text-btn')}</div></div>
       ${branch?practiceTools():question?'':timeline()}${tape.partial?'<p>Recording begins when this hand was resumed.</p>':''}
-      <div class="match-layout"><div>${board(n)}</div><aside class="panel block film-panel">${panel(n,!!comparison)}</aside></div>${comparison}`;
+      <div class="match-layout"><div>${board(n)}</div><aside class="panel block film-panel">${panel(n,!!comparison)}</aside></div>${comparison}
+      ${position.phase==='result'&&!question?Settlement.render(branch?Settlement.summary(position,Match.dealer(position)):tape.settlement,Match.roster(position)):''}`;
   }
   function handle(arg){
     const [action,...parts]=arg.split('_'),[k,i]=parts.map(Number);
@@ -7741,14 +7846,15 @@ const Backup=(()=>{
       (rules.tobi===undefined||typeof rules.tobi==='boolean'));
     const validSeats=a=>a===undefined||(list(a,i=>Number.isInteger(i)&&i>=0&&i<4)&&new Set(a).size===a.length);
     ok(validRules(d.rules));
-    const tape=t=>record(t)&&validRules(t.rules)&&validSeats(t.bankrupt)&&Array.isArray(t.frames)&&t.frames.length&&Array.isArray(t.seats)&&t.seats.length===4;
+    const validSettlement=s=>s===undefined||(typeof module==='undefined'?Settlement:require('./settlement')).valid(s);
+    const tape=t=>record(t)&&validSettlement(t.settlement)&&validRules(t.rules)&&validSeats(t.bankrupt)&&Array.isArray(t.frames)&&t.frames.length&&Array.isArray(t.seats)&&t.seats.length===4;
     for(const f of d.films||[])ok(list(f.hands,t=>tape(t)&&Array.isArray(t.notes)));
     for(const q of d.redo||[])ok(tape(q.snapshot)&&record(q.n)&&typeof q.id==='string');
     if(d.match){
       const g=d.match;
       ok(validRules(g.rules)&&validSeats(g.result?.bankrupt));
       if(g.history!=null)ok(list(g.history,h=>record(h)&&validSeats(h.bankrupt)));
-      if(g.recording)ok(validRules(g.recording.rules)&&validSeats(g.recording.bankrupt));
+      if(g.recording)ok(validSettlement(g.recording.settlement)&&validRules(g.recording.rules)&&validSeats(g.recording.bankrupt));
       ok([1,4,8].includes(g.length)&&['turn','react','result'].includes(g.phase)&&list(g.wall,tile)&&list(g.dead,tile)&&g.dead.length===14);
       ok(list(g.players,p=>list(p.hand,tile)&&list(p.river,tile)&&list(p.melds,a=>list(a,tile)))&&g.players.length===4&&list(g.scores,Number.isFinite)&&g.scores.length===4);
     }
@@ -9716,7 +9822,7 @@ const Play=(()=>{
       ${g.players.map((p,i)=>line(G.roster(g)[i],r.ready[i]?'Tenpai · '+G.waits(p).map(M.code).join(', '):'Not ready')).join('')}
       <p>${r.leftover?'Final deposits go to the leader.':r.end?'No deposits remain.':'Deposits carry forward. Add one honba.'}</p></section>`;
     page.innerHTML=Stage.reveal(g)+`<div class="title"><h1>${G.title(g)} · ${next}</h1>${action('lesson','Real table guide','text-btn')}</div>
-      ${House.statement(g)}<div class="columns">${breakdown}<div><section class="panel block"><h2>${r.end?'Final standings':'Scores this hand'}</h2>
+      ${House.statement(g)}${Settlement.render(Settlement.summary(g,G.dealer(g)),G.roster(g))}<div class="columns">${breakdown}<div><section class="panel block"><h2>${r.end?'Final standings':'Scores this hand'}</h2>
       ${G.order(g).map((i,j)=>line((j+1)+'. '+G.roster(g)[i]+(r.bankrupt?.includes(i)?' · Bankrupt':''),number(g.scores[i])+' ('+(g.scores[i]>=g.start[i]?'+':'')+number(g.scores[i]-g.start[i])+')')).join('')}
       <p>${r.bankrupt?.length?'Bankruptcy (Tobi) ended the match. Below zero after all payments · '+r.bankrupt.map(i=>G.roster(g)[i]).join(', '):r.aborted?'No hand payments.':r.repeat?'East won or finished ready, so the dealer repeats and honba increases.':r.end?g.length===1?'Single round complete.':'The final dealer rotation is complete.':'East did not win or finish ready. Move the dealer marker to the right.'}</p>
       ${g.league?.outcome?'<h3>'+g.league.outcome+'</h3>':''}

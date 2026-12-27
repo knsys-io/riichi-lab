@@ -180,7 +180,7 @@ const Play=(()=>{
       ${g.players.map((p,i)=>line(G.roster(g)[i],r.ready[i]?'Tenpai · '+G.waits(p).map(M.code).join(', '):'Not ready')).join('')}
       <p>${r.leftover?'Final deposits go to the leader.':r.end?'No deposits remain.':'Deposits carry forward. Add one honba.'}</p></section>`;
     page.innerHTML=Stage.reveal(g)+`<div class="title"><h1>${G.title(g)} · ${next}</h1>${action('lesson','Real table guide','text-btn')}</div>
-      ${House.statement(g)}<div class="columns">${breakdown}<div><section class="panel block"><h2>${r.end?'Final standings':'Scores this hand'}</h2>
+      ${House.statement(g)}${Settlement.render(Settlement.summary(g,G.dealer(g)),G.roster(g))}<div class="columns">${breakdown}<div><section class="panel block"><h2>${r.end?'Final standings':'Scores this hand'}</h2>
       ${G.order(g).map((i,j)=>line((j+1)+'. '+G.roster(g)[i]+(r.bankrupt?.includes(i)?' · Bankrupt':''),number(g.scores[i])+' ('+(g.scores[i]>=g.start[i]?'+':'')+number(g.scores[i]-g.start[i])+')')).join('')}
       <p>${r.bankrupt?.length?'Bankruptcy (Tobi) ended the match. Below zero after all payments · '+r.bankrupt.map(i=>G.roster(g)[i]).join(', '):r.aborted?'No hand payments.':r.repeat?'East won or finished ready, so the dealer repeats and honba increases.':r.end?g.length===1?'Single round complete.':'The final dealer rotation is complete.':'East did not win or finish ready. Move the dealer marker to the right.'}</p>
       ${g.league?.outcome?'<h3>'+g.league.outcome+'</h3>':''}

@@ -113,3 +113,8 @@
 .bench-row summary{cursor:pointer;font-weight:650}
 .bench-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));max-height:250px;overflow:auto}
 
+
+.match-layout~.payment-steps{margin-top:20px;scroll-margin-block:90px}
+@media(max-width:600px){
+  .match-layout~.payment-steps{margin-bottom:calc(90px + env(safe-area-inset-bottom));width:100%}
+}

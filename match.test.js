@@ -81,12 +81,13 @@ for(const length of [4,8])test('complete '+length+'-hand rotation with repeats a
   const rand=random(length===4?14:22);
   const data={};
   const replay=require('node:vm').runInNewContext(require('node:fs').readFileSync('replay.js','utf8')+'\nReplay',
-    {Match:G,Report:require("./report"),saved:data,day:()=> '2026-12-25',number:String});
+    {Match:G,Settlement:require("./settlement"),Report:require("./report"),saved:data,day:()=> '2026-12-25',number:String});
   let g=G.create(length,rand);
   for(let step=0;step<5000;step++){
     conserved(g);
     replay.capture(g);
     const tape=g.recording||data.films[0].hands.at(-1);
+    if(g.phase==='result')assert.ok(require('./settlement').valid(tape.settlement));
     const restored=replay.restore(tape,tape.frames.length-1);
     assert.equal(JSON.stringify(G.publicState(restored,0)),JSON.stringify(G.publicState(g,0)));
     for(let i=0;i<4;i++)assert.deepEqual([...restored.players[i].hand],g.players[i].hand);

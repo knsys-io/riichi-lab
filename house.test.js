@@ -701,3 +701,64 @@ test('Variant independent flags preserve legacy scoring and double riichi',()=>{
     assert.equal(s.yakuman,1);
   }
 });
+
+const PaySteps=require('./settlement');
+function sampleSteps(opts){
+  const payment=S.payments(opts);
+  const score={...opts,payment};
+  return PaySteps.summary({honba:opts.honba||0,sticks:0,last:{from:3},scores:[0,0,0,0],
+    result:{before:[0,0,0,0],tsumo:!!opts.tsumo,awards:[{i:1,score,charges:opts.tsumo?
+      [payment.amounts[2],0,payment.amounts[0],payment.amounts[1]]:[0,0,0,payment.amounts[0]]}]}},0).awards[0];
+}
+test('Payment steps preserve base and round ron before honba',()=>{
+  const a=sampleSteps({han:3,fu:40,honba:2});
+  assert.equal(a.base,1280);assert.deepEqual(a.rounded,[0,0,0,5200]);assert.equal(a.total,5800);
+});
+test('Payment steps round each tsumo share independently',()=>{
+  const a=sampleSteps({han:3,fu:40,tsumo:true});
+  assert.deepEqual(a.rounded,[2600,0,1300,1300]);
+});
+test('Payment steps separate the pot and honba from rounded shares',()=>{
+  const a=sampleSteps({han:3,fu:40,tsumo:true,honba:2,sticks:1});
+  assert.equal(a.pot,1000);assert.equal(a.total,6800);
+  assert.deepEqual(a.rounded,[2600,0,1300,1300]);
+});
+test('Payment steps retain recorded limits including kiriage and counted yakuman',()=>{
+  for(const [han,base] of [[4,2000],[6,3000],[8,4000],[11,6000],[13,8000]]){
+    const a=sampleSteps({han,fu:30,kiriage:true});
+    assert.equal(a.base,base);assert.ok(a.limit);assert.equal(a.units,0);
+  }
+});
+test('Payment steps preserve stacked yakuman units and dealer shares',()=>{
+  const g=windAward({mixed:true,dealer:true,tsumo:true,honba:1});
+  const a=PaySteps.summary(g,G.dealer(g)).awards[0];
+  assert.equal(a.units,3);assert.equal(a.base,24000);
+  assert.deepEqual(a.rounded,[0,48000,48000,48000]);
+});
+test('Payment steps show actual pao split without mutating the result',()=>{
+  const g=windAward({mixed:true,honba:2,sticks:1}),before=structuredClone(g.result);
+  const a=PaySteps.summary(g,0).awards[0];
+  assert.equal(a.payer,2);assert.deepEqual(a.charges,[0,0,32000,64600]);
+  assert.deepEqual(a.rounded,[0,0,0,96000]);assert.deepEqual(g.result,before);
+});
+test('Payment steps separate multi-ron awards and pay one pot',()=>{
+  const g=renClaim(1,2);G.finish(g,1,false,[2]);
+  const s=PaySteps.summary(g,0);
+  assert.deepEqual(s.awards.map(a=>a.pot),[1000,0]);
+  assert.deepEqual(s.awards.map(a=>a.total),[9300,8300]);
+});
+test('Payment steps record exhaustive draw transfers and conservation',()=>{
+  const g=tobiDraw();G.finish(g);
+  const s=PaySteps.summary(g,0);
+  assert.equal(s.kind,'draw');assert.deepEqual(s.delta,[3000,-1000,-1000,-1000]);
+});
+test('Payment steps keep abort deposits separate from hand transfers',()=>{
+  const g=game();g.sticks=1;g.scores[0]-=1000;G.abort(g,'Four winds');
+  const s=PaySteps.summary(g,0);
+  assert.equal(s.kind,'abort');assert.equal(s.carry,1000);assert.deepEqual(s.delta,[0,0,0,0]);
+});
+test('Payment steps account for final draw deposits once',()=>{
+  const g=tobiDraw();g.sticks=2;g.scores[3]-=2000;G.finish(g);
+  const s=PaySteps.summary(g,0);
+  assert.equal(s.leftover,2000);assert.equal(s.delta.reduce((a,b)=>a+b),2000);assert.equal(total(g),100000);
+});

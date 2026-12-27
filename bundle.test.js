@@ -1164,3 +1164,62 @@ test('Variant backup rejects nonboolean options across profile, match and tape',
     assert.equal(run('saved.rules={'+key+':true};Backup.decode(Backup.encode(saved)).data.rules.'+key),true);
   }
 });
+
+function stepHarness(){
+  const h=tobiHarness();
+  h.run('const filmHand=saved.films.at(-1).hands[0];const finalFrame=()=>Replay.handle("open_"+filmHand.id+"_"+(filmHand.frames.length-1))');
+  return h;
+}
+test('Payment steps record only completed hands',()=>{
+  const {run}=openingHarness();
+  run('Replay.capture(g)');assert.equal(run('g.recording.settlement'),undefined);
+  run('Match.finish(g,0,true);Replay.capture(g)');
+  assert.equal(run('saved.films.at(-1).hands[0].settlement.awards[0].total'),96000);
+});
+test('Payment steps live result includes dealer yakuman and actual transfers',()=>{
+  const {run}=stepHarness();run("go('play')");
+  assert.match(run('page.innerHTML'),/How the points were calculated/);
+  assert.match(run('page.innerHTML'),/32,000/);
+});
+test('Payment steps hidden during manual scoring until reveal',()=>{
+  const {run}=stepHarness();run("g.physical=true;go('play')");
+  assert.doesNotMatch(run('page.innerHTML'),/payment-steps/);
+  run("click('reveal')");assert.match(run('page.innerHTML'),/payment-steps/);
+});
+test('Payment steps stay hidden on opening frame',()=>{
+  const {run}=stepHarness();run("Replay.handle('open_'+filmHand.id)");
+  assert.doesNotMatch(run('page.innerHTML'),/payment-steps/);
+});
+test('Payment steps replay uses recorded facts without rescoring',()=>{
+  const {run}=stepHarness();
+  run("Scoring.payments=()=>{throw Error('rescored')};finalFrame()");
+  assert.match(run('page.innerHTML'),/payment-steps/);assert.match(run('page.innerHTML'),/96,000/);
+});
+test('Payment steps legacy replay keeps outcome only',()=>{
+  const {run}=stepHarness();run("delete filmHand.settlement;filmHand.outcome='Earlier hand';finalFrame()");
+  assert.match(run('page.innerHTML'),/Earlier hand/);assert.doesNotMatch(run('page.innerHTML'),/payment-steps/);
+});
+test('Payment steps practice branch uses its own result',()=>{
+  const {run}=stepHarness();
+  run("delete filmHand.settlement;Replay.handle('open_'+filmHand.id);click('branch','film');click('tsumo','film')");
+  assert.match(run('page.innerHTML'),/payment-steps/);
+});
+test('Payment steps backup round trip supports present and missing summaries',()=>{
+  const {run}=stepHarness();
+  run('const reloadSteps=()=>Backup.decode(Backup.encode(saved)).data.films.at(-1).hands[0].settlement');
+  assert.equal(run('reloadSteps().awards[0].units'),2);
+  run('delete filmHand.settlement');assert.equal(run('reloadSteps()'),undefined);
+});
+test('Payment steps backup rejects malformed transfers, amounts and ids',()=>{
+  const {run}=stepHarness();
+  for(const bad of [{i:4},{charges:[0,1]},{total:-1},{pot:1},{payer:7},{base:1.5},{limit:'invented'},{units:99},{rounded:[0,0,0,-1]}]){
+    assert.throws(()=>run('(()=>{const d=structuredClone(saved);Object.assign(d.films.at(-1).hands[0].settlement.awards[0],'+JSON.stringify(bad)+');Backup.decode(Backup.encode(d))})()'),/Invalid Riichi Lab backup/);
+  }
+});
+test('Payment steps archives are isolated by profile',()=>{
+  const h=stepHarness();
+  h.run("persist();window.location={reload(){}};Profiles.handle('open');$('player-name').value='Second';Profiles.handle('add')");
+  const other=h.open(()=>0);assert.equal(other('saved.films?.length||0'),0);
+  other("window.location={reload(){}};Profiles.handle('switch0')");
+  assert.equal(h.open(()=>0)('saved.films.at(-1).hands[0].settlement.awards[0].total'),96000);
+});
