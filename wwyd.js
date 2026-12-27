@@ -65,16 +65,20 @@ const WWYD=(()=>{
       (diff.loss?describe(rival,target,diff.lost,diff.loss):'')+(diff.gain?describe(target,rival,diff.gained,diff.gain):'')+
       (!diff.gain||!diff.loss?'<small>The narrower choice adds no new improving draws.</small>':'')+'</section>';
   }
+  function summaryOf(report){
+    if(!report)return '';
+    return '<p><b>'+escape(report.heading)+'</b></p><ul>'+
+      report.facts.map(f=>'<li>'+escape(f)+'</li>').join('')+'</ul>';
+  }
   function comparison(target,rival){
     if(!rival)return '';
     const info=r=>'<tr><th>'+M.code(r.tile)+'</th><td>'+r.shanten+'</td><td>'+r.ukeire+'</td><td>'+(r.plan.future?.after??'—')+'</td><td>'+r.plan.kept+'</td></tr>';
     const pairs=Decision.orderedBackfire(rival,target);
     const sequences=pairs?'<p>Two consecutive improvements · '+number(pairs.shared)+' ordered tile pairs work for both cuts, '+number(pairs.lost)+' only after cutting '+M.code(target.tile)+' and '+number(pairs.gained)+' only after cutting '+M.code(rival.tile)+'. Counts use physical copies without replacement.</p>':'';
-    const detail=contrast(target,rival)||(target.shanten===rival.shanten?
-      '<p>Both cuts keep the same immediate improving draws. Look at the next shapes, scoring routes and dora.</p>':
-      '<p>These cuts leave different shanten counts. A draw that restores lost progress is worth less than one that takes you closer to winning.</p>');
+    const report=Decision.comparison(target,rival);
+    const detail=summaryOf(report)+contrast(target,rival);
     return '<div class="lookup lookup-scroll"><table><thead><tr><th>Cut</th><th>Shanten</th><th>Copies</th><th>Avg. next copies</th><th>Dora kept</th></tr></thead><tbody>'+
-      info(target)+info(rival)+'</tbody></table></div>'+detail+sequences+Shapes.together(solution.s,target,rival);
+      (report.leader===rival.tile?info(rival)+info(target):info(target)+info(rival))+'</tbody></table></div>'+detail+sequences+Shapes.together(solution.s,target,rival);
   }
   function changeComparison(id){
     if(!graded||!solution.opts)return;
@@ -199,23 +203,23 @@ const WWYD=(()=>{
     const explanation=q.id==='02A'?'Keep all five blocks. Removing the spare 4p leaves 234p complete. With 779p, an 8p draw completes 789p and leaves a spare 7p. Cutting 9p makes tanyao easier but loses all four 8p draws.':q.comment?'':q.id==='05A'?'This problem compares two strategies. Cutting from 23m trims a block. Cutting 7m keeps six candidates for longer.':
       book===0&&target.shanten>fast.shanten?'The book gives up immediate progress here. Look at possible upgrades, yaku and the quality of your eventual wait.':
       book===0&&target.ukeire<fast.ukeire?'The book accepts fewer immediate draws. Compare the shapes left after improving and read the source for the author’s reasoning.':
-      'This choice minimizes shanten and keeps the widest immediate acceptance.';
+      target.shanten===fast.shanten&&target.ukeire===fast.ukeire?'This choice minimizes shanten and keeps the widest immediate acceptance.':
+      'The source cut leaves '+target.shanten+' shanten and '+target.ukeire+' improving copies. The fastest cut, '+M.code(fast.tile)+', leaves '+fast.shanten+' shanten and '+fast.ukeire+' improving copies.';
     const agrees=answers.includes(balanced.tile);
-    const gap=balanced.plan.rating-target.plan.rating;
-    const verdict=agrees?'agrees on the cut':gap<.0001?'tied with '+M.code(target.tile):gap<1.5?'close alternative':'different cut';
-    const reason=!agrees&&gap<.0001?'Both discards have the same coach rating.':Decision.compare(balanced,balanced===target?rival:target);
+    const report=Decision.comparison(balanced,balanced===target?rival:target);
+    const verdict=agrees?'agrees on the cut':report.tied?'tied with '+M.code(target.tile):report.gap<1.5?'close alternative':'different cut';
     const reports=[['NAGA',q.naga],['Epsilon Prism',q.ep]].flatMap(([name,rows])=>{
       if(!rows?.length)return [];
       const lead=rows.reduce((a,b)=>a[1]>=b[1]?a:b),ours=rows.find(r=>M.modelCode(r[0])===M.code(balanced.tile));
       if(ours?.[1]===lead[1])return [];
       return ['<p>'+name+' favors '+escape(lead[0])+' by mean points. '+(ours?'The coach cut trails by '+number(Math.round(lead[1]-ours[1]))+' mean points. '+(lead[2]<ours[2]?'It wins less often, so the advantage comes from the point outcomes.':'The published top cut also wins at least as often.'):'The coach cut was not tested in this report.')+'</p>'];
     }).join('');
-    const debate=!agrees||reports?'<details><summary>Where the recommendations differ</summary>'+(!agrees?'<p>Source · '+M.code(target.tile)+' · Coach · '+M.code(balanced.tile)+'</p><p>'+reason+'</p>'+contrast(target,balanced):'')+reports+'<small>Published trials use different assumptions. Small mean differences may be noise.</small></details>':'';
+    const debate=!agrees||reports?'<details><summary>Where the recommendations differ</summary>'+(!agrees?'<p>Source · '+M.code(target.tile)+' · Coach · '+M.code(balanced.tile)+'</p>'+summaryOf(report)+contrast(target,balanced):'')+reports+'<small>Published trials use different assumptions. Small mean differences may be noise.</small></details>':'';
     return head+mine+commentary()+debate+(explanation?'<p>'+explanation+'</p>':'')+
       comparePanel(target,rival)+line('Your cut',picked)+(picked===target?'':line(q.comment?'Source':book===0?'Book':'Efficiency',target))+
       (fast!==target&&fast!==picked&&fast.ukeire!==target.ukeire?line('Fastest',fast):'')+
       '<p>After cutting '+M.code(target.tile)+', improves on '+(target.draws.map(d=>M.code(d.tile)+' × '+d.left).join(', ')||'no unseen tiles')+'.</p>'+
-      '<details><summary>Balanced coach · '+M.code(balanced.tile)+' · '+verdict+'</summary><p>'+(reason||'The coach weighs immediate draws, follow-up shapes and hand value.')+'</p>'+'<small>'+Decision.confidence(opts)+'</small>'+forecast(balanced)+'</details>'+simulations()+
+      '<details><summary>Balanced coach · '+M.code(balanced.tile)+' · '+verdict+'</summary>'+summaryOf(report)+'<small>'+Decision.confidence(opts)+'</small>'+forecast(balanced)+'</details>'+simulations()+
       source+action('simulation','Simulation Lab')+action('future','Compare future draws')+action('blocks','Explore hand shapes')+action('analyze','Compare in analyzer');
   }
   function paint(){

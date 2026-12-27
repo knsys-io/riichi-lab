@@ -24,7 +24,11 @@ Open **Training → Shape trainer** to recognize a block, find all winning ranks
 
 For up to four close two-shanten cuts with at least 12 draws left, the engine follows two consecutive improvements and examines the widest structural wait on the third draw. The estimate counts draws without replacement and excludes yaku, furiten, intervening calls and future danger. Final-hand risk weighting distinguishes a narrow lead from fourth place. In WWYD, compare the ordered pairs of improving draws that each cut keeps.
 
-On the bundled benchmark the updated coach matches 998 of 1,554 source answers, up from 996. Uzaku moved from 338 to 340 out of 568. NAGA remained at 15 of 30. Epsilon Prism coverage changed from 932 to 934 cuts, with 554 agreements in the new sample.
+The coach matches 1,007 of 1,554 bundled source answers, up from 998 in v1.1. Uzaku moved from 340 to 345 of 568 and /mjg/ moved from 149 to 147 of 224. NAGA remained at 15 of 30. Epsilon Prism agreement moved from 554 of 934 to 553 of 937 covered cuts.
+
+In quiet positions with at least 12 draws left, Balanced compares live candidates at the same positive shanten within 1.5 coach units of the lead. It checks whether a cut loses improving tiles without gaining others and compares unrounded counts of ordered draws. The adjustment is capped at 1.5 units and accounts for any existing acceptance penalty. Defense, placement, scoring potential and wait quality can outweigh extra draws.
+
+In **Compare discards**, read paired values in the order shown in the comparison heading. The source answer and the coach’s higher-rated cut can differ. A tie means the Balanced ratings differ by less than 0.0001 coach units. Improving at least once includes hands that improve twice. Neither figure is a match win probability.
 
 
 **Analyzer** and the in-game coach offer Efficiency, Balanced, Defense and Value. Value prioritizes live scoring routes, retained bonuses and potential payments, so check the risk column before choosing a discard. Balanced counts disjoint groups and candidate blocks, checks for competing shapes and compares the waits and payments after improving. In quieter positions a small linear model adjusts the relative scores of live alternatives at the same shanten. It uses hand features only. It has no access to a puzzle ID, a solution, hidden tiles or a future wall.

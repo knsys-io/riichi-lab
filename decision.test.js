@@ -6,6 +6,183 @@ const state=(hand,meld='')=>({hand:P(hand),melds:meld?[P(meld)]:[],seat:28,round
 const pick=(s,t)=>D.evaluate(s).find(r=>M.code(r.tile)===t);
 const balanced=s=>M.rank(D.evaluate(s),'Balanced')[0];
 
+// Backfire and shape preservation. Use the same West-seat context as WWYD.
+const west=hand=>({...state(hand),seat:29});
+const r25='3456m1135p126679s',r26='3445m4688p135568s';
+const lesson02='45m2344779p23367s',lesson24='45789m3468p12389s';
+const byCode=(rows,code)=>rows.find(r=>M.code(r.tile)===code);
+const ranked=s=>M.rank(D.evaluate(s),'Balanced');
+for(const [id,hand,cut,narrow] of [['R25',r25,'3m','9s'],['R26',r26,'4m','8s']]){
+  test('backfire '+id+' preserves four additional live copies below the speed cap',()=>{
+    const rows=ranked(west(hand)),wide=byCode(rows,cut),other=byCode(rows,narrow);
+    const diff=D.backfire(other,wide);
+    assert.deepEqual([diff.loss,diff.gain],[4,0]);
+    assert.equal(rows[0].ukeire,24);
+    assert.ok(id==='R25'?['3m','6m'].includes(M.code(rows[0].tile)):rows[0]===wide);
+    assert.ok(other.plan.finalistPenalty>0&&other.plan.finalistPenalty<=1.5);
+  });
+}
+test('backfire 02A retains 8p without charging the subset twice',()=>{
+  const rows=ranked(west(lesson02)),other=byCode(rows,'9p');
+  assert.equal(M.code(rows[0].tile),'4p');
+  assert.deepEqual(D.backfire(other,rows[0]).lost,[{tile:P('8p')[0],left:4}]);
+  assert.equal(other.plan.exposure,1.6);
+  assert.equal(other.plan.finalistPenalty,0);
+});
+test('backfire exhausted ranks cannot count as lost copies',()=>{
+  const rows=D.evaluate({...west(lesson02),extra:P('8888p')});
+  assert.equal(D.backfire(byCode(rows,'9p'),byCode(rows,'4p')).loss,0);
+});
+test('backfire exchanged draws are not strict subsets',()=>{
+  const rows=ranked(west(lesson24)),a=byCode(rows,'9s'),b=byCode(rows,'6p');
+  const d=D.backfire(a,b);
+  assert.deepEqual([d.loss,d.gain],[7,7]);
+  assert.equal(a.plan.exposure+b.plan.exposure,0);
+});
+test('backfire cannot override a safe discard against riichi',()=>{
+  const s=west('12469m2569p136s15z');
+  s.opponents[0]={river:P('9p'),riichi:true};
+  const rows=ranked(s);
+  assert.equal(M.code(rows[0].tile),'9p');
+  assert.ok(rows.every(r=>r.plan.finalistPenalty===0));
+});
+test('backfire preserves dora and live value pairs',()=>{
+  const rows=ranked({...west(r26),indicators:P('3m')});
+  assert.equal(rows[0].plan.kept,2);
+  assert.equal(byCode(rows,'8s').plan.finalistPenalty,0);
+  const honors=ranked(west('456m89p22489s1177z'));
+  assert.equal(M.code(honors[0].tile),'9p');
+});
+test('backfire leaves furiten and deliberate tenpai rebuilding intact',()=>{
+  const s={...state('123m345p456s24m77p7s'),extra:P('33m'),own:P('3m')};
+  const rows=ranked(s);
+  assert.ok(rows.some(r=>r.furiten));
+  assert.ok(rows.every(r=>r.plan.finalistPenalty===0));
+  assert.ok(balanced({...s,own:[]}).plan.reshape>0);
+});
+
+// Two-draw comparisons use ordered physical draws without replacement.
+test('finalists 24B prefers stronger continuation at equal immediate acceptance',()=>{
+  const rows=ranked(west(lesson24)),a=byCode(rows,'9s'),b=byCode(rows,'6p');
+  assert.equal(a.ukeire,b.ukeire);
+  assert.ok(a.plan.future.twice>b.plan.future.twice);
+  assert.equal(rows[0],a);
+});
+for(const [hand,cut,other] of [[r25,'3m','9s'],[r26,'4m','8s']]){
+  test('finalists compare both improvement rates after cutting '+cut,()=>{
+    const rows=ranked(west(hand)),a=byCode(rows,cut),b=byCode(rows,other);
+    assert.ok(a.plan.future.advance>b.plan.future.advance);
+    assert.ok(a.plan.future.twice>b.plan.future.twice);
+    assert.ok(a.plan.rating>b.plan.rating);
+    assert.equal(a.shanten,b.shanten);
+  });
+}
+test('finalists subtract the first copy on repeated draws',()=>{
+  const f=pick(west(r26),'4m').plan.future;
+  const hits=f.paths.filter(p=>p.hit);
+  assert.ok(hits.some(p=>p.improvers.includes(p.draw)));
+  const pairs=hits.reduce((n,p)=>n+f.pool[p.draw]*p.improvers.reduce((v,t)=>v+f.pool[t]-Number(t===p.draw),0),0);
+  assert.equal(f.twicePairs,pairs);
+});
+test('finalists keep red and ordinary physical draws distinct across suits',()=>{
+  for(const [hand,cut,suit] of [[lesson24,'9s','m'],[lesson24,'9s','p'],[r26,'4m','s']]){
+    const s=west(hand),f=pick({...s,aka:true},cut).plan.future;
+    const [red,normal]=P('05'+suit);
+    assert.equal(f.pool[red],1);
+    assert.ok(f.pool[normal]>0);
+    assert.ok([red,normal].every(t=>f.paths.some(p=>p.hit&&p.draw===t)));
+    assert.ok(f.twicePairs>0);
+    assert.equal(f.twicePairs,pick(s,cut).plan.future.twicePairs);
+  }
+});
+test('finalists compare only live draws and count visible tiles once',()=>{
+  const s={...west(r25),extra:P('1111z'),own:P('4p')};
+  const f=pick(s,'3m').plan.future,n=f.pool.reduce((a,b)=>a+b);
+  assert.equal(n,117);
+  assert.equal(f.pool[27],0);
+  assert.equal(f.advance,Math.round(1000*f.advancePairs/(n*(n-1)))/10);
+});
+test('finalists skip late and immediate-only evaluations',()=>{
+  for(const rows of [D.evaluate({...west(r25),remaining:7}),D.evaluate(west(r26),undefined,{immediate:true})])
+    assert.ok(rows.every(r=>!r.plan.future&&r.plan.finalistPenalty===0));
+});
+test('finalists respect the higher payment of a narrower ready wait',()=>{
+  const rows=ranked(west('88m456m678p667889s'));
+  const widest=M.rank(rows,'Efficiency')[0];
+  assert.ok(rows[0].ukeire<widest.ukeire);
+  assert.ok(rows[0].plan.wait.points>widest.plan.wait.points);
+  assert.ok(rows.every(r=>r.plan.finalistPenalty===0));
+});
+test('finalists are deterministic across repeated and reversed evaluations',()=>{
+  const s=west(lesson24),snapshot=structuredClone(s);
+  const result=rows=>M.rank(rows,'Balanced').map(r=>[r.tile,r.plan.rating,r.plan.finalistPenalty]);
+  const expected=result(D.evaluate(s));
+  assert.deepEqual(result(D.evaluate(s)),expected);
+  assert.deepEqual(result(D.evaluate(s,M.analyze(s).reverse())),expected);
+  assert.deepEqual(s,snapshot);
+});
+
+test('explanation covers every competing cut in previously blank Uzaku comparisons',()=>{
+  for(const [hand,ind] of [['22366m13456p1307s','5m'],['2377m134566p1207s','3z']]){
+    const [best,...others]=ranked({...state(hand),seat:27,remaining:57,indicators:P(ind)});
+    assert.equal(M.code(best.tile),'7s');
+    const rival=byCode(others,ind==='5m'?'1s':'2s');
+    assert.match(D.compare(best,rival),/Sanshoku doujun/);
+    for(const r of others){
+      const text=D.compare(best,r);
+      assert.ok(text.includes('7s')&&text.includes(M.code(r.tile)));
+      assert.doesNotMatch(text,/undefined|NaN|These two choices are close/);
+    }
+  }
+});
+test('explanation treats equal ratings as a tie in either order',()=>{
+  const [a,b]=ranked(west(r25));
+  assert.equal(a.plan.rating,b.plan.rating);
+  for(const text of [D.compare(a,b),D.compare(b,a),D.confidence([a,b])]){
+    assert.match(text,/tied/i);
+    assert.doesNotMatch(text,/leads| over |better/i);
+  }
+});
+test('explanation shows both sides of a seven-copy exchange',()=>{
+  const [a,b]=ranked(west(lesson24)),text=D.compare(a,b);
+  assert.match(text,/9s keeps 7 .*6p × 3, 7p × 4/);
+  assert.match(text,/6p keeps 7 .*7s × 4, 9s × 3/);
+});
+test('explanation identifies strict-subset lost tiles and no compensation',()=>{
+  const rows=ranked(west(lesson02));
+  const text=D.compare(rows[0],byCode(rows,'9p'));
+  assert.match(text,/9p loses 4 .*8p × 4/);
+  assert.match(text,/no new improving draws/i);
+});
+test('explanation reports both two-draw rates in candidate order',()=>{
+  const rows=ranked(west(r26)),a=rows[0],b=byCode(rows,'8s');
+  const text=D.compare(a,b);
+  assert.match(text,/36% vs 34.7%/);
+  assert.match(text,/2% vs 1.8%/);
+  assert.match(text,/close/i);
+});
+test('explanation gives defensive and value exceptions their actual trade-offs',()=>{
+  const s=west('12469m2569p136s15z');
+  s.opponents[0]={river:P('9p'),riichi:true};
+  const [safe,risk]=ranked(s);
+  assert.match(D.compare(safe,risk),/lower estimated danger.*8.2 vs 54.7/i);
+  const [value,wide]=ranked(west('88m456m678p667889s'));
+  assert.match(D.compare(value,wide),/payment.*6,550 vs 1,650/i);
+  assert.match(D.compare(value,wide),/3 vs 4/);
+});
+test('explanation agrees with raw evaluation and never mutates the ranking',()=>{
+  const rows=ranked(west(lesson24)),before=structuredClone(rows);
+  const [a,b]=rows,detail=D.comparison(b,a);
+  assert.equal(detail.gap,a.plan.rating-b.plan.rating);
+  assert.equal(detail.leader,a.tile);
+  assert.equal(detail.text,D.compare(a,b));
+  assert.ok(detail.text.includes(a.plan.future.twice+'% vs '+b.plan.future.twice+'%'));
+  const equalDraws=ranked(west(require('./puzzles')[0][0].h));
+  assert.match(D.compare(equalDraws[0],equalDraws[1]),/fitted hand evaluation/);
+  assert.deepEqual(rows,before);
+  assert.equal(D.compare(a,a),'');
+});
+
 test('local shanten tables match reference after edits including pairs, orphans and fixed groups',()=>{
   for(const s of [state('19m19p19s1234567z5p'),state('2233445556789s1z'),state('456p789s23m55p7z','234m'),state('123m789s12555p','1111z')]){
     const c=M.counts(s.hand),fixed=M.counts(s.melds.flat()),search=M.neighborhood(c,s.melds);

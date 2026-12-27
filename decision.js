@@ -158,10 +158,11 @@ const Decision=((m,sc)=>{
         if(hit||best>r.ukeire)paths.push({draw:x,cut,outs:best,hit,improvers:improvers.filter(y=>left[y]>Number(x===y))});
       }
       change(r.tile,1);
-      const N=left.reduce((a,b)=>a+b,0),den=Math.max(1,N*(N-1));
+      const N=left.reduce((a,b)=>a+b,0),den=Math.max(1,N*(N-1)),advancePairs=r.ukeire*(N-1)+miss;
       return {pool:left,after:r.ukeire?round(after/r.ukeire):0,upgrade:round(gain/Math.max(1,N)),reach,
         points:after?Math.round(points/after):0,
-        advance:round(100*(r.ukeire*(N-1)+miss)/den),twice:round(100*after/den),paths};
+        advancePairs,twicePairs:after,
+        advance:round(100*advancePairs/den),twice:round(100*after/den),paths};
     };
   }
   // Reserve the groups required for a yaku, then solve the remaining
@@ -413,18 +414,48 @@ const Decision=((m,sc)=>{
     }
     return out;
   }
+  const margin=gap=>gap<.01?'under 0.01':String(Number(gap.toFixed(2)));
   function confidence(rows){
     const ranked=m.rank(rows,'Balanced',false);
     if(ranked.length<2)return 'Only one discard';
     const [a,b]=ranked,gap=a.plan.rating-b.plan.rating;
+    if(gap<.0001)return m.code(a.tile)+' and '+m.code(b.tile)+' are tied on the Balanced rating.';
     const level=gap<1.5?'Low':gap<5||a.plan.pressure>=.65?'Moderate':'High';
-    return level+' confidence · '+m.code(a.tile)+' leads '+m.code(b.tile)+' by '+gap.toFixed(1)+' coach units. This measures separation between choices, not win probability.';
+    return level+' confidence · '+m.code(a.tile)+' leads '+m.code(b.tile)+' by '+margin(gap)+' coach units. This measures separation between choices, not win probability.';
   }
   function valueReason(r){
     const p=r.plan,w=p.wait,g=p.goals[0];
     if(w)return 'Average payment on legal winning tiles · '+w.points.toLocaleString('en-US')+' points. '+w.ron+' copies allow ron.';
     return 'Keeps '+p.kept+' dora'+(g?' with a possible '+g.name+' route ('+g.steps+' shanten)':'')+'. '+
       (p.future?.points?'Average self-draw payment on the two-draw winning lines · '+p.future.points.toLocaleString('en-US')+'.':'Dora still require a yaku.');
+  }
+  // Only break close offensive decisions. Compare the same unseen pool
+  // before rounding percentages, and charge at most one loss per discard.
+  function compareFinalists(rows,t,target){
+    if(target<=0||t.remaining<12||t.pressure||t.protect||t.chase)return;
+    const top=Math.max(...rows.map(r=>r.plan.rating));
+    const routeHan=p=>p.goals[0]?.steps===target?p.goals[0].han:0;
+    const group=rows.filter(r=>r.shanten===target&&r.plan.future&&!r.plan.dead&&
+      !r.furiten&&!r.plan.reshape&&top-r.plan.rating<=1.5);
+    for(const r of group){
+      const p=r.plan,f=p.future;
+      for(const alt of group){
+        const q=alt.plan,g=q.future;
+        if(alt===r||alt.ukeire<r.ukeire||q.kept<p.kept||q.lost>p.lost||q.cost>p.cost||g.points<f.points||
+           g.advancePairs<f.advancePairs||g.twicePairs<=f.twicePairs)continue;
+        // Keep a live scoring route before payments can be estimated.
+        // Extra first draws alone cannot replace a substantially wider wait.
+        if(!g.points&&routeHan(q)<routeHan(p))continue;
+        if(g.after+1<f.after&&g.points<=f.points)continue;
+        const subset=alt.ukeire>r.ukeire&&!backfire(r,alt).gain;
+        // A strict subset loses whole first draws. For competing shapes,
+        // scale the tie-break by additional second outs per improving copy.
+        const extra=(g.twicePairs-f.twicePairs)/alt.ukeire;
+        const loss=subset ? .4*(alt.ukeire-r.ukeire):Math.min(.75,extra*.6);
+        p.finalistPenalty=Math.max(p.finalistPenalty,Math.min(1.5,loss)-p.exposure);
+      }
+    }
+    for(const r of group)r.plan.rating-=r.plan.finalistPenalty;
   }
   function evaluate(s,rows=m.analyze(s),{immediate=false}={}){
     if(!rows.length)return rows;
@@ -475,14 +506,16 @@ const Decision=((m,sc)=>{
       const blocks=future&&r.shanten===target?structure(s,r,future):null;
       const rating=(blocks?.score||0)*(1-.75*t.pressure)+reshape-(r.shanten-best)*46+speed+shape+value+route-lost-cost-exposure-
         (r.furiten?7:0)-(dead?(t.remaining<4?0:52):0);
-      r.plan={rating,blocks,cost,exposure,reshape,future,wait,goals,dead,pressure:t.pressure,protect:t.protect,chase:t.chase,
+      r.plan={rating,finalistPenalty:0,lost,blocks,cost,exposure,reshape,future,wait,goals,dead,pressure:t.pressure,protect:t.protect,chase:t.chase,
         remaining:t.remaining,lastPlace,margin:margin===Infinity?null:margin,fold:fold*stakes>=48,kept:dora-r.bonus,valueSets};
     }
-    calibrate(s,rows,t,target);
+    const ordered=rows.slice().sort((a,b)=>a.tile-b.tile);
+    calibrate(s,ordered,t,target);
     if(!immediate&&target===2&&t.remaining>=12){
-      const finalists=rows.filter(r=>r.plan.future&&!r.plan.dead&&r.shanten===2).sort((a,b)=>b.plan.rating-a.plan.rating);
+      const finalists=ordered.filter(r=>r.plan.future&&!r.plan.dead&&r.shanten===2).sort((a,b)=>b.plan.rating-a.plan.rating);
       if(finalists.length)thirdDraw(s,finalists.filter(r=>finalists[0].plan.rating-r.plan.rating<=3).slice(0,4));
     }
+    compareFinalists(ordered,t,target);
     for(const r of rows){
       const p=r.plan;
       p.valueRating=5*p.kept+Math.log2(1+(p.wait?.points||p.future?.points||0)/1000)*7+
@@ -490,34 +523,75 @@ const Decision=((m,sc)=>{
     }
     return rows;
   }
-  function compare(best,other){
-    if(!other||!best.plan||!other.plan||best===other)return '';
-    const a=best.plan,b=other.plan;
-    const prefix=m.code(best.tile)+' over '+m.code(other.tile)+' · ';
-    if(b.dead&&!a.dead)return prefix+'the alternative has no live improvement or ordinary win.';
-    if(a.pressure>=.5&&best.danger+15<other.danger)
-      return prefix+'lower estimated danger under pressure.'+(best.shanten>other.shanten?' This gives up speed to defend.':'');
-    if(a.reshape&&best.shanten>other.shanten)return prefix+'steps back from a thin wait. '+best.ukeire+' improving copies lead to an average of '+a.future.after+' winning copies.';
-    if(best.shanten<other.shanten)return prefix+'closer to tenpai.';
-    if(!best.furiten&&other.furiten)return prefix+'avoids discard furiten.';
-    if(a.wait&&b.wait&&a.wait.ron>b.wait.ron)return prefix+'more legal ron copies ('+a.wait.ron+' vs '+b.wait.ron+').';
-    if(a.kept>b.kept)return prefix+'keeps more dora.';
-    if(a.wait?.points>b.wait?.points)return prefix+'higher average payment on winning tiles.';
-    const diff=backfire(other,best);
-    if(diff?.loss&&!diff.gain)return prefix+'cutting '+m.code(other.tile)+' loses '+diff.lost.map(d=>m.code(d.tile)+' × '+d.left).join(', ')+' without gaining any other improving draws.';
-    if(a.future?.third?.copies>b.future?.third?.copies+.5)return prefix+'wider waits after two improvements ('+a.future.third.copies+' vs '+b.future.third.copies+' copies).';
-    if(a.blocks?.broad>b.blocks?.broad+.2)return prefix+'more improving draws leave at least six winning copies ('+Math.round(a.blocks.broad*100)+'% vs '+Math.round(b.blocks.broad*100)+'%).';
-    if(a.blocks?.overlap<b.blocks?.overlap)return prefix+'fewer blocks competing for the same tile.';
-    if(a.inventory?.before.pairs>=3&&a.inventory.after.pairs===2&&b.inventory?.after.pairs>=3)return prefix+'keeps two pairs so one can become a triplet while the other stays the head.';
-    if(a.inventory?.before.blocks>=6&&a.inventory.after.blocks===5&&b.inventory?.after.blocks>5)return prefix+'trims a surplus block while keeping five candidates.';
-    if(a.future?.after>b.future?.after+.5&&best.ukeire<=other.ukeire)
-      return prefix+'more follow-up copies after improving ('+a.future.after+' vs '+b.future.after+').';
-    if(best.ukeire>other.ukeire&&best.shanten===other.shanten)return prefix+'more immediate improving copies.';
-    if(a.future?.points>b.future?.points)return prefix+'higher average self-draw value along the two-draw lines.';
-    if(a.future?.advance>b.future?.advance)return prefix+'more ways to improve within two draws.';
-    if(a.cost<b.cost&&best.danger<other.danger)return prefix+'lower estimated danger.';
-    return Math.abs(a.rating-b.rating)<1.5?'These two choices are close in the balanced estimate.':'';
+  // The puzzle answer can be either candidate. Keep metrics in rating order
+  // and keep the rating margin separate from the draw probabilities.
+  function comparison(first,second){
+    if(!first?.plan||!second?.plan||first.tile===second.tile)return null;
+    const [best,other]=first.plan.rating>=second.plan.rating?[first,second]:[second,first];
+    const a=best.plan,b=other.plan,gap=a.rating-b.rating,tied=gap<.0001;
+    const x=m.code(best.tile),y=m.code(other.tile);
+    const heading=tied?x+' and '+y+' are tied on the Balanced rating.':
+      x+' over '+y+' · '+(gap<1.5?'close call, ':'')+margin(gap)+' coach units apart.';
+    const facts=[],pair=(v,w)=>v+' vs '+w;
+    const points=n=>n.toLocaleString('en-US');
+    if(a.cost<b.cost&&best.danger<other.danger)
+      facts.push(x+' has lower estimated danger'+(a.pressure>=.5?' under pressure':'')+' ('+pair(round(best.danger),round(other.danger))+').');
+    if(best.furiten!==other.furiten)facts.push((best.furiten?x:y)+' leaves discard furiten.');
+    if(a.dead!==b.dead)facts.push((a.dead?x:y)+' has no live improvement or ordinary win.');
+    if(a.reshape&&best.shanten>other.shanten)
+      facts.push(x+' rebuilds a thin wait for an average of '+a.future.after+' winning copies after improving.');
+    if(a.kept!==b.kept)facts.push('Dora kept · '+pair(a.kept,b.kept)+'.');
+    if(a.wait&&b.wait){
+      if(a.wait.points!==b.wait.points)facts.push('Average winning payment · '+pair(points(a.wait.points),points(b.wait.points))+' points.');
+      if(a.wait.ron!==b.wait.ron)facts.push('Legal ron copies · '+pair(a.wait.ron,b.wait.ron)+'.');
+    }
+    const diff=backfire(best,other);
+    if(!diff)facts.push('Shanten · '+pair(best.shanten,other.shanten)+'.');
+    else facts.push(best.ukeire===other.ukeire?'Both keep '+best.ukeire+' improving copies.':
+      'Improving copies · '+pair(best.ukeire,other.ukeire)+'.');
+
+    const f=a.future,g=b.future;
+    if(diff&&f&&g){
+      facts.push('Within two draws, improve at least once · '+pair(f.advance+'%',g.advance+'%')+
+        '. Improve twice · '+pair(f.twice+'%',g.twice+'%')+'.');
+      if(f.points!==g.points)facts.push('Average self-draw payment on winning lines · '+pair(points(f.points),points(g.points))+' points.');
+      if(f.third&&g.third&&f.third.copies!==g.third.copies)
+        facts.push('Average wait after two improvements · '+pair(f.third.copies,g.third.copies)+' copies.');
+      else if(f.after!==g.after)facts.push('Average follow-up copies · '+pair(f.after,g.after)+'.');
+    }
+    if(a.blocks&&b.blocks&&a.blocks.overlap!==b.blocks.overlap)
+      facts.push((a.blocks.overlap<b.blocks.overlap?x:y)+' has fewer blocks competing for the same tile.');
+    else if(a.inventory?.before.pairs>=3&&a.inventory.after.pairs===2&&b.inventory?.after.pairs>=3)
+      facts.push(x+' keeps two pairs so one can become a triplet while the other stays the head.');
+    else if(a.inventory?.before.blocks>=6&&a.inventory.after.blocks===5&&b.inventory?.after.blocks>5)
+      facts.push(x+' trims a surplus block while keeping five candidates.');
+
+    const route=p=>p.goals[0];
+    const describe=g=>g?g.name+' ('+g.steps+' shanten, '+g.han+' han)':'none in the search';
+    if(diff&&describe(route(a))!==describe(route(b)))
+      facts.push('Possible scoring routes · '+pair(describe(route(a)),describe(route(b)))+'.');
+    const calibration=(a.adjustment||0)-(b.adjustment||0);
+    if(!tied&&calibration>0&&calibration+1e-9>=gap)
+      facts.push('The fitted hand evaluation adds '+margin(calibration)+' more coach units to '+x+' than to '+y+'. Without that adjustment it would not lead.');
+    if(!tied&&b.finalistPenalty>a.finalistPenalty&&b.finalistPenalty-a.finalistPenalty>=gap)
+      facts.push('The two-draw comparison changed the order. '+y+' lost '+margin(b.finalistPenalty)+' coach units in that step.');
+    const draws=[];
+    if(diff&&(diff.loss||diff.gain)){
+      const tiles=list=>list.map(d=>m.code(d.tile)+' × '+d.left).join(', ');
+      const count=n=>n+(n===1?' copy':' copies');
+      if(diff.loss&&diff.gain){
+        draws.push(x+' keeps '+count(diff.gain)+' that '+y+' loses ('+tiles(diff.gained)+').',
+          y+' keeps '+count(diff.loss)+' that '+x+' loses ('+tiles(diff.lost)+').');
+      }else{
+        const cut=diff.loss?x:y;
+        draws.push(cut+' loses '+count(diff.loss||diff.gain)+' ('+tiles(diff.loss?diff.lost:diff.gained)+') and gains no new improving draws.');
+      }
+    }
+    return {leader:tied?null:best.tile,gap,tied,heading,facts,draws,text:[heading,...facts,...draws].join(' ')};
   }
-  return {patterns,confidence,evaluate,compare,backfire,orderedBackfire,secondLoss,signals,inventory,valueReason,table};
+  function compare(best,other){
+    return comparison(best,other)?.text||'';
+  }
+  return {patterns,confidence,evaluate,comparison,compare,backfire,orderedBackfire,secondLoss,signals,inventory,valueReason,table};
 })(typeof module==='undefined'?Mahjong:require('./engine'),typeof module==='undefined'?Scoring:require('./score'));
 if(typeof module!=='undefined')module.exports=Decision;

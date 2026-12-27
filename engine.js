@@ -179,7 +179,7 @@ const Mahjong = (() => {
       if (strategy === 'Defense') return a.danger-b.danger || speed(a,b);
       if (strategy === 'Efficiency') return speed(a,b);
       if (strategy === 'Value'&&a.plan&&b.plan)return b.plan.valueRating-a.plan.valueRating||speed(a,b);
-      if (a.plan && b.plan) return b.plan.rating-a.plan.rating || speed(a,b);
+      if (a.plan && b.plan) return b.plan.rating-a.plan.rating || speed(a,b) || a.tile-b.tile;
       return score(a)-score(b) || speed(a,b);
     });
   }
