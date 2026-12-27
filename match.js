@@ -211,9 +211,40 @@ const Match=((m,sc,decision)=>{
     g.pending=declare;g.phase='react';
     log(g,roster(g)[g.turn]+(declare?' · Riichi · ':' · ')+m.code(t));
   }
+  function canRiichiAnkan(g){
+    const p=g.players[g.turn];
+    if(!p.riichi||!closed(p)||g.phase!=='turn'||g.called||g.kans>=4||!g.wall.length)return false;
+    const drawn=p.hand.at(-1);
+    if(drawn==null)return false;
+    const rank=m.base(drawn);
+    const locked=p.hand.slice(0,-1);
+    const triplet=locked.filter(t=>m.base(t)===rank);
+    if(triplet.length!==3)return false;
+
+    const before=waits({...p,hand:locked});
+    const after=waits({
+      hand:locked.filter(t=>m.base(t)!==rank),
+      melds:[...p.melds,[...triplet,drawn]]
+    });
+    // waits() enumerates base ranks in tile order, independent of visible copies.
+    if(!before.length||before.length!==after.length||before.some((t,i)=>t!==after[i]))return false;
+
+    // A fixed triplet must occur in every completion, including lower-scoring
+    // alternatives. Removing it then leaves exactly the post-kan groupings.
+    const fixed=p.melds.map(group=>group.map(m.base));
+    return before.every(wait=>{
+      let found=false,alwaysTriplet=true;
+      sc.decompositions(m.counts([...locked,wait]),fixed,null,groups=>{
+        found=true;
+        if(!groups.some(group=>group.length===3&&group.every(t=>t===rank)))alwaysTriplet=false;
+      });
+      return found&&alwaysTriplet;
+    });
+  }
   function kanOptions(g){
     const p=g.players[g.turn];
-    if(g.called||p.riichi||g.kans>=4||!g.wall.length)return [];
+    if(p.riichi)return canRiichiAnkan(g)?[p.hand.at(-1)]:[];
+    if(g.called||g.kans>=4||!g.wall.length)return [];
     const c=m.counts(p.hand);
     return m.types.filter(t=>c[t]===4||c[t]&&p.melds.some(a=>a.length===3&&a.every(x=>m.base(x)===t))).map(t=>p.hand.find(x=>m.base(x)===t));
   }
@@ -531,7 +562,10 @@ const Match=((m,sc,decision)=>{
     const i=g.turn,p=g.players[i];
     if(win(g,i,true)?.valid)return finish(g,i,true);
     if(nine(g)&&distance(p)>=4)return abort(g,'Nine terminals and honors');
-    if(p.riichi)return discard(g,p.hand.at(-1));
+    if(p.riichi){
+      const drawn=p.hand.at(-1);
+      return canRiichiAnkan(g)?kan(g,drawn):discard(g,drawn);
+    }
     const level=g.difficulty??2,style=styleOf(g,i),threat=g.players.some(p=>p.riichi);
     if(level<2){
       const rows=legalDiscards(publicState(g,i),g.banned);
@@ -554,6 +588,6 @@ const Match=((m,sc,decision)=>{
     }
     discard(g,r.tile,declare,rows);
   }
-  return {nine,abort,names,roster,winds,levels,styles,profiles,readTable,botPlan,styleOf,styleRank,create,practice,deal,order,dealer,title,seat,indicators,publicState,analyze,waits,win,discard,kanOptions,kan,reactions,callAdvice,resolve,finish,next,bot,reviewMove};
+  return {nine,abort,names,roster,winds,levels,styles,profiles,readTable,botPlan,styleOf,styleRank,create,practice,deal,order,dealer,title,seat,indicators,publicState,analyze,waits,win,discard,canRiichiAnkan,kanOptions,kan,reactions,callAdvice,resolve,finish,next,bot,reviewMove};
 })(typeof module==='undefined'?Mahjong:require('./engine'),typeof module==='undefined'?Scoring:require('./score'),typeof module==='undefined'?Decision:require('./decision'));
 if(typeof module!=='undefined')module.exports=Match;

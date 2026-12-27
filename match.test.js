@@ -191,6 +191,112 @@ test('added kan allows only chankan and furiten blocks ron without filtering lat
   assert.deepEqual(new Set(rows.map(row=>row.tile)),new Set(turn.players[0].hand));
 });
 
+function lockedTurn(hand='111m234p678s34m22z1m'){
+  const g=discardTurn(hand);
+  g.players[0].riichi=true;
+  g.dead[0]=parse('9p')[0];
+  g.sticks=1;
+  g.scores[0]-=1000;
+  return g;
+}
+
+test('riichi ankan permits the drawn fourth copy of a fixed triplet',()=>{
+  const g=lockedTurn(),before=structuredClone(g);
+  assert.deepEqual(G.kanOptions(g),[0]);
+  assert.deepEqual(g,before);
+  G.kan(g,0);
+  const p=g.players[0];
+  assert.deepEqual(G.waits({...p,hand:p.hand.slice(0,-1)}),parse('25m'));
+  assert.deepEqual(p.concealedKans,[0]);
+  assert.ok(p.riichi);
+});
+
+test('riichi ankan rejects changed waits without mutating the hand',()=>{
+  const g=lockedTurn('1112345678999m1m'),before=structuredClone(g);
+  assert.deepEqual(G.kanOptions(g),[]);
+  assert.throws(()=>G.kan(g,0),/Illegal kan/);
+  assert.deepEqual(g,before);
+});
+
+test('riichi ankan rejects losing the three-sequence interpretation with identical waits',()=>{
+  const g=lockedTurn('111222333m456p7z1m'),p=g.players[0];
+  assert.deepEqual(G.waits({...p,hand:p.hand.slice(0,-1)}),parse('7z'));
+  assert.deepEqual(G.waits({...p,hand:parse('222333m456p7z'),melds:[[0,0,0,0]]}),parse('7z'));
+  assert.deepEqual(G.kanOptions(g),[]);
+});
+
+test('riichi ankan requires the fourth copy to be the current draw',()=>{
+  const g=lockedTurn('111123m456p789s1z9s');
+  assert.deepEqual(G.kanOptions(g),[]);
+  assert.throws(()=>G.kan(g,0),/Illegal kan/);
+});
+
+for(const redDraw of [true,false]){
+  test('riichi ankan preserves all physical fives with '+(redDraw?'red':'ordinary')+' draw',()=>{
+    for(const suit of 'mps'){
+      const g=lockedTurn((redDraw?'555':'055')+suit+'123m123p123s2z'+(redDraw?'0':'5')+suit);
+      const p=g.players[0],draw=p.hand.at(-1);
+      assert.deepEqual(G.kanOptions(g),[draw]);
+      G.kan(g,draw);
+      assert.deepEqual(p.melds[0].map(M.code).sort(),['0','5','5','5'].map(n=>n+suit));
+    }
+  });
+}
+
+test('riichi ankan never upgrades an open pon',()=>{
+  const g=lockedTurn('234p678s34m22z1m');
+  g.players[0].melds=[parse('111m')];
+  assert.deepEqual(G.kanOptions(g),[]);
+  assert.throws(()=>G.kan(g,0),/Illegal kan/);
+});
+
+test('riichi ankan respects turn, call, wall, kan limit and tenpai gates',()=>{
+  for(const changes of [{phase:'react'},{called:true},{wall:[]},{kans:4}]){
+    assert.deepEqual(G.kanOptions(Object.assign(lockedTurn(),changes)),[]);
+  }
+  assert.deepEqual(G.kanOptions(lockedTurn('111m147p258s34m22z1m')),[]);
+});
+
+test('riichi ankan supports another fixed triplet on the replacement draw',()=>{
+  const g=lockedTurn('111m999p678s34m22z1m');
+  g.dead[0]=parse('9p')[0];
+  G.kan(g,0);
+  assert.deepEqual(G.kanOptions(g),parse('9p'));
+  G.kan(g,parse('9p')[0]);
+  assert.deepEqual(g.players[0].concealedKans,[0,1]);
+});
+
+test('riichi ankan locks discards to the replacement tile',()=>{
+  const g=lockedTurn();
+  G.kan(g,0);
+  assert.deepEqual(G.analyze(g,0).map(r=>r.tile),parse('9p'));
+  assert.throws(()=>G.discard(g,2),/Illegal discard/);
+  G.discard(g,parse('9p')[0]);
+  assert.equal(g.last.tile,parse('9p')[0]);
+});
+
+test('riichi ankan replacement win retains riichi and scores rinshan',()=>{
+  const g=lockedTurn();
+  g.dead[0]=1;
+  G.kan(g,0);
+  const names=G.win(g,0,true).yaku.map(y=>y.name);
+  for(const name of ['Riichi','Rinshan kaihou','Menzen tsumo'])assert.ok(names.includes(name),name);
+});
+
+test('riichi ankan bots take tsumo first and discard when composition forbids kan',()=>{
+  const legal=lockedTurn();
+  G.bot(legal);
+  assert.equal(legal.kans,1);
+  const blocked=lockedTurn('111222333m456p7z1m');
+  G.bot(blocked);
+  assert.equal(blocked.last.tile,0);
+  assert.equal(blocked.kans,0);
+  const win=lockedTurn('1112345678999m1m');
+  G.bot(win);
+  assert.equal(win.result.winner,0);
+  assert.equal(win.kans,0);
+});
+
 function scenario(){
   const g=G.create(4,random(2));
   for(const p of g.players)p.hand=parse('149m147p147s1234z');

@@ -32,7 +32,9 @@ const Blind=(()=>{
       const name=a.slice(3);
       if(g.phase==='turn'){
         const t=Match.kanOptions(g).find(x=>chosen!=null&&M.base(x)===M.base(chosen));
-        if(t==null)return invalid('Select a tile for a concealed or added kan. This table disallows kan after riichi.');
+        if(t==null)return invalid(g.players[0].riichi
+          ?'After riichi, select the drawn fourth copy of a fixed triplet. Every wait and grouping must stay possible, and a replacement draw must remain.'
+          :'Select a tile for a concealed or added kan.');
         return 'kan'+t;
       }
       const matches=choices.flatMap((c,i)=>c.type===name?[i]:[]);

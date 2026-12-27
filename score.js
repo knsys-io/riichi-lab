@@ -202,6 +202,6 @@ const Scoring = ((m)=>{
     }
     return result;
   }
-  return {payments,score,book,example,examples};
+  return {payments,score,decompositions,book,example,examples};
 })(typeof module==='undefined'?Mahjong:require('./engine'));
 if(typeof module!=='undefined') module.exports=Scoring;

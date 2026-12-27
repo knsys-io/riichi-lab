@@ -377,7 +377,7 @@ const Replay=(()=>{
     const label=g.phase==='result'?(branch?practiceOutcome():tape.outcome):g.phase==='react'?Match.roster(g)[g.last.from]+(g.rob?' added ':' discarded ')+M.name(g.last.tile):
       (g.turn===0?'Your turn':Match.roster(g)[g.turn]+' to play')+(g.called?' after calling':g.replacement?' · replacement draw':'');
     const actions=(!question&&!branch)||feedback||g.phase==='result'?'':calls.length?calls.map((a,i)=>button('call_'+i,nameOf(a),'gold')).join('')+button('call_99','Pass','ghost'):
-      (branch?Match.kanOptions(g).map(t=>button('kan_'+t,'Kan '+M.code(t),'ghost')).join(''):'')+(winning?button('tsumo','Tsumo','gold'):'')+(r?button('discard','Discard '+M.code(focus),'gold')+(r.declare?button('reach','Riichi + '+M.code(focus),'ghost'):''):'Select a discard');
+      (branch?Match.kanOptions(g).map(t=>button('kan_'+t,(g.players[0].riichi?'Concealed kan ':'Kan ')+M.code(t),'ghost')).join(''):'')+(winning?button('tsumo','Tsumo','gold'):'')+(r?button('discard','Discard '+M.code(focus),'gold')+(r.declare?button('reach','Riichi + '+M.code(focus),'ghost'):''):'Select a discard');
     return `<section class="mat">${Felt.board(g,label,{reveal:reveal&&!question})}
       <div class="my-rack">${hand.map((x,j)=>'<button aria-label="'+M.name(x)+'" data-action="film-tile_'+x+'" class="'+(selected===j?'lift ':'')+(rows.length&&!g.called&&j===hand.length-1?'draw-gap':'')+'" '+(!rows.some(a=>a.tile===x)||feedback?'disabled':'')+'>'+tile(x)+'</button>').join('')}</div>
       <div class="match-moves">${actions}</div></section>`;

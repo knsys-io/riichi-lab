@@ -92,7 +92,11 @@ const Simulation=((M,G)=>{
   function turn(g){
     const i=g.turn,p=g.players[i],h=p.hand,style=G.styleOf(g,i);
     if(!g.called&&distance(p)===-1&&G.win(g,i,true)?.valid){G.finish(g,i,true);return false;}
-    if(p.riichi){G.discard(g,h.at(-1));return true;}
+    if(p.riichi){
+      if(G.canRiichiAnkan(g))G.kan(g,h.at(-1));
+      else G.discard(g,h.at(-1));
+      return true;
+    }
     const c=M.counts(h),fixed=M.counts(p.melds.flat()),danger=g.players.filter(o=>o!==p&&o.riichi);
     const bonus=G.indicators(g).map(M.dora);
     const visible=danger.length?M.visibility(G.publicState(g,i)):null;

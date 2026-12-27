@@ -14,7 +14,7 @@ const Play=(()=>{
     ['Making a kan','A kan is four identical tiles. Declare it, reveal the group and take a replacement from the dead wall. Move the last live tile into the dead wall. This table reveals the new indicator immediately. An added kan can be robbed for ron.'],
     ['Declaring riichi','With a closed ready hand, say riichi, discard sideways and put out a 1,000-point stick once the discard passes. On later turns discard the drawn tile unless you win. A call interrupts the one-turn ippatsu bonus. Only a riichi winner checks hidden indicators.'],
     ['Finishing','Say ron on a winning discard or tsumo on your own draw. Reveal the hand, identify the yaku, count han and fu, then announce payments. At an exhaustive draw, show ready hands. Resolve payments and counters before moving the dealer marker.'],
-    ['Rules at this table','Four players start at 25,000. Open tanyao, optional red fives (one per suit, worth one extra han each), nearest winner and no kiriage by default, no kan after riichi. Customize abortive draws, multiple ron, double riichi, nagashi mangan, liability and match endings under House rules. Special first-turn yakuman are excluded. No bankruptcy cutoff. The dealer repeats after winning or drawing ready. Final leftover sticks go to first place. Ties favor earlier initial seats. Confirm house rules before playing in person.']
+    ['Rules at this table','Four players start at 25,000. Open tanyao, optional red fives (one per suit, worth one extra han each), nearest winner and no kiriage by default. After riichi, a concealed kan requires drawing the fourth copy of a fixed triplet and keeping all waits and hand interpretations. Customize abortive draws, multiple ron, double riichi, nagashi mangan, liability and match endings under House rules. Special first-turn yakuman are excluded. No bankruptcy cutoff. The dealer repeats after winning or drawing ready. Final leftover sticks go to first place. Ties favor earlier initial seats. Confirm house rules before playing in person.']
   ];
   function lesson(){
     show('At a real table','<div class="guide">'+topics.map(([a,b],i)=>'<h3>'+(i+1)+'. '+a+'</h3><p>'+b+'</p>').join('')+'</div>');
@@ -164,7 +164,10 @@ const Play=(()=>{
     const safe=rows.slice().sort((a,b)=>a.danger-b.danger)[0];
     const speed=M.rank(rows,'Efficiency',threat)[0];
     const comparison=coach==='Value'?Decision.valueReason(best):coach==='Balanced'&&Decision.compare(best,r===best?rows[1]:r);
-    const plan=p.riichi?'Your hand is locked. Check the draw for a win, otherwise discard it.':comparison?comparison:
+    const lockedAdvice=G.canRiichiAnkan(g)
+      ?'A concealed kan keeps every wait and grouping. It cancels ippatsu, reveals another dora indicator for everyone and gives you a replacement draw. You can also discard the draw.'
+      :'Your hand is locked. Check the draw for a win, otherwise discard it.';
+    const plan=p.riichi?lockedAdvice:comparison?comparison:
       threat&&speed.shanten>=2?'Consider folding. You still need at least two improvements. Lowest estimated risk · '+M.code(safe.tile)+'.':
       r.shanten>speed.shanten?'This costs '+(r.shanten-speed.shanten)+' extra step(s) compared with '+M.code(speed.tile)+'.':
       r.ukeire<speed.ukeire?'Discarding '+M.code(speed.tile)+' instead gives '+(speed.ukeire-r.ukeire)+' more improving '+(speed.ukeire-r.ukeire===1?'tile.':'tiles.')+(r.danger<speed.danger?' Your choice is safer.':'')+(r.bonus<speed.bonus?' Your choice keeps more dora.':''):
@@ -207,7 +210,7 @@ const Play=(()=>{
     const hand=p.hand,selected=hand.lastIndexOf(g.blind?chosen:r?.tile);
     const active=own?(g.called?'Choose a discard after your call':'Your turn'):pause?'Call or pass?':g.phase==='react'?'Checking calls…':G.roster(g)[g.turn]+' to play';
     const moves=g.blind&&(own||pause)?Blind.actions(g,own,chosen):own?`${(g.physical?!g.called:w?.valid)?action('tsumo','Tsumo','gold'):''}
-      ${G.nine(g)?action('nine','Nine terminals · Draw','ghost'):''}${G.kanOptions(g).map(t=>action('kan'+t,'Kan '+M.code(t),'ghost')).join('')}
+      ${G.nine(g)?action('nine','Nine terminals · Draw','ghost'):''}${G.kanOptions(g).map(t=>action('kan'+t,(p.riichi?'Concealed kan ':'Kan ')+M.code(t),'ghost')).join('')}
       ${r?.declare?action('reach','Riichi + '+M.code(r.tile),'ghost'):''}
       ${r?action('discard','Discard '+M.code(r.tile)+icon('arrow'),'gold'):'Select a tile to discard'}`:
       pause?(blind?action('ron','Ron','gold'):'')+choices.map((a,i)=>blind&&a.type==='Ron'?'':action('call'+i,a.type+(a.tiles?' '+format(a.tiles):''),'gold')).join('')+action('pass','Pass','ghost'):

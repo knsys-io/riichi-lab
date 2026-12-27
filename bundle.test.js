@@ -72,6 +72,30 @@ test('WWYD backup validates every bank before preview and opens boundary indices
   assert.equal(run('saved.puzzleBook'),2);
 });
 
+test('riichi ankan is available in Play, blind training, simulation and restored frames',()=>{
+  const {open}=portableHarness();
+  for(const blind of [false,true]){
+    const run=open(()=>0);
+    run(`saved.step=true;
+      const g=saved.match=Match.create(4,()=>.365,true);
+      g.players[0].hand=M.parse('555m123p123s789s2z0m');
+      g.players[0].riichi=true;
+      g.dead[0]=8;g.dead[4]=31;g.dead[5]=32;
+      g.blind=g.physical=${blind};
+      go('play')`);
+    assert.equal(run("Simulation.moves(g).some(a=>a.type==='Kan'&&a.tile===34)"),true);
+    assert.equal(run("Match.kanOptions(Replay.restore(g.recording,0))[0]"),34);
+    if(blind)run("click('tile34');click('tryKan')");
+    else{
+      assert.match(run('page.innerHTML'),/Concealed kan 0m/i);
+      run("click('kan34')");
+    }
+    assert.equal(run('g.kans'),1);
+    assert.equal(run('g.players[0].hand.at(-1)'),8);
+    assert.equal(run('Replay.restore(g.recording,1).players[0].concealedKans[0]'),0);
+  }
+});
+
 test('Analyzer reuses only matching position, profile, rules and mode evaluations',()=>{
   const {open,store}=portableHarness();
   const run=open();

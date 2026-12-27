@@ -184,6 +184,116 @@ test('multiple nagashi winners split settlement with one deposit award and no ab
   }
 });
 
+function riichiQuad(){
+  const g=game();
+  g.players[0].hand=M.parse('111m234p678s34m22z1m');
+  g.players[0].riichi=true;
+  g.dead=M.parse('2m123p45678s12345z');
+  g.scores[0]-=1000;
+  g.sticks=1;
+  return g;
+}
+
+test('riichi ankan keeps the deposit until settlement',()=>{
+  const g=riichiQuad();
+  G.kan(g,0);
+  assert.equal(g.sticks,1);
+  assert.equal(g.scores[0],24000);
+  G.finish(g,0,true);
+  assert.equal(g.sticks,0);
+  assert.equal(total(g),100000);
+});
+
+test('riichi ankan interrupts every ippatsu',()=>{
+  const g=riichiQuad();
+  for(const p of g.players)p.ippatsu=true;
+  G.kan(g,0);
+  assert.ok(g.players.every(p=>!p.ippatsu));
+  assert.ok(!G.win(g,0,true).yaku.some(y=>y.name==='Ippatsu'));
+});
+
+test('riichi ankan reveals just the next indicator and replenishes the dead wall',()=>{
+  const g=riichiQuad(),dead=g.dead.slice(),wall=g.wall.slice();
+  G.kan(g,0);
+  assert.deepEqual(G.indicators(g),dead.slice(4,6));
+  assert.deepEqual(g.wall,wall.slice(1));
+  assert.deepEqual(g.dead,[wall[0],...dead.slice(1)]);
+  assert.equal(g.players[0].hand.at(-1),dead[0]);
+});
+
+test('riichi ankan reveals the matching ura pair only at settlement',()=>{
+  const g=riichiQuad();
+  G.kan(g,0);
+  assert.deepEqual(G.win(g,0,true).ura,[]);
+  G.finish(g,0,true);
+  assert.deepEqual(g.result.score.ura,g.dead.slice(9,11));
+});
+
+test('riichi ankan preserves locked and own-discard furiten while allowing tsumo',()=>{
+  for(const flags of [{locked:true},{river:M.parse('5m')}]){
+    const g=riichiQuad(),p=g.players[0];
+    Object.assign(p,flags);
+    G.kan(g,0);
+    assert.ok(G.win(g,0,true).valid);
+    // Use a nonwinning replacement so passing tsumo cannot create the lock.
+    p.hand[p.hand.length-1]=M.parse('9p')[0];
+    G.discard(g,p.hand.at(-1));
+    g.last={from:1,tile:1};
+    assert.ok(G.win(g,0,false).blocked);
+    assert.deepEqual(G.reactions(g,0),[]);
+  }
+});
+
+function fourthRiichiKan(split){
+  const g=riichiQuad(),p=g.players[0];
+  g.kans=3;
+  g.dead[3]=M.parse('9s')[0];
+  p.melds=['1111p','9999p','1111s'].map(M.parse);
+  if(split){
+    g.players[1].melds.push(p.melds.pop());
+    g.players[1].hand=M.parse('234m567p345s7z');
+  }
+  p.concealedKans=p.melds.map((_,i)=>i);
+  p.hand=M.parse(split?'111m678s2z1m':'111m2z1m');
+  G.kan(g,0);
+  G.discard(g,p.hand.at(-1));
+  G.resolve(g,null,true,()=>null);
+  return g;
+}
+
+test('riichi ankan triggers the four-kan draw with multiple owners',()=>{
+  const g=fourthRiichiKan(true);
+  assert.equal(g.result.aborted,'Four kans');
+  assert.equal(total(g),100000);
+});
+
+test('riichi ankan lets one owner continue with four kans',()=>{
+  const g=fourthRiichiKan(false);
+  assert.equal(g.kans,4);
+  assert.equal(g.phase,'turn');
+  assert.equal(g.turn,1);
+});
+
+test('riichi ankan conserves physical tiles and points across seeded replacement draws',()=>{
+  for(const seed of [13,45,79]){
+    let x=seed;
+    const g=G.create(4,()=>((x=(Math.imul(x,1664525)+1013904223)>>>0)/4294967296),true);
+    const p=g.players[0],pool=[...g.wall,...g.dead,...g.players.flatMap(a=>a.hand)];
+    p.hand=M.parse('555m123p123s789s2z0m');
+    for(const t of p.hand)pool.splice(pool.indexOf(t),1);
+    for(const other of g.players.slice(1))other.hand=pool.splice(0,13);
+    g.dead=pool.splice(0,14);
+    g.wall=pool;
+    p.riichi=true;
+    g.scores[0]-=1000;
+    g.sticks=1;
+    G.kan(g,p.hand.at(-1));
+    const tiles=g.wall.concat(g.dead,...g.players.map(a=>a.hand.concat(a.melds.flat())));
+    assert.deepEqual(tiles.sort(),M.wall(true).sort());
+    assert.equal(total(g),100000);
+  }
+});
+
 test('Overlap detection honors red fives and distinguishes edge waits',()=>{
  const names=h=>D.patterns(M.parse(h)).map(x=>x.name);
  assert.ok(names('307m').includes('Ryankan'));assert.ok(names('34056p').includes('Nakabukure'));
