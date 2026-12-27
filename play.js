@@ -14,7 +14,7 @@ const Play=(()=>{
     ['Making a kan','A kan is four identical tiles. Declare it, reveal the group and take a replacement from the dead wall. Move the last live tile into the dead wall. This table reveals the new indicator immediately. An added kan can be robbed for ron. Only Kokushi Musou can rob a concealed kan. A robbed kan gives no new indicator or replacement draw.'],
     ['Declaring riichi','With a closed ready hand, say riichi, discard sideways and put out a 1,000-point stick once the discard passes. On later turns discard the drawn tile unless you win. A call interrupts the one-turn ippatsu bonus. Only a riichi winner checks hidden indicators.'],
     ['Finishing','Say ron on a winning discard or tsumo on your own draw. Reveal the hand, identify the yaku, count han and fu, then announce payments. At an exhaustive draw, show ready hands. Resolve payments and counters before moving the dealer marker.'],
-    ['Rules at this table','Four players start at 25,000. Open tanyao, optional red fives (one per suit, worth one extra han each), nearest winner and no kiriage by default. After riichi, a concealed kan requires drawing the fourth copy of a fixed triplet and keeping all waits and hand interpretations. Customize abortive draws, multiple ron, double riichi, nagashi mangan, liability and match endings under House rules. Special first-turn yakuman are excluded. No bankruptcy cutoff. The dealer repeats after winning or drawing ready. Final leftover sticks go to first place. Ties favor earlier initial seats. Confirm house rules before playing in person.']
+    ['Rules at this table','Four players start at 25,000. Open tanyao, optional red fives (one per suit, worth one extra han each), nearest winner and no kiriage by default. After riichi, a concealed kan requires drawing the fourth copy of a fixed triplet and keeping all waits and hand interpretations. Customize abortive draws, multiple ron, double riichi, nagashi mangan, liability and match endings under House rules. With First-turn yakuman enabled, the dealer can win Tenhou on the initial deal. Other players can win Chiihou on their first draw. Any call or kan ends eligibility. No bankruptcy cutoff. The dealer repeats after winning or drawing ready. Final leftover sticks go to first place. Ties favor earlier initial seats. Confirm house rules before playing in person.']
   ];
   function lesson(){
     show('At a real table','<div class="guide">'+topics.map(([a,b],i)=>'<h3>'+(i+1)+'. '+a+'</h3><p>'+b+'</p>').join('')+'</div>');
@@ -159,6 +159,9 @@ const Play=(()=>{
       <section class="panel block"><h2>Review the table</h2>${g.players.map((a,i)=>`<details><summary>${G.roster(g)[i]} · ${wind(g,i)}</summary>${zone(a.hand)}<p>Calls · ${a.melds.map(format).join(' ')||'None'}</p><p>Discards</p>${zone(a.river)}</details>`).join('')}</section></div></div>`;
   }
   function advice(g,rows,r,w){
+    const opening=w?.yaku.find(y=>y.id==='tenhou'||y.id==='chiihou');
+    if(opening)return '<h2>Declare tsumo · '+opening.name+'</h2><p>'+Scoring.book[opening.id][3]+
+      (G.nine(g)?' Take the win instead of aborting for nine terminals.':' Declare before discarding.')+'</p>';
     const p=g.players[0],best=rows[0];
     const threat=G.readTable(g,0).danger;
     const safe=rows.slice().sort((a,b)=>a.danger-b.danger)[0];

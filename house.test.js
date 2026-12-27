@@ -184,6 +184,75 @@ test('multiple nagashi winners split settlement with one deposit award and no ab
   }
 });
 
+function openingGame(i=0,hand='234456m678p22567s'){
+  const g=game();
+  g.rules.firstTurn=true;
+  if(i){g.players[0].river.push(g.players[0].hand.pop());g.wall.pop();}
+  g.turn=i;g.players[i].hand=M.parse(hand);
+  return g;
+}
+test('first-turn disabled and absent settings keep ordinary scoring',()=>{
+  const g=openingGame();
+  g.rules.firstTurn=false;
+  const ordinary=G.win(g,0,true);
+  assert.equal(ordinary.yakuman,0);
+  delete g.rules.firstTurn;
+  assert.deepEqual(G.win(g,0,true),ordinary);
+});
+for(const [i,charges] of [[0,[0,16000,16000,16000]],[1,[16000,0,8000,8000]]]){
+  test('first-turn base settlement for seat '+i,()=>{
+    const g=openingGame(i);
+    G.finish(g,i,true);
+    assert.deepEqual(g.result.awards[0].charges,charges);
+    assert.equal(g.result.score.payment.total,i?32000:48000);
+  });
+}
+test('first-turn honba adds 100 per payer per stick',()=>{
+  const g=openingGame(1);
+  g.honba=2;G.finish(g,1,true);
+  assert.deepEqual(g.scores,[8800,57600,16800,16800]);
+});
+test('first-turn deposits transfer once',()=>{
+  const g=openingGame();
+  g.scores[2]-=2000;g.sticks=2;
+  G.finish(g,0,true);
+  assert.equal(g.sticks,0);
+  assert.equal(g.scores[0],75000);
+  assert.equal(total(g),100000);
+});
+for(const [i,hand] of [[0,'119m19p19s1234567z'],[1,'11123455678999m']]){
+  test('first-turn stacks with natural yakuman for seat '+i,()=>{
+    const g=openingGame(i,hand);
+    G.finish(g,i,true);
+    assert.equal(g.result.score.yakuman,2);
+    assert.equal(g.result.score.payment.total,i?64000:96000);
+  });
+}
+test('first-turn excludes ordinary yaku and red and indicator bonuses',()=>{
+  const g=openingGame(0,'234406m678p22567s');
+  g.aka=true;g.dead[4]=3;
+  const s=G.win(g,0,true);
+  assert.deepEqual(s.yaku.map(y=>y.name),['Tenhou']);
+  assert.equal(s.han,13);
+  assert.equal(s.payment.total,48000);
+});
+test('first-turn Kokushi offers nine terminals but the bot takes tsumo',()=>{
+  const g=openingGame(1,'119m19p19s1234567z');
+  assert.ok(G.nine(g));
+  G.bot(g);
+  assert.equal(g.result.winner,1);
+  assert.equal(g.result.score.yakuman,2);
+});
+test('first-turn settlement conserves points and only dealer repeats',()=>{
+  for(const i of [0,1]){
+    const g=openingGame(i);
+    G.finish(g,i,true);
+    assert.equal(g.result.repeat,!i);
+    assert.equal(g.result.score.yakuman,1);
+    assert.equal(total(g),100000);
+  }
+});
+
 const robberyTable=require('./chankan.fixture');
 function robQuad(g){
   G.kan(g,0);

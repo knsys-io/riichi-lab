@@ -96,6 +96,15 @@ const Match=((m,sc,decision)=>{
     const seen=m.counts(p.hand.concat(p.melds.flat()));
     return m.types.filter(t=>seen[t]<4&&distance(p,p.hand.concat(t))===-1);
   }
+  // Before an uninterrupted first draw, only earlier seats have discarded.
+  // Rivers and melds survive both sampled deals and replay restoration.
+  function firstTurnYakuman(g,i,tsumo){
+    if(!g.rules?.firstTurn||!tsumo||g.phase!=='turn'||g.turn!==i||g.called||g.replacement||
+       g.rob||g.kans||g.players[i].riichi||!untouched(g))return null;
+    const position=seat(g,i);
+    if(!g.players.every((p,j)=>p.river.length===(seat(g,j)<position?1:0)))return null;
+    return i===dealer(g)?'tenhou':'chiihou';
+  }
   function win(g,i,tsumo,settle=false){
     const p=g.players[i], hand=tsumo?p.hand:p.hand.concat(g.last.tile);
     if(tsumo&&g.called)return null;
@@ -108,7 +117,7 @@ const Match=((m,sc,decision)=>{
     else if(!g.wall.length&&!g.replacement)events.push(tsumo?'Haitei':'Houtei');
     const ura=p.riichi&&settle?g.dead.slice(9,10+g.kans):[];
     const r=sc.score({hand,melds:p.melds,concealedKans:p.concealedKans,seat:27+seat(g,i),round:27+Math.floor(g.round/4),
-      indicators:indicators(g).concat(ura),tsumo,riichi:p.riichi,doubleRiichi:!!p.double,kiriage:!!g.rules?.kiriage,honba:g.honba,sticks:g.sticks,events});
+      indicators:indicators(g).concat(ura),tsumo,riichi:p.riichi,doubleRiichi:!!p.double,kiriage:!!g.rules?.kiriage,honba:g.honba,sticks:g.sticks,events,firstTurnYakuman:firstTurnYakuman(g,i,tsumo)});
     if(!r)return null;
     r.ura=ura;
     r.blocked=!tsumo&&(p.temporary||p.locked||waits(p).some(t=>p.river.some(x=>m.base(x)===t)));
@@ -601,6 +610,6 @@ const Match=((m,sc,decision)=>{
     }
     discard(g,r.tile,declare,rows);
   }
-  return {nine,abort,names,roster,winds,levels,styles,profiles,readTable,botPlan,styleOf,styleRank,create,practice,deal,order,dealer,title,seat,indicators,publicState,analyze,waits,win,discard,canRiichiAnkan,kanOptions,kan,reactions,callAdvice,resolve,finish,next,bot,reviewMove};
+  return {firstTurnYakuman,nine,abort,names,roster,winds,levels,styles,profiles,readTable,botPlan,styleOf,styleRank,create,practice,deal,order,dealer,title,seat,indicators,publicState,analyze,waits,win,discard,canRiichiAnkan,kanOptions,kan,reactions,callAdvice,resolve,finish,next,bot,reviewMove};
 })(typeof module==='undefined'?Mahjong:require('./engine'),typeof module==='undefined'?Scoring:require('./score'),typeof module==='undefined'?Decision:require('./decision'));
 if(typeof module!=='undefined')module.exports=Match;

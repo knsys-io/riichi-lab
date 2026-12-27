@@ -72,6 +72,69 @@ test('WWYD backup validates every bank before preview and opens boundary indices
   assert.equal(run('saved.puzzleBook'),2);
 });
 
+function openingHarness(){
+  const harness=portableHarness(),run=harness.open(()=>0);
+  run(`saved.step=true;
+    const g=saved.match=Match.create(4,()=>.34,false);
+    g.rules={firstTurn:true,aborts:true};
+    const openingPool=g.wall.concat(g.dead,...g.players.map(p=>p.hand));
+    g.players[0].hand=M.parse('119m19p19s1234567z');
+    for(const t of g.players[0].hand)openingPool.splice(openingPool.indexOf(t),1);
+    for(const p of g.players.slice(1))p.hand=openingPool.splice(0,13);
+    g.dead=openingPool.splice(0,14);g.wall=openingPool;`);
+  return {...harness,run};
+}
+test('first-turn toggle follows Extended and Classic presets',()=>{
+  const run=portableHarness().open(()=>0);
+  run("House.handle('extended')");
+  assert.equal(run('saved.rules.firstTurn'),true);
+  run("House.handle('firstTurn')");
+  assert.equal(run('saved.rules.firstTurn'),false);
+  run("House.handle('classic')");
+  assert.ok(!run('saved.rules.firstTurn'));
+  for(const [id,seat] of [['tenhou','East'],['chiihou','South']]){
+    run("modal.close();illustrate('"+id+"')");
+    assert.ok(run('modal.innerHTML').includes(seat+' seat · East round · Tsumo'));
+  }
+});
+test('first-turn coach recommends winning over nine terminals',()=>{
+  const {run}=openingHarness();
+  run("go('play')");
+  assert.match(run('page.innerHTML'),/Tenhou/);
+  assert.match(run('page.innerHTML'),/instead of aborting/i);
+  assert.match(run('page.innerHTML'),/play-nine/);
+});
+test('first-turn blind practice accepts both manual yakuman declarations',()=>{
+  const {run}=openingHarness();
+  run("Blind.configure(g,{blind:true});go('play');click('tsumo')");
+  assert.equal(run('g.result.score.yakuman'),2);
+  assert.ok(run(`Dojo.count(g.result.score,{
+    getAll:()=>Array.from(Dojo.checks().matchAll(/value="(\\d+)">(Tenhou|Kokushi musou)</g),m=>m[1]),
+    get:()=>32000
+  },false).ok`));
+});
+test('first-turn simulation keeps opening draws but excludes later turns',()=>{
+  const {run}=openingHarness();
+  run('const openingSample=()=>Simulation.deal(Simulation.publicFrame(g),42)');
+  assert.equal(run('Match.win(openingSample(),0,true).yakuman'),2);
+  run('for(const p of g.players)p.river.push(g.wall.pop())');
+  assert.equal(run('Match.win(openingSample(),0,true).yakuman'),1);
+});
+test('first-turn replay retains eligibility only on the opening frame',()=>{
+  const {run}=openingHarness();
+  run('Replay.capture(g);for(const p of g.players)p.river.push(g.wall.pop());Replay.capture(g)');
+  for(const frame of ['Replay.originalDeal(g.recording,j)','Match.practice(Replay.restore(g.recording,j))']){
+    assert.equal(run('[0,1].map(j=>Match.win('+frame+',0,true).yakuman).join()'),'2,1');
+  }
+});
+test('first-turn existing saves stay disabled and opted-in matches resume enabled',()=>{
+  const {run,open}=openingHarness();
+  run('delete g.rules.firstTurn;persist()');
+  assert.equal(open(()=>0)('Match.win(saved.match,0,true).yakuman'),1);
+  run('g.rules.firstTurn=true;persist()');
+  assert.equal(open(()=>0)('Match.win(saved.match,0,true).yakuman'),2);
+});
+
 function pendingRobbery(blind=false){
   const harness=portableHarness(),run=harness.open(()=>0);
   const g=require('./chankan.fixture')();

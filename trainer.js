@@ -405,7 +405,7 @@ function illustrate(id){
   });
   show(Scoring.book[id][0],`<p>${Scoring.book[id][3]}</p>
     <div class="felt sample">${groups.join('')}</div>
-    <p>South seat · East round · ${ex.tsumo?'Tsumo':'Ron'} on ${M.code(ex.hand.at(-1))}${ex.riichi?' · Riichi declared':''}</p>
+    <p>${Match.winds[ex.seat-27]} seat · East round · ${ex.tsumo?'Tsumo':'Ron'} on ${M.code(ex.hand.at(-1))}${ex.riichi?' · Riichi declared':''}</p>
     ${result.yaku.map(y=>'<div class="result-row">'+y.name+'<b>'+(y.han===13?'Yakuman':y.han+' han')+'</b></div>').join('')}
     <div class="result-row">${result.yakuman?'Yakuman':result.han+' han · '+result.fu+' fu'}<b>${number(result.payment.total)} points</b></div>`);
   modal.className='pattern';

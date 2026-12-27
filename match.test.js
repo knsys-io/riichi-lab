@@ -191,6 +191,67 @@ test('added kan allows only chankan and furiten blocks ron without filtering lat
   assert.deepEqual(new Set(rows.map(row=>row.tile)),new Set(turn.players[0].hand));
 });
 
+function openingTurn(i=0,g=G.create(4,()=>.47,false)){
+  g.rules={firstTurn:true};
+  for(let seat=G.dealer(g);seat!==i;seat=(seat+1)%4){
+    g.players[seat].river.push(30);
+    if(seat===G.dealer(g))g.players[seat].hand.pop();
+    g.wall.pop();
+  }
+  g.turn=i;
+  g.players[i].hand=parse('234456m678p22567s');
+  return g;
+}
+function openingAward(g,i=g.turn){
+  return G.win(g,i,true).yaku.find(y=>['tenhou','chiihou'].includes(y.id))?.id;
+}
+test('first-turn dealer wins Tenhou from the initial deal',()=>{
+  assert.equal(openingAward(openingTurn()),'tenhou');
+});
+test('first-turn single-hand randomized dealer wins Tenhou',()=>{
+  const g=openingTurn(2,G.create(1,()=>.6,false));
+  assert.equal(G.dealer(g),2);
+  assert.equal(openingAward(g),'tenhou');
+});
+for(const i of [1,2,3])test('first-turn Chiihou for seat '+i,()=>{
+  const g=openingTurn(i);
+  g.players[i].temporary=true;
+  assert.equal(openingAward(g),'chiihou');
+});
+for(const i of [0,1])test('first-turn excludes second draw at seat '+i,()=>{
+  const g=openingTurn(i);
+  g.players.forEach(p=>p.river.push(31));
+  assert.equal(openingAward(g),undefined);
+});
+for(const [kind,tiles] of [['chi','123p'],['pon','111p'],['open kan','1111p'],['concealed kan','1111p']]){
+  test('first-turn interrupted by '+kind,()=>{
+    const g=openingTurn(2);
+    assert.equal(openingAward(g),'chiihou');
+    g.players[1].melds=[parse(tiles)];
+    if(kind==='concealed kan')g.players[1].concealedKans=[0];
+    assert.equal(openingAward(g),undefined);
+  });
+}
+test('first-turn excludes replacement and post-call turns',()=>{
+  const g=openingTurn();
+  g.replacement=true;
+  assert.equal(openingAward(g),undefined);
+  g.replacement=false;g.called=true;
+  assert.equal(G.win(g,0,true),null);
+});
+test('first-turn ron remains ordinary even before the first draw',()=>{
+  const g=openingTurn(1);
+  g.phase='react';g.turn=0;g.last={from:0,tile:g.players[1].hand.pop()};
+  const s=G.win(g,1,false);
+  assert.ok(s.valid&&!s.yakuman);
+  assert.equal(G.firstTurnYakuman(g,1,false),null);
+});
+test('first-turn Chiihou survives another player declaring double riichi',()=>{
+  const g=openingTurn(1);
+  Object.assign(g.players[0],{riichi:true,double:true,ippatsu:true});
+  assert.equal(openingAward(g),'chiihou');
+});
+
 const robberyTable=require('./chankan.fixture');
 for(const [name,rank] of [['terminal',0],['honor',33]]){
   test('concealed robbery allows Kokushi on a missing '+name,()=>{

@@ -130,7 +130,8 @@ const Dojo=(()=>{
 
   function events(g){
     const r=g.result;
-    return [g.players[0].ippatsu&&'First uninterrupted turn after declaring riichi.',g.replacement&&r.tsumo&&'Replacement draw.',g.rob&&(g.rob==='concealed'?'Concealed kan by an opponent.':'Added kan by an opponent.'),!g.wall.length&&!g.replacement&&'Live wall empty.'].filter(Boolean).join(' ');
+    const opening=r.score?.yaku?.find(y=>y.id==='tenhou'||y.id==='chiihou');
+    return [opening&&(opening.id==='tenhou'?'Dealer’s initial hand.':'First uninterrupted self-draw as a non-dealer.'),g.players[0].ippatsu&&'First uninterrupted turn after declaring riichi.',g.replacement&&r.tsumo&&'Replacement draw.',g.rob&&(g.rob==='concealed'?'Concealed kan by an opponent.':'Added kan by an opponent.'),!g.wall.length&&!g.replacement&&'Live wall empty.'].filter(Boolean).join(' ');
   }
   function invalid(s){
     show('Check the declaration','<p>'+(s?.blocked?'Furiten prevents ron. Check all your waits against your discards and any missed wins.':s?'The shape is complete but has no yaku. Dora alone cannot qualify.':'The tile does not complete your hand. Check your groups, pair and special shapes.')+'</p>'+btn('close','Return to the table','primary'));

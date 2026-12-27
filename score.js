@@ -21,6 +21,8 @@ const Scoring = ((m)=>{
     half:['Honitsu',3,2,'A single numbered suit mixed with honors.'],
     twice:['Ryanpeikou',3,0,'Two pairs of identical runs. Count this instead of iipeikou.'],
     full:['Chinitsu',6,5,'One numbered suit, with no honors.'],
+    tenhou:['Tenhou',13,0,'Blessing of Heaven. The dealer wins with the initial fourteen tiles before any discard or call.'],
+    chiihou:['Chiihou',13,0,'Blessing of Earth. A non-dealer wins on their first self-draw before anyone calls or declares a kan.'],
     orphans:['Kokushi musou',13,0,'All 13 distinct terminals and honors, plus one duplicate.'],
     dragons:['Daisangen',13,13,'Sets of all three dragons.'],
     bigwinds:['Daisuushii',13,13,'Sets of all four winds.'],
@@ -54,6 +56,8 @@ const Scoring = ((m)=>{
     half:'123m 456m 789m 111z 55m',
     twice:'123m 123m 789p 789p 11s',
     full:'123m 345m 567m 789m 22m',
+    tenhou:'234m 456m 678p 22s 567s',
+    chiihou:'234m 456m 678p 22s 567s',
     orphans:'19m 19p 19s 1234567z 1m',
     dragons:'555z 666z 777z 234s 44m',
     bigwinds:'*111z 222z 333z 444z 99p',
@@ -66,10 +70,10 @@ const Scoring = ((m)=>{
     fourkans:'*1111m *2222p *3333s *5555z 66s'
   };
   function example(id){
-    const groups=examples[id].split(' ');
+    const groups=examples[id].split(' '),opening=id==='tenhou'||id==='chiihou';
     return {hand:groups.filter(g=>!g.startsWith('*')).flatMap(m.parse),
       melds:groups.filter(g=>g.startsWith('*')).map(g=>m.parse(g.slice(1))),
-      seat:28,round:27,riichi:id==='riichi',tsumo:id==='tsumo'};
+      seat:id==='tenhou'?27:28,round:27,riichi:id==='riichi',tsumo:opening||id==='tsumo',firstTurnYakuman:opening?id:null};
   }
   function payments({han,fu,dealer=false,tsumo=false,honba=0,sticks=0,kiriage=false,yakuman=0}) {
     const raw=fu*2**(han+2);
@@ -125,6 +129,7 @@ const Scoring = ((m)=>{
       const fu=(reason,points)=>{if(points) parts.push({reason,points});};
       if(riichi&&opts.doubleRiichi)y.push({name:'Double riichi',han:2});else if(riichi)add('riichi');
       for(const name of opts.events||[])y.push({name,han:1});
+      if(tsumo&&!riichi&&!melds.length&&opts.firstTurnYakuman===(seat===27?'tenhou':'chiihou'))add(opts.firstTurnYakuman);
       if(closed&&tsumo) add('tsumo');
       if(!all.some(outside)) add('tanyao');
       if(suits===1) add(honors?'half':'full');

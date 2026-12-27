@@ -1,5 +1,6 @@
 const House=(()=>{
   const toggles={
+    firstTurn:['First-turn yakuman','Tenhou for the dealer’s winning starting hand or Chiihou for a non-dealer’s first self-draw. Any call or kan interrupts eligibility.'],
     double:['Double riichi','Declare on your first uninterrupted discard for two han instead of one.'],
     aborts:['Abortive draws','Nine different terminals and honors on the first draw is optional. Four identical first winds, four accepted riichi or a fourth kan by multiple players end the hand after win claims.'],
     nagashi:['Nagashi mangan','At exhaustion, an unclaimed river of only terminals and honors earns a mangan self-draw. Each eligible player collects.'],
