@@ -1,0 +1,275 @@
+const test=require('node:test'), assert=require('node:assert/strict');
+const G=require('./match'),M=require('./engine'),S=require('./score');
+const parse=M.parse;
+test('solo review distinguishes efficiency losses, defense and missed ron across hands',()=>{
+  const g=G.create(4,random(22));
+  const a={tile:0,shanten:1,ukeire:3,bonus:0,danger:80,risks:[{value:90}]};
+  const b={tile:1,shanten:1,ukeire:12,bonus:0,danger:0,risks:[{value:0,reason:'Genbutsu'}]};
+  const play=()=>G.reviewMove(g,true,{type:'Discard',tile:0},[a,b]);
+  play();
+  g.players[1].riichi=true;
+  play();
+  a.danger=0;b.danger=10;a.risks[0].value=0;
+  play();
+  g.phase='react';g.last={from:1,tile:4};
+  G.reviewMove(g,true,{type:'Pass'},[],[{type:'Ron'}]);
+  G.finish(g);G.next(g,random(15));
+  assert.deepEqual(g.history[0].notes.map(n=>n.level),['Blunder','Risky push','Trade-off','Blunder']);
+  assert.equal(g.notes.length,0);
+});
+function random(seed){return ()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);}
+test('personalities follow players after seat shuffling and survive reloads',()=>{
+  const prefs=[1,3,4],g=G.create(1,random(44),true,2,prefs);
+  prefs[0]=0;
+  const restored=JSON.parse(JSON.stringify(g));
+  for(let i=1;i<=3;i++)assert.equal(G.styleOf(restored,i),[0,1,3,4][g.lineup[i]]);
+  assert.equal(G.styleOf({},1),0);
+});
+test('styles distinguish risk, speed and bonus tiles on the same legal choices',()=>{
+  const rows=[[10,15,45,0],[9,18,95,0],[6,10,0,0],[7,21,30,1]].map(([rating,ukeire,danger,bonus])=>({plan:{rating,cost:danger*.3},ukeire,danger,bonus,shanten:1}));
+  assert.deepEqual(G.styles.map((_,i)=>rows.indexOf(G.styleRank(rows,i,true)[0])),[0,1,2,3,0]);
+  assert.equal(G.styleRank([rows[3],rows[2]],4,false)[0].bonus,0);
+});
+for(const [style,name] of G.styles.entries())test(name+' plays a legal hand',()=>{
+  const rand=random(371),g=G.create(1,rand,true,3,[style,style,style]);
+  for(let turn=0;turn<300&&g.phase!=='result';turn++){
+    if(g.phase==='turn')G.bot(g,rand);
+    else G.resolve(g,null,true);
+    conserved(g);
+  }
+  assert.equal(g.phase,'result');
+});
+test('single rounds support all 24 seat assignments and never repeat',()=>{
+  const seen=new Set();
+  for(let d=0;d<4;d++)for(let j=0;j<3;j++)for(let k=0;k<2;k++){
+    const picks=[d/4,j/3,k/2],rand=random(47);
+    const g=G.create(1,()=>picks.shift()??rand());
+    seen.add([d,...G.roster(g)].join());
+    assert.equal(g.turn,d);
+    assert.equal(G.order(g)[0],d);
+    assert.equal(g.players[d].hand.length,14);
+    assert.equal(G.publicState(g,d).seat,27);
+    assert.equal(G.title(g),'East 1');
+    if(k)g.players[d].hand=S.example('pinfu').hand;
+    else g.players[d].hand=parse('123456789m123p1s');
+    G.finish(g,k?d:null,!!k);
+    assert.equal(g.result.end,true);
+    assert.equal(g.result.repeat,false);
+    G.next(g);
+    assert.equal(g.phase,'result');
+  }
+  assert.equal(seen.size,24);
+});
+function conserved(g){
+  const tiles=g.wall.concat(g.dead,...g.players.map(p=>p.hand.concat(p.melds.flat(),p.river.filter((_,i)=>!p.taken.includes(i)))));
+  assert.deepEqual(M.counts(tiles),Array(34).fill(4));
+  assert.deepEqual(tiles.filter(M.red).sort(),g.aka?M.reds:[]);
+  assert.equal(g.scores.reduce((s,n)=>s+n)+1000*g.sticks,100000);
+  assert.equal(g.dead.length,14);
+}
+for(const [level,name] of G.levels.entries())test(name+' bots finish a hand and conserve tiles and points',()=>{
+  const rand=random(83),g=G.create(4,rand,true,level);
+  for(let step=0;step<300&&g.phase!=='result';step++){
+    if(g.phase==='turn')G.bot(g,rand);
+    else G.resolve(g,null,true);
+    conserved(g);
+  }
+  assert.equal(g.phase,'result');
+});
+for(const length of [4,8])test('complete '+length+'-hand rotation with repeats and point conservation',()=>{
+  // Seed 14 starts with a dealer win under the current East-game policy.
+  const rand=random(length===4?14:22);
+  const data={};
+  const replay=require('node:vm').runInNewContext(require('node:fs').readFileSync('replay.js','utf8')+'\nReplay',
+    {Match:G,Report:require("./report"),saved:data,day:()=> '2026-12-25',number:String});
+  let g=G.create(length,rand);
+  for(let step=0;step<5000;step++){
+    conserved(g);
+    replay.capture(g);
+    const tape=g.recording||data.films[0].hands.at(-1);
+    const restored=replay.restore(tape,tape.frames.length-1);
+    assert.equal(JSON.stringify(G.publicState(restored,0)),JSON.stringify(G.publicState(g,0)));
+    for(let i=0;i<4;i++)assert.deepEqual([...restored.players[i].hand],g.players[i].hand);
+    if(step%31===0)g=JSON.parse(JSON.stringify(g));
+    if(g.phase==='result'){
+      if(g.result.end)break;
+      G.next(g,rand);
+    }else if(g.phase==='turn')G.bot(g);
+    else G.resolve(g,null,true);
+  }
+  assert.equal(g.result.end,true);
+  assert.equal(new Set(g.history.map(h=>h.round)).size,length);
+  assert.ok(g.history.length>length);
+  assert.equal(g.sticks,0);
+  assert.equal(data.results.length,g.history.length);
+  assert.equal(data.films[0].place,G.order(g).indexOf(0)+1);
+  assert.equal(data.films[0].hands.length,g.history.length);
+});
+function discardTurn(hand){
+  const g=G.create(4,random(22),true);
+  g.players[0].hand=parse(hand);
+  g.dead[4]=parse('7z')[0];
+  return g;
+}
+
+test('closed tenpai permits riichi and a legal concealed kan before declaration',()=>{
+  const g=discardTurn('111m234p678s34m22z1m');
+  const tile=parse('1m')[0];
+  assert.deepEqual(G.kanOptions(g),[tile]);
+  assert.equal(G.analyze(g,0).find(row=>row.tile===tile).declare,true);
+  G.discard(g,tile,true);
+  assert.equal(g.pending,true);
+});
+
+test('riichi allows tsumo alongside the drawn discard and forbids redeclaration',()=>{
+  const g=discardTurn('123m456p789s34m11z5m');
+  g.players[0].riichi=true;
+  assert.ok(G.win(g,0,true)?.valid);
+  const drawn=g.players[0].hand.at(-1);
+  assert.deepEqual(G.analyze(g,0).map(row=>[row.tile,row.declare]),[[drawn,false]]);
+  assert.throws(()=>G.discard(g,drawn,true),/Illegal riichi/);
+});
+
+for(const suit of 'mps'){
+  test('riichi preserves physical five identity in '+suit,()=>{
+    for(const [held,draw] of [['5','0'],['0','5']]){
+      const g=discardTurn('123m789p123s11z4'+held+suit+draw+suit);
+      const p=g.players[0],drawn=p.hand.at(-1),other=p.hand.at(-2);
+      const rows=G.analyze(g,0);
+      assert.ok(rows.some(row=>row.tile===drawn));
+      assert.ok(rows.some(row=>row.tile===other));
+      p.riichi=true;
+      assert.deepEqual(G.analyze(g,0).map(row=>row.tile),[drawn]);
+      assert.throws(()=>G.discard(g,other),/Illegal discard/);
+      G.discard(g,drawn);
+      assert.equal(p.river.at(-1),drawn);
+      assert.ok(p.hand.includes(other));
+    }
+  });
+}
+
+test('chi excludes both fives and the swap tile from advice, analysis and bot turns',()=>{
+  const g=scenario();
+  g.aka=true;
+  g.players[0].hand=parse('23450m123p456s11z');
+  const chi=G.reactions(g,0).find(a=>a.type==='Chi'&&a.tiles.join()===parse('34m').join());
+  const advice=G.callAdvice(g,0,chi);
+  G.resolve(g,chi);
+  assert.equal(g.called,true);
+  const rows=G.analyze(g,0);
+  const expected=new Set(parse('123p456s11z'));
+  assert.deepEqual(new Set(rows.map(row=>row.tile)),expected);
+  assert.ok(rows.every(row=>!row.declare));
+  assert.ok(rows.some(row=>advice.text.startsWith('After calling, discard '+M.code(row.tile)+' ')));
+  for(const tile of parse('250m'))assert.throws(()=>G.discard(g,tile),/Illegal discard/);
+  for(const level of [0,1]){
+    const bot=structuredClone(g);
+    bot.difficulty=level;
+    G.bot(bot,random(12));
+    assert.ok(expected.has(bot.last.tile));
+  }
+});
+
+test('added kan allows only chankan and furiten blocks ron without filtering later discards',()=>{
+  const g=discardTurn('34m123p456s789s11z');
+  g.turn=3;
+  const declarer=g.players[3];
+  declarer.melds=[parse('555m')];
+  declarer.hand=parse('123p456s789s1z0m');
+  G.kan(g,parse('0m')[0]);
+  assert.equal(g.rob,true);
+  assert.deepEqual(G.reactions(g,0).map(a=>a.type),['Ron']);
+  const p=g.players[0];
+  for(const condition of [{temporary:true},{locked:true},{river:parse('2m')}]){
+    Object.assign(p,{temporary:false,locked:false,river:[]},condition);
+    assert.deepEqual(G.reactions(g,0),[]);
+  }
+  const turn=discardTurn('34m123p456s789s11z9m');
+  turn.players[0].river=parse('2m');
+  const rows=G.analyze(turn,0);
+  assert.ok(rows.find(row=>row.tile===parse('9m')[0]).furiten);
+  assert.deepEqual(new Set(rows.map(row=>row.tile)),new Set(turn.players[0].hand));
+});
+
+function scenario(){
+  const g=G.create(4,random(2));
+  for(const p of g.players)p.hand=parse('149m147p147s1234z');
+  g.phase='react';g.turn=3;g.last={from:3,tile:4};g.players[3].river=[4];
+  return g;
+}
+test('chi only from left, swap restriction, claimed tile not counted twice',()=>{
+  const g=scenario();g.players[0].hand=parse('346m147p147s1234z');
+  const chi=G.reactions(g,0).find(x=>x.type==='Chi'&&x.tiles[0]===2);
+  assert.ok(chi);
+  g.last.from=2;assert.equal(G.reactions(g,0).length,0);g.last.from=3;
+  G.resolve(g,chi);
+  assert.deepEqual(g.players[0].sources,[{from:3,tile:4}]);
+  assert.equal(g.turn,0);assert.equal(g.called,true);
+  assert.deepEqual(g.banned,[4,1]);
+  assert.equal(M.visibility(G.publicState(g,0))[4],1);
+  assert.throws(()=>G.discard(g,4));
+});
+test('ron outranks a call, skip and own river constrain ron',()=>{
+  const g=scenario();
+  const p=g.players[0];p.hand=parse('34m123p456s789s11z');p.riichi=true;
+  assert.ok(G.reactions(g,0).some(a=>a.type==='Ron'));
+  p.river=[1];assert.equal(G.reactions(g,0).length,0);p.river=[];
+  G.resolve(g);
+  assert.ok(p.locked);
+  const h=scenario();
+  h.players[0].hand=parse('346m147p147s1234z');
+  h.players[1].hand=parse('34m123p456s789s11z');h.players[1].riichi=true;
+  G.resolve(h,G.reactions(h,0)[0]);
+  assert.equal(h.result.winner,1);
+  assert.ok(h.scores[3]<25000);
+});
+test('concealed kan retains closed tsumo and replacement draw',()=>{
+  const g=G.create(4,random(4));g.players[0].hand=parse('1111m456p789s123s1z');
+  g.dead[0]=27;G.kan(g,0);
+  assert.equal(g.wall.length,68);
+  assert.equal(G.indicators(g).length,2);
+  const r=G.win(g,0,true);
+  assert.ok(r.parts.some(f=>f.points===32));
+  assert.ok(r.yaku.some(y=>y.id==='tsumo')&&r.yaku.some(y=>y.name==='Rinshan kaihou'));
+});
+test('ready dealer repeats at an exhaustive draw with 3000 point settlement',()=>{
+  const g=scenario();g.players[0].hand=parse('34m123p456s789s11z');
+  G.finish(g);assert.deepEqual(g.scores,[28000,24000,24000,24000]);
+  G.next(g);assert.equal(g.honba,1);assert.equal(g.round,0);
+});
+test('nondealer self-draw allocates dealer share and deposits',()=>{
+  const g=scenario();g.turn=1;g.phase='turn';g.honba=2;g.sticks=1;g.scores[2]-=1000;
+  g.players[1].hand=S.example('pinfu').hand;
+  const before=g.scores.slice();
+  G.finish(g,1,true);
+  const pay=g.result.score.payment;
+  assert.equal(g.scores[0],before[0]-pay.amounts[2]);
+  assert.equal(g.scores[2],before[2]-pay.amounts[0]);
+  assert.equal(g.scores[1],before[1]+pay.total);
+  assert.equal(g.sticks,0);assert.equal(g.result.repeat,false);
+});
+test('practice wall preserves called tiles, red fives and exposed kan indicators exactly once',()=>{
+  for(const aka of [true,false]){
+    const g=G.create(4,random(75),aka);
+    const [p,q]=g.players;
+    const called=p.hand.pop();
+    p.river.push(called);p.taken.push(0);
+    q.melds.push([called,...q.hand.splice(0,3)]);
+    g.kans++;
+    q.hand.push(g.dead[0]);
+    g.dead[0]=g.wall.shift();
+    const frame={...g,wall:{length:g.wall.length},dead:[0,0,0,0,...G.indicators(g)]};
+    const before=structuredClone(frame);
+    const copy=G.practice(frame,random(9));
+    assert.deepEqual(frame,before);
+    assert.deepEqual(G.indicators(copy),G.indicators(g));
+    assert.equal(copy.dead.length,14);
+    assert.equal(copy.wall.length,g.wall.length);
+    const all=[...copy.wall,...copy.dead,...copy.players.flatMap(x=>[...x.hand,...x.melds.flat()])];
+    assert.deepEqual(all.sort(M.compare),M.wall(aka).sort(M.compare));
+    copy.players[0].hand.pop();
+    assert.deepEqual(frame,before);
+    frame.wall.length++;
+    assert.equal(G.practice(frame),null);
+  }
+});

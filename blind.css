@@ -1,0 +1,12 @@
+.blind-panel,.mistake-head{margin:20px 0}
+.blind-note{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:12px 0;padding:16px;border-bottom:1px solid var(--line)}
+.blind-note>div:first-child{min-width:0;flex:1 1 340px}
+.blind-note .strip{margin:12px 0;justify-content:start}
+.blind-note .strip .tile{max-width:35px}
+#turn-time:not(:empty){font-size:21px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--green);border-left:3px solid currentColor;padding:5px 12px}
+.live-table .my-rack [draggable=true]{cursor:grab}
+.live-table .my-rack [draggable=true]:active{cursor:grabbing}
+.live-table .my-rack [draggable=true] *{pointer-events:none}
+.blind-panel .section-title{margin-top:0}
+.blind-panel .film-tools{flex-wrap:wrap}
+

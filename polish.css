@@ -1,0 +1,45 @@
+.sense-rack,.sense-options{display:flex;align-items:center;gap:5px;margin:18px 0;justify-content:center}
+.sense-rack{background:linear-gradient(130deg,#185d50,#0b3834);padding:28px 12px;border-radius:15px}
+.sense-rack button{min-width:0;max-width:50px;flex:1;opacity:1;border-radius:6px}
+.sense-rack button.marked,.sense-rack button.chosen,.sense-rack button:enabled:hover{outline:3px solid #ffd575;transform:translateY(-7px)}
+.sense-options{flex-wrap:wrap;gap:10px}
+.sense-options button{border:1px solid var(--line);padding:12px;border-radius:9px}
+.sense-options button[aria-pressed=true]{background:var(--green);color:var(--surface,white)}
+.sense-options.multi-waits button{width:45px;padding:4px 4px 7px}
+.sense-feedback{border-top:1px solid var(--line);padding-top:16px}
+.sense-feedback h3{margin-top:20px}
+@media(max-width:550px){.sense-rack{gap:2px;padding:25px 6px}.sense-rack button.marked{outline-width:1px}}
+
+.portrait-row{display:flex;align-items:center;gap:10px;margin:10px 0}
+.portrait-row b{margin-right:auto}
+.crest{width:100%;display:block}
+.portrait-row button{border:2px solid transparent;padding:3px;border-radius:50%;width:46px}
+.portrait-row button[aria-pressed=true]{border-color:var(--green);background:var(--pale)}
+.badge-portrait{position:absolute;width:3.6cqw;top:-1.9cqw;right:-1cqw;filter:drop-shadow(0 2px 3px #0005)}
+.stick-deposit{position:absolute;left:50%;top:10.1cqw;translate:-50%;height:.8cqw;width:8.4cqw;border-radius:.2cqw;background:radial-gradient(circle,#ca273b 0 .29cqw,#fffae3 .31cqw);box-shadow:0 .16cqw .25cqw #0008;z-index:4}
+.call-caption{position:absolute;z-index:8;top:43%;left:50%;translate:-50% -50%;font-size:3.4cqw;color:#ffdf97;background:#162822f5;border-block:1px solid #ffc85c;padding:1.1cqw 4cqw;font-weight:700;white-space:nowrap;pointer-events:none}
+.win-stage{position:relative;isolation:isolate;overflow:hidden;background:radial-gradient(circle at 84% 35%,#dbb15d33,transparent 29%),linear-gradient(120deg,#0f433c,#102824);border-radius:18px;box-shadow:inset 0 0 0 1px #c8a46c;padding:clamp(16px,3vw,32px);margin:0 auto 22px;container-type:inline-size;color:#fff5d7}
+.win-stage:before{content:"";position:absolute;inset:0;z-index:-1;background:repeating-radial-gradient(circle at 83% 50%,transparent 0 18px,#ffe9b315 18px 19px)}
+.win-stage .eyebrow,.win-stage h2{color:#ffe4a1}
+.win-stage h2{margin:4px 0 18px;font-size:clamp(22px,3vw,34px)}
+.win-stage [lang]{font-family:serif;margin-right:12px}
+.win-rack,.win-meld,.win-last{display:flex;align-items:center;gap:.32cqw}
+.win-rack .tile{width:min(4.85cqw,48px);box-shadow:0 .32cqw #d1b989,0 .5cqw 1cqw #0005}
+.win-meld,.win-last{margin-left:.8cqw}
+.win-last .tile{outline:2px solid #ffcb65;transform:translateY(-6%)}
+@media(prefers-reduced-motion:no-preference){
+  :root:not(.still-table) .dealing+.my-rack button,:root:not(.still-table) .dealing .tile-back{animation:deal-in .26s ease-out backwards}
+  :root:not(.still-table) .dealing :is(.tile-back):nth-child(n+5),:root:not(.still-table) .dealing+.my-rack button:nth-child(n+5){animation-delay:.08s}
+  :root:not(.still-table) .dealing .tile-back:nth-child(n+9),:root:not(.still-table) .dealing+.my-rack button:nth-child(n+9){animation-delay:.16s}
+  :root:not(.still-table) .dealing .tile-back:nth-child(n+13),:root:not(.still-table) .dealing+.my-rack button:nth-child(n+13){animation-delay:.24s}
+  :root:not(.still-table) .calling .exposed:last-child{animation:deal-in .32s ease-out}
+  :root:not(.still-table) .placing .stick-deposit.pending{animation:deposit .32s ease-out}
+  :root:not(.still-table) .win-rack .tile{animation:turn-face .52s ease-out backwards}
+  :root:not(.still-table) .win-rack .win-last .tile{animation-delay:.42s}
+  :root:not(.still-table) .call-caption{animation:announce .24s ease-out}
+}
+@keyframes deal-in{from{translate:0 -5cqw;opacity:0;rotate:4deg}}
+@keyframes deposit{from{top:20cqw;rotate:10deg;opacity:0}}
+@keyframes turn-face{from{transform:perspective(350px) rotateX(-92deg);opacity:.1}to{opacity:1}}
+@keyframes announce{from{opacity:0;scale:.84}}
+

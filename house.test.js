@@ -1,0 +1,191 @@
+const test=require('node:test'),assert=require('node:assert/strict');
+const G=require('./match'),M=require('./engine'),D=require('./decision'),S=require('./score');
+function game(){
+ const g=G.create(8,()=>.365,false);
+ g.rules={ron:1,pao:true,aborts:true,double:true,nagashi:true,agari:true,west:true};
+ return g;
+}
+const total=g=>g.scores.reduce((a,b)=>a+b)+g.sticks*1000;
+function ready(g,i){
+ g.players[i].hand=M.parse('234567m345p45s22p');
+}
+function claim(n){
+ const g=game();g.phase='react';g.last={from:0,tile:20};g.honba=1;
+ g.scores[0]-=1000;g.sticks=1;
+ for(let i=1;i<=n;i++)ready(g,i);
+ return g;
+}
+test('Multi ron charges each hand and honba but only pays deposits once',()=>{
+ for(const [n,policy,count] of [[2,0,1],[2,1,2],[3,1,3],[3,2,0]]){
+  const g=claim(n);g.rules.ron=policy;
+  G.resolve(g,null,false,(g,i,a)=>i<=n?a.find(x=>x.type==='Ron'):null);
+  assert.equal(g.result.winners.length,count);assert.equal(total(g),100000);
+  if(count>1)assert.equal(g.scores[1]-g.scores[2],1000);
+  if(!count){assert.equal(g.result.aborted,'Triple ron');assert.equal(g.sticks,1);}
+ }
+});
+test('Nine terminals is optional only on an uninterrupted first turn',()=>{
+ const g=game();g.players[0].hand=M.parse('19m19p19s12345677z');
+ assert.ok(G.nine(g));g.players[1].melds=[[1,1,1]];assert.ok(!G.nine(g));g.players[1].melds=[];
+ G.abort(g,'Nine terminals and honors');G.next(g);assert.equal(g.honba,1);assert.equal(g.round,0);
+});
+test('Automatic aborts pay no noten penalties and keep deposits',()=>{
+ for(const reason of ['Four identical winds','Four riichi','Four kans']){
+  const g=game();g.phase='react';g.last={from:3,tile:27};g.turn=3;g.players[0].hand.pop();
+  if(reason==='Four identical winds')g.players.forEach(p=>p.river=[27]);
+  if(reason==='Four riichi'){g.players.forEach(p=>p.riichi=true);g.sticks=4;}
+  if(reason==='Four kans'){g.kans=4;g.last.tile=33;g.players.forEach((p,i)=>{p.melds=[Array(4).fill(27+i)];p.hand=M.parse("123m147p147s5z")});}
+  G.resolve(g,null,false,()=>null);
+  assert.equal(g.result.aborted,reason);assert.equal(g.result.repeat,true);assert.deepEqual(g.scores,g.start);
+ }
+});
+test('Double riichi is two han and replaces riichi',()=>{
+ const g=game();ready(g,0);g.players[0].hand.push(31);
+ G.discard(g,31,true);G.resolve(g,null,false,()=>null);g.last={tile:20,from:1};
+ const s=G.win(g,0,false);
+ assert.equal(s.yaku.find(y=>y.name==='Double riichi').han,2);
+ assert.ok(!s.yaku.some(y=>y.name==='Riichi'));
+});
+test('Nagashi pays mangan only for unclaimed terminal and honor rivers',()=>{
+ const g=game();g.wall=[];g.players[1].river=[0,8,27,32];g.players[2].river=[8];g.players[2].taken=[0];
+ G.finish(g);assert.deepEqual(g.result.winners,[1]);assert.equal(g.scores[1],33000);assert.equal(total(g),100000);
+});
+test('Pao on third dragon set shifts self draw and splits third-party ron',()=>{
+ for(const tsumo of [true,false]){
+  const g=game(),p=g.players[1];p.hand=M.parse(tsumo?'234m55p':'234m5p');
+  p.melds=M.parse('567z').map(x=>[x,x,x]);p.sources=[{from:0},{from:3},{from:2}];g.last={from:3,tile:13};
+  G.finish(g,1,tsumo);assert.equal(g.scores[2],tsumo?-7000:9000);assert.equal(total(g),100000);
+ }
+});
+test('West extension and final dealer stop respect the target',()=>{
+ const g=game();g.round=7;g.players[3].hand=M.parse('147m147p147s1234z');
+ G.finish(g);assert.equal(g.result.end,false);G.next(g);assert.equal(g.round,8);
+ ready(g,0);g.players[0].hand.push(20);g.scores=[31000,23000,23000,23000];
+ G.finish(g,0,true);assert.ok(g.result.end);
+ const h=game();h.round=7;ready(h,3);h.players[3].hand.push(20);h.scores=[23000,23000,23000,31000];G.finish(h,3,true);assert.ok(h.result.end);
+});
+test('seeded house-rule hands conserve scores and deposits through every transition',()=>{
+  for(const ron of [0,1,2]){
+    let seed=410+ron;
+    const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+    const g=G.create(8,random,true,1);
+    g.rules={...game().rules,ron};
+    for(let hand=0;hand<3;hand++){
+      if(hand)G.next(g,random);
+      assert.equal(total(g),100000);
+      for(let step=0;step<300&&g.phase!=='result';step++){
+        if(g.phase==='turn')G.bot(g,random);
+        else G.resolve(g,null,true);
+        assert.equal(total(g),100000,'ron '+ron+', hand '+hand+', step '+step);
+        assert.ok(Number.isInteger(g.sticks)&&g.sticks>=0);
+      }
+      assert.equal(g.phase,'result');
+      if(g.result.end)break;
+    }
+  }
+});
+
+test('triple ron cancels the pending riichi cost and carries earlier deposits exactly once',()=>{
+  const g=claim(3);
+  g.rules.ron=2;
+  g.phase='turn';
+  ready(g,0);
+  g.players[0].hand.push(20);
+  const before=g.scores.slice();
+  G.discard(g,20,true);
+  assert.equal(g.pending,true);
+  G.resolve(g,null,true,(_,i,options)=>options.find(a=>a.type==='Ron'));
+  assert.equal(g.result.aborted,'Triple ron');
+  assert.deepEqual(g.scores,before);
+  assert.equal(g.sticks,1);
+  G.next(g);
+  assert.equal(g.pending,false);
+  assert.equal(g.sticks,1);
+  ready(g,1);
+  g.players[1].hand.push(20);
+  G.finish(g,1,true);
+  assert.equal(g.sticks,0);
+  assert.equal(total(g),100000);
+});
+
+test('four accepted riichi payments remain in the pot across the dealer repeat',()=>{
+  const g=game();
+  for(let i=1;i<4;i++){
+    g.players[i].riichi=true;
+    g.scores[i]-=1000;
+    g.sticks++;
+  }
+  ready(g,0);
+  g.players[0].hand.push(31);
+  G.discard(g,31,true);
+  G.resolve(g,null,true,()=>null);
+  assert.equal(g.result.aborted,'Four riichi');
+  G.next(g);
+  assert.deepEqual(g.scores,[24000,24000,24000,24000]);
+  assert.equal(g.sticks,4);
+  assert.equal(total(g),100000);
+});
+
+test('temporary, locked and alternate-wait furiten block ron but allow tsumo',()=>{
+  for(const condition of [{temporary:true},{locked:true,riichi:true},{river:M.parse('6s')}]){
+    const g=claim(1);
+    const p=g.players[1];
+    assert.ok(G.reactions(g,1).some(a=>a.type==='Ron'));
+    Object.assign(p,condition);
+    assert.ok(G.win(g,1,false).blocked);
+    assert.ok(!G.reactions(g,1).some(a=>a.type==='Ron'));
+    p.hand.push(g.last.tile);
+    const score=G.win(g,1,true);
+    assert.ok(score.valid&&!score.blocked);
+    G.finish(g,1,true);
+    assert.equal(total(g),100000);
+  }
+});
+
+test('pao charges the liable discarder once and respects disabled liability',()=>{
+  for(const pao of [false,true])for(const from of [2,3]){
+    const g=game(),p=g.players[1];
+    g.rules.pao=pao;
+    g.honba=2;
+    p.hand=M.parse('234m5p');
+    p.melds=M.parse('567z').map(t=>[t,t,t]);
+    p.sources=[{from:0},{from:3},{from:2}];
+    g.last={from,tile:13};
+    G.finish(g,1,false);
+    const expected=[0,0,0,0];
+    expected[from]=32600;
+    if(pao&&from===3){
+      expected[2]=16000;
+      expected[3]-=16000;
+    }
+    assert.deepEqual(g.result.awards[0].charges,expected);
+    assert.equal(total(g),100000);
+  }
+});
+
+test('multiple nagashi winners split settlement with one deposit award and no abort payout',()=>{
+  for(const abort of [false,true]){
+    const g=game();
+    g.wall=[];
+    g.honba=1;
+    g.scores[3]-=1000;
+    g.sticks=1;
+    g.players[0].river=M.parse('19m');
+    g.players[1].river=M.parse('12z');
+    g.players[2].river=M.parse('19p');
+    g.players[2].taken=[1];
+    g.players[3].river=M.parse('10s');
+    if(abort)G.abort(g,'Four kans');
+    else G.finish(g);
+    assert.deepEqual(g.result.winners,abort?[]:[0,1]);
+    assert.equal(g.sticks,abort?1:0);
+    assert.deepEqual(g.scores,abort?[25000,25000,25000,24000]:[34200,29200,18800,17800]);
+    assert.equal(total(g),100000);
+  }
+});
+
+test('Overlap detection honors red fives and distinguishes edge waits',()=>{
+ const names=h=>D.patterns(M.parse(h)).map(x=>x.name);
+ assert.ok(names('307m').includes('Ryankan'));assert.ok(names('34056p').includes('Nakabukure'));
+ assert.ok(!names('12345m').includes('Sanmenchan'));assert.equal(M.modelCode('N'),'4z');
+});

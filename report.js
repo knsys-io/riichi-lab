@@ -1,0 +1,107 @@
+// Accuracy is coach agreement on decisions that were actually evaluated.
+// A deliberate trade-off receives credit, but missed wins always count.
+const Report=(()=>{
+  const dimensions={efficient:'Efficiency',pressure:'Push or fold',value:'Hand value',calls:'Calling',reach:'Riichi'};
+  const good=n=>['OK','Trade-off'].includes(n.level)&&n.reach!==false&&n.calls!==false;
+  const measurable=n=>!!n.actual||typeof n.calls==='boolean'||n.move==='Ron'||n.move==='Tsumo'||n.level!=='OK';
+  const percent=(right,total)=>total?Math.round(100*right/total)+'%':'—';
+  const concepts={
+    win:['Missed wins','Check ron and tsumo before considering a discard.','start-rules'],
+    defense:['Push or fold','Check safe tiles before pushing against riichi.','advanced-defense'],
+    shanten:['Lost shanten','Find the shortest route to tenpai before comparing value.','start-shanten'],
+    waits:['Wait quality','Count live winners and check for furiten.','start-waits'],
+    call:['Calling','Name a yaku and your next discard before opening.','advanced-call'],
+    reach:['Riichi timing','Compare silent win value, legal outs and the cost of locking in.','advanced-reach'],
+    value:['Hand value','Compare scoring routes and the dora each cut retains.','advanced-value'],
+    shape:['Block shape','Compare the next wait after an improving draw.','advanced-speed'],
+    speed:['Tile efficiency','Count the improving copies each discard gives up.','start-efficiency']
+  };
+  function concept(n){
+    if(n.level==='Blunder'&&/passed a legal ron|declared tsumo/i.test(n.reason||''))return 'win';
+    if(n.level==='Risky push')return 'defense';
+    if(n.actual?.steps>n.other?.steps)return 'shanten';
+    if(n.calls===false)return 'call';
+    if(n.reach===false)return 'reach';
+    return ({'Review call':'call','Dead wait':'waits',Furiten:'waits','Riichi choice':'reach','Hand value':'value',Dora:'value',Shape:'shape'})[n.level]||'speed';
+  }
+  function severity(n){
+    return (concept(n)==='win'?120:({Blunder:100,'Risky push':90,'Dead wait':80,Furiten:75,'Review call':65,'Riichi choice':60})[n.level]||50)+Math.min(9,(n.gap||0)/3);
+  }
+  function history(data,limit){
+    const list=data.slice(-limit),counts={};
+    for(const h of list){
+      const keys=h.concepts||h.errors.map(level=>concept({level}));
+      for(const k of new Set(keys)){
+        if(!Object.hasOwn(concepts,k))continue;
+        const entry=counts[k]??={k,hands:0,flags:0};
+        entry.hands++;entry.flags+=keys.filter(x=>x===k).length;
+      }
+    }
+    const bands=[];
+    const size=Math.max(1,Math.ceil(list.length/10));
+    for(let i=0;i<list.length;i+=size){
+      const items=list.slice(i,i+size);
+      bands.push({start:i+1,end:i+items.length,rate:items.filter(h=>!h.errors.length).length/items.length});
+    }
+    const span=Math.floor(list.length/2);
+    const clean=a=>a.filter(h=>!h.errors.length).length/a.length;
+    const change=span?Math.round(100*(clean(list.slice(-span))-clean(list.slice(0,span)))):null;
+    return {hands:list.length,span,change,bands,counts:Object.values(counts).sort((a,b)=>b.hands-a.hands||b.flags-a.flags)};
+  }
+  function highlights(misses){
+    if(!misses.length)return '';
+    return '<h3>Critical moves</h3><div class="critical-list">'+misses.slice(0,3).map(({n,id,label},i)=>{
+      const [name,tip]=concepts[concept(n)];
+      return '<button class="review-link" data-action="report-'+id+'"><small>'+(i+1)+' · '+label+'</small><b>'+name+' · '+n.move+' '+M.code(n.tile)+(n.other?' → '+M.code(n.other.tile):'')+'</b><span>'+tip+'</span></button>';
+    }).join('')+'</div>';
+  }
+  function analyze(entries){
+    const samples=entries.filter(e=>measurable(e.n));
+    const split=list=>({right:list.filter(e=>good(e.n)).length,total:list.length});
+    const skills=Object.entries(dimensions).map(([k,label])=>{
+      const list=samples.filter(e=>typeof e.n[k]==='boolean');
+      return {k,label,total:list.length,right:list.filter(e=>e.n[k]).length};
+    });
+    const risk=severity;
+    const misses=samples.filter(e=>!good(e.n)).sort((a,b)=>risk(b.n)-risk(a.n)||(b.n.gap||0)-(a.n.gap||0));
+    const strong=samples.filter(({n})=>good(n)&&n.level==='OK'&&(n.actual||n.calls)).sort((a,b)=>{
+      const score=n=>Number(n.pressure===true)*4+Number(n.independent)*2+Number(n.reach===true)+Number(n.efficient===true)+Number(n.recommended===n.tile);
+      return score(b.n)-score(a.n);
+    });
+    const trend=samples.map((entry,i)=>({...entry,...split(samples.slice(Math.max(0,i-4),i+1))}));
+    const weak=skills.filter(s=>s.total>s.right).sort((a,b)=>(b.total-b.right)-(a.total-a.right))[0];
+    const primary=misses[0]?.n;
+    const skill=primary?.reach===false?'reach':({'Risky push':'defense','Review call':'call','Riichi choice':'reach',Furiten:'reach','Hand value':'value',Dora:'value','Dead wait':'value'})[primary?.level]||
+      (primary?'speed':({efficient:'speed',pressure:'defense',calls:'call',reach:'reach',value:'value'})[weak?.k]);
+    return {...split(samples),solo:split(samples.filter(e=>e.n.independent)),skills,trend,misses,best:strong[0],worst:misses[0],skill};
+  }
+  function panel(entries){
+    const r=analyze(entries);
+    if(!r.total)return '';
+    const card=(title,e)=>e?'<button class="review-link" data-action="report-'+e.id+'"><small>'+title+' · '+e.label+'</small><b>'+e.n.move+' '+M.code(e.n.tile)+' · '+e.n.level+' '+icon('arrow')+'</b></button>':'';
+    const trend=r.trend.map(e=>{
+      const title=e.label+' · '+e.n.move+' '+M.code(e.n.tile)+' · '+e.n.level+' · '+e.right+' / '+e.total;
+      return '<button type="button" data-action="report-'+e.id+'" title="'+title+'" aria-label="'+title+'" class="'+(good(e.n)?'hit':severity(e.n)>=90?'miss major':'miss')+'"><i style="height:'+Math.max(6,100*e.right/e.total)+'%"></i></button>';
+    }).join('');
+    const next=r.skill||Advanced.target().k;
+    return `<section class="match-report"><div class="report-summary"><div><b>${percent(r.right,r.total)}</b> coach agreement</div>
+      <span>${r.right} / ${r.total} decisions · ${r.solo.total?'Solo '+r.solo.right+' / '+r.solo.total:'Guided only'}</span></div>
+      <div class="report-skills">${r.skills.map(d=>'<div><small>'+d.label+'</small><b>'+percent(d.right,d.total)+'</b><small>'+d.right+' / '+d.total+'</small></div>').join('')}</div>
+      <h3>Decision history</h3><div class="review-trend">${trend}</div>
+      <small>Each bar shows agreement over the last five decisions, or fewer at the start. Amber indicates a review and red marks a critical decision. Select a bar to inspect the move.</small>
+      <div class="review-picks">${card('Strong decision',r.best)}</div>${highlights(r.misses)}
+      <details><summary>How this report is scored</summary><p>Overall agreement includes reasonable trade-offs. Forced moves and ungraded actions are excluded. Efficiency checks immediate shanten and improving copies. Push or fold, hand value, calling and riichi use the coach’s checks when applicable. A dash means there was no sample. Results use the information available at each turn.</p></details>
+      <div class="film-tools">${btn('advanced-'+next,'Practice '+Advanced.labels[next]+icon('arrow'),'text-btn')}</div></section>`;
+  }
+  function jump(button,id){
+    const target=button.closest('.guide')?.querySelector('[data-move="'+id+'"]');
+    if(!target)return;
+    target.open=true;
+    const group=target.parentElement.closest('details');
+    if(group)group.open=true;
+    target.querySelector('summary').focus({preventScroll:true});
+    target.scrollIntoView({block:'nearest'});
+  }
+  return {analyze,panel,jump,concept,concepts,history,severity,good};
+})();
+if(typeof module!=='undefined')module.exports=Report;

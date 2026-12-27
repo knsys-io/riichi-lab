@@ -1,0 +1,220 @@
+# Riichi Lab
+
+Open [Riichi Lab.html](Riichi%20Lab.html) in a modern browser. This single file works offline without an install or account. [index.html](index.html) is the development version and needs its source files alongside it.
+
+## Simulation Lab and match review
+
+Use **Simulation Lab** from a coached turn or call, a recorded decision, the Analyzer or graded WWYD discard feedback. Pick two moves or run all legal actions over 32, 128, 256 or 512 paired deals. A legal riichi and a silent discard appear separately. Watch the progress meter or stop early. Repeating a run uses the same deals.
+
+Each pair uses the same simulated opponents, wall and hidden indicators. The simulator uses your own hand, public information and bot styles. It samples developed hands more often late in the hand and requires riichi opponents to be in tenpai. Simulated players use a faster policy based on shape, style, dora and pressure. Calls and subsequent declarations are simplified. Net points include winning payments, losses, deposits and draw settlement. Places gained measure the immediate change in rank. The margin measures sampling noise in the paired difference and cannot account for model bias or choosing among many alternatives.
+
+Edited and puzzle hands start from an artificial equal-score table. Missing indicators are sampled. Use recorded hands for realistic scores, rivers and opponent calls. Unassigned opponent groups in the editor cannot be simulated.
+
+Under **Progress → Matches & replays → Decision report**, select **Estimate all flagged moves** for a 64-deal comparison per recorded decision, or open a specific move for more trials. Point costs across several moves in a hand overlap. Red marks critical mistakes and amber marks other review decisions. The post-match assignment selects up to five outstanding mistakes across distinct concepts before filling the remaining places by severity.
+
+## Shape trainer and personal coach
+
+Open **Training → Shape trainer** to recognize a block, find all winning ranks, practice efficiency or try the timed sprint. The shape overlay can show several possible uses of the same tile. **Review weak shapes** draws from recent recognition misses and alternatives retained in the replay retry queue. If there are no matches, the trainer mixes all patterns.
+
+**Progress → Coach** compares calendar weeks and identifies recurring issues in the last 30 hands. The report runs locally from your graded decisions and saved match history. Select a suggested exercise or retry specific mistakes. The call and late-pressure breakdown begins with new games.
+
+**Play → Table style** offers four illustrated opponent portraits and optional Japanese announcements. Speech requires a local Japanese voice supported by the browser. Visual call captions work without speech. Reduce motion disables the dealing, stick, call and tile animations.
+
+## Engine 4.0 and table play
+
+For up to four close two-shanten cuts with at least 12 draws left, the engine follows two consecutive improvements and examines the widest structural wait on the third draw. The estimate counts draws without replacement and excludes yaku, furiten, intervening calls and future danger. Final-hand risk weighting distinguishes a narrow lead from fourth place. In WWYD, compare the ordered pairs of improving draws that each cut keeps.
+
+On the bundled benchmark the updated coach matches 998 of 1,554 source answers, up from 996. Uzaku moved from 338 to 340 out of 568. NAGA remained at 15 of 30. Epsilon Prism coverage changed from 932 to 934 cuts, with 554 agreements in the new sample.
+
+
+**Analyzer** and the in-game coach offer Efficiency, Balanced, Defense and Value. Value prioritizes live scoring routes, retained bonuses and potential payments, so check the risk column before choosing a discard. Balanced counts disjoint groups and candidate blocks, checks for competing shapes and compares the waits and payments after improving. In quieter positions a small linear model adjusts the relative scores of live alternatives at the same shanten. It uses hand features only. It has no access to a puzzle ID, a solution, hidden tiles or a future wall.
+
+The model was fitted on 843 comparable positions from the Uzaku and Nanikiru collections. Every fifth entry in each collection was reserved from fitting. The blend was selected after comparing several settings, so this is a validation sample. Agreement on those 223 reserved positions moved from 125 to 134. The earlier Engine 3.0 benchmark moved from 936 to 996 matches out of 1,554. These figures include calibration puzzles and trainer efficiency targets. They describe reference agreement. Real match performance is measured separately.
+
+To reproduce the fit with Node, run `node features.js`, then `node fit.js --save`, then `node benchmark.js --save`, then `node build.js`. The intermediate feature file lives under `tmp`. The packaged trainer includes the weights and benchmark and works offline.
+
+Select a nameplate to inspect the opponent’s profile, including calling and riichi tendencies, public threat clues, visible bonus tiles and possible flushes. High pressure can come from open groups as well as riichi. Expert bots give extra weight to a lead, the gap to the next place and which wins could close it in the last hand. These estimates use only information available to that player.
+
+## Learning path and players
+
+Under **Training → View path**, the ten chapters are available in any order. Answer both examples in each chapter correctly to unlock the final. Finish with at least 8 out of 10 for course completion. Progress and unfinished assessments resume on the same local profile. Each chapter has an additional practice link.
+
+Under **Progress → Skill ranks → Manage players**, create, rename or switch players. The existing save is Player 1. Each player has a separate storage key, and wipe, import and export apply to the active player. Profiles share the browser's storage capacity and are for local organization. Switching reloads the trainer. An export contains that player’s progress and settings. To restore under a different name, first create the destination player, then import the export.
+
+The weekly goal counts distinct practice days from Monday to Sunday. Completing a hand or answering a question counts toward the day. The current streak includes yesterday if you have yet to practice today. Earlier saves retain their historical results, but daily tracking begins with this version.
+
+Press **?** to see keyboard shortcuts. **Shift + T, P, A, R, G** open Training, Play, Analyzer, Reference and Progress. **Shift + L** opens the course, **Shift + D** switches theme and **Shift + B** toggles tile codes. Navigation shortcuts pause in dialogs and text fields.
+
+## Backups and preferences
+
+Go to **Progress → Saved data → Export save** before moving the folder, switching HTML files, or changing browsers. The JSON file contains your local progress, preferences, active match, saved positions, replays and practice queues. To restore, close other trainer tabs, choose **Import save** in the destination, check the summary and confirm replacement. This replaces the current save as a whole. Export the destination first if you want to keep both. Only use your own trusted backup files. The books and app files stay separate.
+
+Under **Training → Preferences**, set regular practice to 5, 10 or 15 questions. You can also confirm single answers before grading, collapse detailed puzzle comparisons and adjust the bot delay. Daily and personalized sets keep their own lengths. Use **Table style** for the reduced motion setting. The narrow bar below the table shows the remaining live wall.
+
+## Start training
+
+Use **Play → Table style** to choose Jade, Midnight or Plum felt and an Ivory, Porcelain or Ink finish. Upright discards, reduced motion and optional tile sounds are saved in this browser. The same four-seat view appears in Play, Advanced WWYD, Push or Fold and replays. Select a player’s nameplate to inspect their public discards and declared groups. The center shows the current round, live draws, honba and riichi sticks.
+
+The glowing edge shows the active seat. A sideways discard marks a riichi declaration. A faded discard was called. Within a meld the sideways tile identifies the source, with an added kan stacked above it. Older recordings without call direction show those groups upright.
+
+The Training page groups the daily challenge and coach recommendation above four practice modes. **Jump to drills** moves to the skill selector. **Resume drill** restores your most recent unfinished regular session after a reload. Starting a different regular drill replaces that slot. The daily challenge and personal daily set have separate saves.
+
+On a tile rack, use Tab to focus a tile, Left and Right to move, Home or End to jump and Enter to select. Open **Reference → Glossary** to search definitions and alternate spellings. The Yaku search keeps your text when you change filters.
+
+In **Play → Bot personalities**, assign Balanced, Aggressive, Defensive, Speed demon or Value hunter to each named opponent. **Mix styles** assigns three distinct styles immediately. **Random** rolls a style when a new match starts. Seat changes preserve player identities. **Reset** restores the Balanced defaults. Beginner bots stay closed, while Advanced and Expert use the full personality settings.
+
+In **Progress → Skill ranks**, use **Challenge** to practice a specific skill. Intermediate requires 5 correct decisions. Advanced requires 15 correct decisions plus 4 correct in the latest 5 challenges. Expert requires 30 plus 5 out of 5. Promotions are permanent in this browser. The personal challenge targets a weak skill that still has a promotion available.
+
+Open **Training → Defense Academy → Lessons** for six lessons and randomized exercises. **Push or fold** generates a table with at least one riichi opponent. Choose Push, Cautious or Fold and select your discard. The simulator tracks plan agreement separately. The personal coach gives defense credit for both the suggested plan and a suitable discard. Its guidance uses public information and estimates, with no exact deal-in probabilities.
+
+Expand **Danger heatmap** in Analyzer or during your turn with the Play coach visible. Select a rating to see the clue for that tile and opponent. Safe applies only to ron by the named opponent. In Advanced WWYD and the simulator, the map appears after answering.
+
+In **Analyzer**, select a discard and choose **Explore hand shapes**. Switch between the selected cut and the recommendation to see how blocks change. Choose any improving tile for a preview of the next efficiency discard or the completed hand. Previews leave your table untouched. The same tool appears after answering a discard question in WWYD or Advanced WWYD. Each diagram shows one minimum-shanten interpretation. Other groupings may use the same tiles differently.
+
+Choose **Training → Advanced WWYD** to make a decision without hints at a simulated four-player table. Use **Train with coach** for an adaptive focus, or **Choose skill** for efficiency, defense, hand value, calls, riichi or South 4 placement practice. Scoring practice opens a fu or payment drill. Table scenarios use generated starting scores and real turns played by the offline bots. No live game connection is used.
+
+Select a discard, then commit with **Discard** or **Riichi**. On a call, choose an action or pass. Review the comparison, then choose **Similar situation** for another hand testing the same skill. The coach accepts discards within 1.5 rating points of its top choice when furiten, live status and the declaration decision agree. Its estimates are heuristic. **Progress → Coach** shows sample sizes and recent flags alongside each skill.
+
+Open **Training → Discard puzzles → Play WWYD** to choose from 152 indexed *Tile Efficiency* problems, 115 trainer exercises adapted from *Riichi Book I*, or unlimited generated hands. The first collection uses the book’s discard recommendations. The other two grade discards by shanten and then immediate ukeire. For waits and improving draws, select every matching rank. Shuffle prioritizes unsolved problems, and **Retry missed** revisits mistakes in the current book. Keep the `books` folder beside the HTML file for the source links.
+
+### Comparing decisions
+
+After answering a discard puzzle, use **Compare discards** to choose another tile. **Compare the blocks** shows one possible grouping for each cut. Amber marks narrow shapes, blue marks the pair and pink marks unused tiles. The coach considers good future waits, competing blocks and pair structure alongside speed, safety and value. Backfire examples use the same first improving draw for both choices and the widest next shape. **Compare future draws** compares time to tenpai over the same sampled sequences for up to six draws. It counts a tie if both lines fail to reach tenpai.
+
+Open **Coach benchmark** below a puzzle to compare coach picks with the source, NAGA or Epsilon Prism and jump to individual disagreements. The snapshot compares 1,554 of 1,629 positions. Wait lists, drawing exercises, calls and kan decisions are excluded. Riichi cases compare the discard only. Riichi Book I uses efficiency targets. Model comparisons count only cuts with a recorded estimate. Rebuild the snapshot with `node benchmark.js --save` after engine or puzzle changes, then run `node build.js`. Some examples also contributed to fitting Engine 3.0. Match win rate is measured separately.
+
+### Community WWYD collections
+
+**Uzaku** and **Nanikiru** contain 568 and 545 positions from [Sevoii’s bot data](https://github.com/Sevoii/wwyd-bot/blob/HEAD/src/assets/wwyd.json). All include PyStyle and Epsilon Prism estimates. The 36 entries with NAGA results have a NAGA marker in the problem list. The [/mjg/ collection](https://github.com/vg-mjg/mjg-repo/blob/master/wwyd/wwyd.json) adds 249 entries, including call, riichi and kan problems. Another 537 records share a position and answer with the bot and are credited by date on that puzzle. For the 2024-12-23 record the importer resolves the invalid 789n suit as 789m using bot position 301-30.
+
+The source determines the grade. After answering, choose a different comparison cut to see which draws each alternative loses. Backfire counts unseen copies that improve only the other line at equal shanten. Above 24 copies the coach restores some weight to those draws when the narrower line gains no other improving tiles. Safety receives no rating weight without opponent information. The coach can still prefer different moves for value or follow-up shape. Simulation tables show precomputed results for the listed cuts. They do not evaluate the current match or use your opponents’ hands.
+
+Credits go to the /mjg/ community for Uzaku, Zihao Huang for its references, Hue for Nanikiru editing, and Navitas, Hue and Fumsa for advice. Atlas, Kodomius, Navitas, zarile and others contributed NAGA simulations. Alec supplied Epsilon Prism simulations. See the [bot license](books/wwyd-license.md) for noncommercial use. To refresh, download the two linked JSON files and run `node import-wwyd.js tmp/bot.json tmp/mjg.json`, then `node build.js`. The bundled puzzles work offline.
+
+### Play settings
+
+In **Play**, choose Beginner, Intermediate, Advanced or Expert before starting. All three bots share the selected level for the match. Advanced is the default.
+
+Choose **Single round → Play one hand** for one East hand with randomized seats. A win or draw opens your decision review immediately, even when East would normally repeat. Select **Play another hand** to reshuffle seats with the same rules and bot difficulty.
+
+Choose **Play** for an offline four-player match against three bots. **East only** covers one dealer rotation and **East & South** covers two. You start as dealer. The table saves one match in your browser after each action. Leaving Play pauses bot turns. Return with **Resume table**.
+
+- Select a tile to preview a discard. Confirm with **Discard**, or use the separate riichi button when eligible. The highlighted suggestion changes with Efficiency, Balanced and Defense. Hide the coach for independent decisions.
+- The table pauses for legal calls and wins. Switch **Auto turns** to **Step by step** to advance one action at a time. Yellow outlines mark the recent discard, red outlines mark declarations and faded tiles were claimed. Claimed tiles remain in the discard history for furiten and count once for visibility.
+- When someone wins, try counting han, fu and payments. Include counters but leave deposits separate. **Show walkthrough** reveals the winning groups, patterns, minipoints and payment math. Outside physical-table mode, yakuman goes straight to settlement. Expand **Your discard review** to compare earlier choices with the best one-step efficiency at that time.
+- **Table guide** covers physical setup, calling and scoring. The bots and coach use heuristic strategy. They evaluate only their own hands and public information. They do not calculate expected final placement.
+
+### Blind training
+
+Choose **Play → Blind training** before a regular match. This mode uses an unsorted rack and independent scoring. Drag tiles within your rack, or use **Arrange** and tap the source and destination. Tap **Done arranging** to select a discard. The latest draw stays separate. Select the tile before declaring riichi or a kan on your own turn. The same call buttons appear for every opposing discard. If more than one legal grouping exists, choose the tiles after declaring the call.
+
+Choose untimed, 5, 10 or 20 seconds. Expiry passes an opponent discard or discards your draw. After a call it uses the rightmost legal tile. Leaving Play, hiding the browser tab or opening a dialog pauses the clock. Decision pressure in **Progress → Mistake lab** compares average time, expirations and coach agreement for each limit. Unopposed passes count toward time but only graded moves count toward agreement.
+
+Declare tenpai or noten at exhaustive draws. This check does not change settlement. Flag your own decisions before reading the coach's review. Blind training leaves ranked and challenge matches unchanged.
+
+### Mistake laboratory
+
+Open **Training → Mistake lab** for the saved retry queue, sorted by due date. Filter by concept and select **Change one tile** to practice a nearby position with the public table held constant. The replacement comes from the unseen pool. The lab looks for a change in recommendation where possible and explains when the same choice still works. Locked or forced positions may have no suitable variation. Speed and Defense compare discard strategies. Original retries and variations have separate performance records.
+
+### Practice for a physical table
+
+**Training → Table drills** includes win recognition, furiten, etiquette, exposed hands, dangerous suits and late folding. Four correct answers in the last five increase the pressure in folding and add contrary evidence to suit reads. A tile in a player's own river is safe for ron against that player. A suit read or suji clue is an estimate.
+
+**Play → Physical table** hides hints and the dora conversion. Check each opposing discard yourself. Ron and tsumo controls appear even without a win. An incorrect claim gives feedback without a penalty. Legal chi, pon, kan and riichi options are still assisted. After your win, mark each yaku once and enter the total han, rounded fu and payments. First submissions count toward scoring practice. **Keep deal order** independently disables sorting.
+
+**Read the table** in the live coach or results shows the discard history and its safety implications. Change coach placement under **Table style**. **Fullscreen** uses the browser fullscreen API when available and otherwise hides site navigation. Use **Reference** or Shift + R for a quick lookup, and Escape to return.
+
+### Weekly training and the bot ladder
+
+**Progress → Weekly plan** uses the weekly goal and records blocks of five graded answers. The schedule is set on the first graded answer each Monday-to-Sunday week. Radar axes show observed accuracy. Session accuracy and grouped deal-in rates use existing local history. 
+
+**Play → Local bot ladder** starts a coach-free East match with red fives. Finish in the top two to gain marks. Promotions unlock three challenge matches. Leaving a match unfinished gives no marks. Your ladder is local to your player profile.
+
+### Replay and personal practice
+
+In **Progress → Matches & replays**, choose a 10, 30 or 100 hand window. The chart groups consecutive hands and shows the share without coaching flags. The change compares the first and last equal halves, omitting the middle hand for odd totals. Guided play counts. **Recurring decisions** ranks concepts by the number of hands affected. **Retry** uses saved positions in that window. **Generate five drills** creates a fresh set weighted toward your most frequent concepts. Older records may only have broad error labels.
+
+Select any of the top three **Critical moves** in a decision report to jump to the original hand, alternative and explanation. Priority reflects the type of mistake and the coach rating difference. It does not estimate lost points.
+
+Open **Replay hand** after settlement, or select a recorded hand in **Progress → Matches & replays**. Step across hands with Previous and Next, drag the slider, or jump to an orange marker. Select a legal discard to compare its resulting shape and improving draws. Exploring an alternative leaves the recorded match unchanged. Bot hands are hidden by default and never used to rank your decisions.
+
+**Play from here** starts a practice hand at a recorded discard or call. Bot hands and visible indicators stay as they were at that step. New recordings preserve the live wall, dead wall and bot random state for branching. Older recordings use shuffled draws. Save a completed branch to compare the next attempt with it. Only the practice branch can use these future tiles. The coach and Simulation Lab work from public information and the player's hand. Older games without a stored bot level use Advanced. Use **Undo move** to reconsider a decision, **Retry same wall** to test another line from the start, or **Shuffle wall** to try new draws. Calls can change who draws each tile. At settlement, compare your points from that step with the original outcome. One result alone cannot tell you which move was stronger. Practice hands are temporary and never affect your record.
+
+**Retry this move** reconstructs a flagged position without coaching. The home screen offers up to five due moves plus a separate daily set based on your last 20 hands. Use **Retry** on the due date or later. Correct retries schedule reviews after successive gaps of 1, 3, 7 and 30 days. Five scheduled successes retire the position. Existing active retries retain their current stage and due date. Previously mastered positions stay retired. A miss resets that sequence. Unscheduled practice does not advance it.
+
+**Progress** separates actual game results from agreement with the coach. Recording starts with the first position played in this version. Existing notes remain available. The browser keeps up to six recent match recordings, rotating older recordings sooner if storage runs low. Performance history and pending retries are saved separately in the same browser.
+
+### Match house rules
+
+Use **Play → House rules → Customize** before a regular match. Choose Classic, Extended or change individual rules. Ranked matches keep their original rules. The Extended preset enables double riichi, nine terminals and honors, four matching first winds, four accepted riichi, four kans by multiple players, nagashi mangan, pao, kiriage, automatic agari-yame and West extension. It accepts double ron and treats triple ron as an abort. Alternatively allow all ron claims or only the nearest winner. Each winner collects honba and the nearest receives deposits. Pao applies to the responsible yakuman portion of big three dragons or big four winds. On ron the discarder pays counters. On tsumo the liable player pays counters. Abortive draws repeat the dealer except in single-hand mode. A West extension stops when someone reaches 30,000 after a settled hand or West 4 rotates.
+
+**Validation**. Run `node validate.js` for a seeded 500-hand independent wait check, excluding hands in the bundled collections. See validation.json for exceptions to widest-wait play. Run `node benchmark.js --save` to regenerate disagreements.csv and the in-app benchmark. Each row describes a reference disagreement. One position can appear for more than one model. Confidence labels measure the gap between the best two Balanced ratings. Below 1.5 units is low. Below five units or under high pressure is moderate. These labels are uncalibrated.
+
+
+
+Start at 25,000 each. Open tanyao, optional red fives (enabled by default), no kiriage, single nearest ron, four kan maximum and no kan after riichi. The game scores ippatsu, last-tile wins, replacement wins, robbing an added kan and hidden indicators for riichi winners. Classic mode omits abortive draws, double riichi, nagashi mangan and liability payments. Special first-turn yakuman and robbing a concealed kan remain unsupported. East repeats after winning or ending a drawn hand in tenpai. No bankruptcy cutoff. Classic games stop at the scheduled wind. The leader receives unclaimed sticks at the end. Ties favor initial seat order. House rules vary in person.
+
+- Hover over a dotted underline or tap it for a plain-English definition. In explanations, use Tab to focus a term and Escape to dismiss it. Answer options and table decision prompts show definitions after grading.
+- Take the daily five-question challenge for a mix of skills. The same daily challenge resumes if you leave halfway through. Use the tile labels switch to see notation.
+- Choose a focused drill for tile efficiency, waits, defense, yaku recognition, fu, point payments, shanten, dora or table decisions. Select every completing tile before checking a wait. Efficiency questions accept ties and let you take the hand into the analyzer.
+- **Auto** adjusts each skill separately. You start at Beginner. Four or five correct in the last five fresh Auto questions moves you up a level, two or fewer moves you down. The window resets at each change. You can also set a fixed level. New sessions avoid the last 100 prompts per skill where possible. Limited pools may repeat, and some rules questions use written examples.
+- Open **Progress** to see accuracy by skill and retry mistakes. Missed questions are due immediately. Correct reviews schedule follow-ups after 1, 3, 7 and 14 days, then retire the question. A miss restarts the sequence. Reviews and fixed-level attempts count toward accuracy but leave Auto levels unchanged. The browser keeps up to 100 missed questions, 50 recent sessions and 50 saved positions. Keep using the same browser and file location. Private browsing, changing the file path or clearing browser storage can make progress unavailable.
+- Use **Reference** to search 30 illustrated yaku, compare dealer and non-dealer payments, or read the glossary.
+
+## Try a decision
+
+1. Open **Analyzer**. In the example, compare **9 Bamboo** with the drawn **6 Characters**. Both leave you one step from tenpai. Discarding 9 Bamboo leaves 17 improving copies, compared with 13 for 6 Characters. The player across the table already discarded 9 Bamboo.
+2. Select a tile in the hand or a row in **Discard ranking** to inspect it. **Discard & draw** plays the highlighted discard. Pick any available draw or take a random one.
+3. Choose **Undo** to try another line. **New hand** deals a fresh hand with empty rivers. **Guide** lets you reload the example.
+
+In **Edit table**, click an input and use the tile palette or type notation. Enter 14 concealed tiles minus three for each open group, with the draw or winning tile last. Enter calls as space-separated groups such as `123m 777z 8888p`. The editor supports chi, pon and open kan. Enter only the indicator, not the tile it points to. Include each physical tile once. Opponent rivers and your own discards are optional. Check Riichi beside each declared player.
+
+For a scoring exercise, clear the table and enter `234m345p456s66m` with the open pon `777z` and indicator `2p`. Select **Analyze hand**, then **Score this hand**. Switch between tsumo and ron and change the seat wind to see how payments change. Enter red fives directly as `0m`, `0p` or `0s`. Each replaces one ordinary five and adds one han to a qualifying hand. A four indicator makes a red five in its suit worth two bonuses. Red indicators point to six. The Play lobby switch applies to new matches. Ongoing matches keep their original rules.
+
+| Code | Suit |
+| --- | --- |
+| 1–9m | Characters |
+| 1–9p | Circles |
+| 1–9s | Bamboo |
+| 1–7z | East, South, West, North, White, Green, Red |
+
+The Analyzer treats `0m`, `0p` and `0s` as fives for hand shape and furiten. It tracks red and ordinary fives separately when comparing discards, counting remaining copies and scoring dora.
+
+## Reading a recommendation
+
+**Efficiency** minimizes shanten, then maximizes improving copies, breaking ties with furiten and danger. For each distinct discard the engine checks all possible draw types against standard hands, seven pairs and thirteen orphans. Shanten measures structural distance to tenpai. Ukeire counts unseen copies that improve that distance. Unseen tiles may be in other hands or the dead wall.
+
+**Defense** minimizes estimated ron danger. **Balanced** uses [decision.js](decision.js) in the analyzer, live coach, bots and match reviews. It considers distance, dora, yaku routes, visible threats and the score gap in the final hand. Call suggestions check the required discard and swap restrictions. The weights are heuristics, with no calibrated deal-in probabilities or guarantee of optimal play.
+
+**Two draws ahead** searches the lowest live shanten tier before tenpai when there is a choice and at least eight wall tiles remain. It tries every unseen draw, every follow-up discard preserving the resulting shanten and every second draw. It keeps the widest follow-up, breaking ties by self-draw value. The percentages assume two random draws without replacement and no intervening calls, wins or folds. Future moves can change with the actual table. The analyzer estimates timing from your own discards.
+
+When all ready options have very few winning tiles, the coach can also recommend stepping back to one shanten early in a hand. It weighs the chance of rebuilding against wall length, pressure and the value of staying ready.
+
+**Compare future draws** is available in Analyzer, coached Play, Advanced WWYD feedback and replay review. It compares up to six of your own draws using the same 256 repeatable samples for every discard. It keeps draws that lower shanten, favors wide follow-ups that preserve dora and holds the first ready shape. Once ready, it calculates the remaining self-draw probability directly. Small differences between sampled results can be noise.
+
+**Gross / trial** counts misses as zero. **Avg. win** counts only successful self-draws. The projection excludes ron, calls, opponent wins, hidden indicators and lost deposits. Check the risk column separately before choosing a discard.
+
+**Decision report** appears in match review and under **Progress → Matches & replays** for recorded games. Coach agreement credits sound trade-offs and separates solo decisions from guided play. Select a bar to revisit a decision. Each bar summarizes up to five decisions ending there. Skills have separate sample counts because a move may test several skills or none. Older records may lack hand-value grades.
+
+**Payments by wait** scores ordinary ron and tsumo separately, checks furiten and compares riichi with remaining silent. Average payments weight unseen copies and both win methods, excluding unpredictable bonuses. They describe winning outcomes only. In the final hand the comparison checks possible placement gains on direct hits and shared payments. It does not simulate future dealer repeats.
+
+**Safe** refers to genbutsu against the indicated opponent. Their own discards qualify, as do tiles that passed after their riichi during simulated turns. Edited rivers have no timing information, so loading an edit clears inferred passes. Suji and walls reduce certain two-sided waits. A low-risk tile can still deal in. See the [Japanese Mahjong Wiki defense guide](https://riichi.wiki/Defense) and [suji examples](https://riichi.wiki/Suji).
+
+## Scope and rules
+
+The trainer uses four-player riichi with open tanyao, double-wind pairs worth four fu, one yakuman per qualifying pattern, counted yakuman at 13 han and no kiriage by default. The point calculator includes honba, riichi sticks and an optional kiriage switch. The separate Analyzer checks alternative decompositions and winning-tile placements. Its manual scoring dialog excludes situational bonuses, concealed kans, automatic ura dora, counters and deposits. It scores the specified win independently of whether ron is legal. The analyzer checks discard furiten separately. See the [Japanese Mahjong Wiki scoring table](https://riichi.wiki/Scoring_table) for payments.
+
+In **Analyzer** only, practice draws come from unseen tiles without replacement. Each turn adds one random discard per opponent. Use the editor to set up a new position after a call. For actual opponent hands, wins and calls use **Play**. There is no connection to a game client.
+
+## Tests
+
+With Node.js installed, run `node build.js` after editing the source, then `node --test` in this folder. No dependencies are required.
+
+## Study the books
+
+Choose **Training → Browse books** or **Reference → Books**. Each lesson has an original practice question, feedback, a related drill and a link to the supplied reading. Correct answers save locally. Match review links flagged moves to relevant lessons.
+
+Keep the `books` folder beside either HTML file for the source reader. If the browser does not display PDFs inline, use the new-tab link. Lessons and quizzes are included in the portable HTML itself.
+
+The local reading copies are *Tile Efficiency* (Uzaku series, English translation by konomu) and *Riichi Book I* (Daina Chiba, CC BY-NC 3.0, copyright and credits on page 4). The latter includes original PDF pages 1–4 and 59–272 with annotations removed. The chapter links translate original page numbers to the shorter edition. These copies are for local study. Keep the supplied books private when sharing the trainer.
+
