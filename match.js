@@ -412,16 +412,18 @@ const Match=((m,sc,decision)=>{
     }
     winner=winners.includes(0)?0:winners[0]??null;
     const score=awards.find(a=>a.i===winner)?.score||null;
+    // A later award can bring an earlier payer back above zero.
+    const bankrupt=rules.tobi===true?g.scores.flatMap((points,i)=>points<0?[i]:[]):[];
     const repeat=g.length!==1&&!!(aborted||(drawHand?ready[east]:winners.includes(east)));
     const goal=Math.max(...g.scores)>=30000;
     const stop=!!rules.agari&&g.round>=g.length-1&&winners.includes(east)&&order(g)[0]===east&&goal;
     const extended=rules.west&&g.length===8;
-    const end=g.length===1||stop||(!aborted&&extended&&g.round>=8&&goal)||
+    const end=bankrupt.length>0||g.length===1||stop||(!aborted&&extended&&g.round>=8&&goal)||
       (!repeat&&g.round+1>=g.length&&(!extended||goal||g.round>=11));
     const leftover=end?g.sticks:0;
     if(leftover){g.scores[order(g)[0]]+=1000*leftover;g.sticks=0;}
-    g.result={winner,winners,awards,nagashi,aborted,tsumo,ready,repeat:repeat&&!end,score,end:!!end,leftover,before};
-    g.history.push({round:title(g),honba:g.honba,winner,winners,aborted,nagashi,tsumo,scores:g.scores.slice(),notes:g.notes||[]});
+    g.result={bankrupt,winner,winners,awards,nagashi,aborted,tsumo,ready,repeat:repeat&&!end,score,end:!!end,leftover,before};
+    g.history.push({bankrupt,round:title(g),honba:g.honba,winner,winners,aborted,nagashi,tsumo,scores:g.scores.slice(),notes:g.notes||[]});
     g.phase='result';
   }
   function next(g,random=Math.random){

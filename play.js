@@ -14,7 +14,7 @@ const Play=(()=>{
     ['Making a kan','A kan is four identical tiles. Declare it, reveal the group and take a replacement from the dead wall. Move the last live tile into the dead wall. This table reveals the new indicator immediately. An added kan can be robbed for ron. Only Kokushi Musou can rob a concealed kan. A robbed kan gives no new indicator or replacement draw.'],
     ['Declaring riichi','With a closed ready hand, say riichi, discard sideways and put out a 1,000-point stick once the discard passes. On later turns discard the drawn tile unless you win. A call interrupts the one-turn ippatsu bonus. Only a riichi winner checks hidden indicators.'],
     ['Finishing','Say ron on a winning discard or tsumo on your own draw. Reveal the hand, identify the yaku, count han and fu, then announce payments. At an exhaustive draw, show ready hands. Resolve payments and counters before moving the dealer marker.'],
-    ['Rules at this table','Four players start at 25,000. Open tanyao, optional red fives (one per suit, worth one extra han each), nearest winner and no kiriage by default. After riichi, a concealed kan requires drawing the fourth copy of a fixed triplet and keeping all waits and hand interpretations. Customize abortive draws, multiple ron, double riichi, nagashi mangan, liability and match endings under House rules. With First-turn yakuman enabled, the dealer can win Tenhou on the initial deal. Other players can win Chiihou on their first draw. Any call or kan ends eligibility. No bankruptcy cutoff. The dealer repeats after winning or drawing ready. Final leftover sticks go to first place. Ties favor earlier initial seats. Confirm house rules before playing in person.']
+    ['Rules at this table','Four players start at 25,000. Open tanyao, optional red fives (one per suit, worth one extra han each), nearest winner and no kiriage by default. After riichi, a concealed kan requires drawing the fourth copy of a fixed triplet and keeping all waits and hand interpretations. Customize abortive draws, multiple ron, double riichi, nagashi mangan, liability and match endings under House rules. With First-turn yakuman enabled, the dealer can win Tenhou on the initial deal. Other players can win Chiihou on their first draw. Any call or kan ends eligibility. With Tobi enabled, the match ends if anyone finishes a hand below 0 points. Exactly 0 is allowed. The dealer repeats after winning or drawing ready. Final leftover sticks go to first place. Ties favor earlier initial seats. Confirm house rules before playing in person.']
   ];
   function lesson(){
     show('At a real table','<div class="guide">'+topics.map(([a,b],i)=>'<h3>'+(i+1)+'. '+a+'</h3><p>'+b+'</p>').join('')+'</div>');
@@ -84,7 +84,7 @@ const Play=(()=>{
     const r=g.result,s=r.nagashi?null:r.score,who=G.roster(g)[r.winner],p=g.players[r.winner];
     const winning=s?(r.tsumo?p.hand.at(-1):g.last.tile):null;
     const sums=s?.parts.reduce((v,a)=>v+a.points,0);
-    const next=r.end?'Match complete':r.repeat?'Dealer stays · '+G.title(g):'Dealer moves to '+G.roster(g)[(G.dealer(g)+1)%4];
+    const next=r.bankrupt?.length?'Match complete · Bankruptcy':r.end?'Match complete':r.repeat?'Dealer stays · '+G.title(g):'Dealer moves to '+G.roster(g)[(G.dealer(g)+1)%4];
     const line=(a,b)=>'<div class="result-row">'+a+'<b>'+b+'</b></div>';
     const labels=r.aborted|| (r.nagashi?'Nagashi mangan':s?who+' · '+(r.tsumo?'Tsumo':'Ron from '+G.roster(g)[g.last.from]):'Exhaustive draw');
     const liable=r.awards?.some(a=>a.payer!=null);
@@ -145,8 +145,8 @@ const Play=(()=>{
       <p>${r.leftover?'Final deposits go to the leader.':r.end?'No deposits remain.':'Deposits carry forward. Add one honba.'}</p></section>`;
     page.innerHTML=Stage.reveal(g)+`<div class="title"><h1>${G.title(g)} · ${next}</h1>${action('lesson','Real table guide','text-btn')}</div>
       ${House.statement(g)}<div class="columns">${breakdown}<div><section class="panel block"><h2>${r.end?'Final standings':'Scores this hand'}</h2>
-      ${G.order(g).map((i,j)=>line((j+1)+'. '+G.roster(g)[i],number(g.scores[i])+' ('+(g.scores[i]>=g.start[i]?'+':'')+number(g.scores[i]-g.start[i])+')')).join('')}
-      <p>${r.aborted?'No hand payments.':r.repeat?'East won or finished ready, so the dealer repeats and honba increases.':r.end?g.length===1?'Single round complete.':'The final dealer rotation is complete.':'East did not win or finish ready. Move the dealer marker to the right.'}</p>
+      ${G.order(g).map((i,j)=>line((j+1)+'. '+G.roster(g)[i]+(r.bankrupt?.includes(i)?' · Bankrupt':''),number(g.scores[i])+' ('+(g.scores[i]>=g.start[i]?'+':'')+number(g.scores[i]-g.start[i])+')')).join('')}
+      <p>${r.bankrupt?.length?'Bankruptcy (Tobi) ended the match. Below zero after all payments · '+r.bankrupt.map(i=>G.roster(g)[i]).join(', '):r.aborted?'No hand payments.':r.repeat?'East won or finished ready, so the dealer repeats and honba increases.':r.end?g.length===1?'Single round complete.':'The final dealer rotation is complete.':'East did not win or finish ready. Move the dealer marker to the right.'}</p>
       ${g.league?.outcome?'<h3>'+g.league.outcome+'</h3>':''}
       ${r.end?'<h3>Match review · '+g.history.flatMap(h=>h.notes||[]).filter(n=>n.level==='Blunder').length+' flagged blunders</h3>':''}
       ${Blind.feedback(g)}${Replay.resultLinks(g)}${Dojo.feed(g)}

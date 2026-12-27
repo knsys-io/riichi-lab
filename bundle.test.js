@@ -72,6 +72,53 @@ test('WWYD backup validates every bank before preview and opens boundary indices
   assert.equal(run('saved.puzzleBook'),2);
 });
 
+test('tobi presets, custom toggle and existing settings',()=>{
+  const run=portableHarness().open(()=>0);
+  run("House.handle('extended')");
+  assert.equal(run('saved.rules.tobi'),true);
+  run("House.handle('tobi')");
+  assert.equal(run('saved.rules.tobi'),false);
+  run("House.handle('classic')");
+  assert.ok(!run('saved.rules.tobi'));
+});
+function tobiHarness(){
+  const harness=openingHarness();
+  harness.run("g.rules.tobi=true;Replay.capture(g);Match.finish(g,0,true);Replay.capture(g)");
+  return harness;
+}
+test('tobi final standings explain bankruptcy and hide continuation',()=>{
+  const {run}=tobiHarness();
+  run("go('play')");
+  const page=run('page.innerHTML');
+  assert.match(page,/Final standings/);
+  assert.match(page,/Bankruptcy/);
+  assert.match(page,/play-again/);
+  assert.doesNotMatch(page,/play-next|final dealer rotation is complete/);
+});
+test('tobi recorded and practice outcomes explain bankruptcy and older tapes open',()=>{
+  const {run}=tobiHarness();
+  run('const tobiTape=saved.films.at(-1).hands[0]');
+  assert.equal(run('tobiTape.bankrupt.join()'),'1,2,3');
+  assert.match(run('tobiTape.outcome'),/Bankruptcy/);
+  run("tobiTape.outcome='Earlier hand';Replay.handle('open_'+tobiTape.id);click('branch','film');click('tsumo','film')");
+  assert.match(run('page.innerHTML'),/Bankruptcy/);
+  run("click('return','film');delete tobiTape.bankrupt;delete tobiTape.rules.tobi;Replay.handle('open_'+tobiTape.id)");
+  assert.match(run('page.innerHTML'),/Play from here/);
+});
+test('tobi backup preserves negative standings, accepts legacy data and rejects invalid metadata',()=>{
+  const {run}=tobiHarness();
+  run('const tobiDecode=d=>Backup.decode(Backup.encode(d)).data');
+  assert.equal(run('tobiDecode(saved).match.scores[1]'),-7000);
+  for(const path of ['rules','match.rules','films[0].hands[0].rules']){
+    assert.throws(()=>run('(()=>{const d=structuredClone(saved);d.'+path+'={tobi:"false"};tobiDecode(d)})()'),/Invalid Riichi Lab backup/);
+  }
+  for(const path of ['match.result','match.history[0]','films[0].hands[0]']){
+    for(const bad of ['[1,1]','[-1]','[4]','[1.5]','[false]','null','{}'])
+      assert.throws(()=>run('(()=>{const d=structuredClone(saved);d.'+path+'.bankrupt='+bad+';tobiDecode(d)})()'),/Invalid Riichi Lab backup/);
+  }
+  assert.equal(run('delete g.rules.tobi;delete g.result.bankrupt;delete g.history[0].bankrupt;tobiDecode(saved).match.scores[1]'),-7000);
+});
+
 function openingHarness(){
   const harness=portableHarness(),run=harness.open(()=>0);
   run(`saved.step=true;

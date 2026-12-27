@@ -11,6 +11,7 @@ const Terms = ((book)=>{
     const access=!open?'closed only':open===closed?'open or closed':open+' han when open';
     define(name,description+' '+value+', '+access+'.');
   }
+  define('Tobi','Bankruptcy cutoff. If enabled, the match ends when any player has fewer than 0 points after all hand payments. Exactly 0 is safe.','Bankruptcy');
   define('First-turn yakuman','Optional rule for Tenhou and Chiihou. Win on the initial deal as dealer or your first draw as a non-dealer. A chi, pon or kan interrupts the opening turns. Riichi alone does not.');
   define('Tenpai','Ready hand. One more tile can complete your hand. You still need a yaku to win.','tempai');
   define('Shanten','How many improvements you need to reach a ready hand. At 1 shanten you need one improvement. At 0 you’re ready.');

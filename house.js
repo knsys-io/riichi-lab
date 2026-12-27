@@ -5,6 +5,7 @@ const House=(()=>{
     aborts:['Abortive draws','Nine different terminals and honors on the first draw is optional. Four identical first winds, four accepted riichi or a fourth kan by multiple players end the hand after win claims.'],
     nagashi:['Nagashi mangan','At exhaustion, an unclaimed river of only terminals and honors earns a mangan self-draw. Each eligible player collects.'],
     pao:['Responsibility payments','Feeding the last exposed dragon or wind set makes that player liable for that yakuman. Split it on third-party ron.'],
+    tobi:['Bankruptcy cutoff (Tobi)','End the match after all hand payments if anyone falls below 0 points. Exactly 0 is allowed. This overrides dealer repeats and West extension.'],
     agari:['Agari-yame','Automatically end after a final dealer win in first place with at least 30,000 points.'],
     west:['West extension','East–South only. If nobody reaches 30,000 on rotation, play West until someone qualifies or West 4 rotates.'],
     kiriage:['Kiriage mangan','Round 4 han 30 fu and 3 han 60 fu up to mangan.']

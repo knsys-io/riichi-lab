@@ -184,6 +184,140 @@ test('multiple nagashi winners split settlement with one deposit award and no ab
   }
 });
 
+function tobiRon(balance=100){
+  const g=claim(1);
+  g.rules.tobi=true;
+  g.scores=[balance,25000,25000,49000-balance];
+  return g;
+}
+for(const mode of ['disabled','missing'])test('tobi '+mode+' keeps negative scores playable',()=>{
+  const g=tobiRon();
+  if(mode==='disabled')g.rules.tobi=false;else delete g.rules.tobi;
+  G.finish(g,1,false);
+  assert.ok(g.scores[0]<0&&!g.result.end);
+  G.next(g);
+  assert.equal(g.phase,'turn');
+});
+test('tobi excludes exactly zero after a payment',()=>{
+  const g=tobiRon(),cost=G.win(g,1,false).payment.amounts[0];
+  g.scores[3]+=g.scores[0]-cost;g.scores[0]=cost;
+  G.finish(g,1,false);
+  assert.equal(g.scores[0],0);
+  assert.deepEqual(g.result.bankrupt,[]);
+  assert.equal(g.result.end,false);
+});
+test('tobi includes the last 100 points of a ron loss with honba',()=>{
+  const g=tobiRon(),cost=G.win(g,1,false).payment.amounts[0];
+  g.scores[0]=cost-100;g.scores[3]=49000-g.scores[0];
+  G.finish(g,1,false);
+  assert.equal(g.scores[0],-100);
+  assert.deepEqual(g.result.bankrupt,[0]);
+  assert.ok(g.result.end);
+});
+function tobiDealer(){
+  const g=openingGame();
+  g.rules.tobi=true;g.scores=[25000,100,200,74700];
+  return g;
+}
+test('tobi tsumo records every negative seat',()=>{
+  const g=tobiDealer();
+  G.finish(g,0,true);
+  assert.deepEqual(g.result.bankrupt,[1,2]);
+  assert.deepEqual(g.history.at(-1).bankrupt,[1,2]);
+  assert.equal(total(g),100000);
+});
+test('tobi overrides an early dealer repeat',()=>{
+  const g=tobiDealer();
+  G.finish(g,0,true);
+  assert.ok(g.result.end&&!g.result.repeat);
+});
+test('tobi applies to the dealer on a non-dealer tsumo',()=>{
+  const g=openingGame(1);
+  g.rules.tobi=true;g.scores=[1000,25000,37000,37000];
+  G.finish(g,1,true);
+  assert.deepEqual(g.result.bankrupt,[0]);
+  assert.ok(g.result.end);
+});
+function tobiDraw(){
+  const g=game();
+  g.rules.tobi=true;g.wall=[];g.scores=[30000,900,35000,34100];
+  ready(g,0);
+  for(const p of g.players.slice(1))p.hand=M.parse('147m147p147s1234z');
+  return g;
+}
+test('tobi noten overrides dealer tenpai on exhaustive draw',()=>{
+  const g=tobiDraw();
+  G.finish(g);
+  assert.equal(g.scores[1],-100);
+  assert.ok(g.result.end&&!g.result.repeat);
+});
+test('tobi prevents West extension even below target',()=>{
+  const g=tobiDraw();
+  g.round=7;g.sticks=16;g.scores=[26000,900,29000,28100];
+  G.finish(g);
+  assert.ok(g.result.end);
+  assert.deepEqual(g.result.bankrupt,[1]);
+  assert.equal(total(g),100000);
+});
+test('tobi is independent of agari-yame',()=>{
+  for(const agari of [true,false]){
+    const g=tobiDealer();g.round=7;g.players.reverse();g.turn=3;g.scores.reverse();g.rules.agari=agari;
+    G.finish(g,3,true);
+    assert.deepEqual(g.result.bankrupt,[1,2]);
+    assert.ok(g.result.end);
+  }
+});
+test('tobi settles all ron claims and deposits before ending',()=>{
+  const g=tobiRon();ready(g,2);
+  G.finish(g,1,false,[2]);
+  assert.equal(g.result.awards.length,2);
+  assert.equal(g.scores[1]-g.scores[2],1000);
+  assert.equal(g.scores[0],100-g.result.awards.reduce((sum,a)=>sum+a.charges[0],0));
+  assert.ok(g.result.end&&total(g)===100000);
+});
+test('tobi follows the actual pao payer',()=>{
+  const g=game(),p=g.players[1];
+  g.rules.tobi=true;g.scores=[25000,25000,15000,35000];
+  p.hand=M.parse('234m5p');p.melds=M.parse('567z').map(t=>[t,t,t]);
+  p.sources=[{from:0},{from:3},{from:2}];g.last={from:3,tile:13};
+  G.finish(g,1,false);
+  assert.equal(g.scores[2],-1000);
+  assert.deepEqual(g.result.bankrupt,[2]);
+  assert.equal(total(g),100000);
+});
+test('tobi checks nagashi after a later winner recovers an interim deficit',()=>{
+  const g=game();g.wall=[];g.rules.tobi=true;
+  g.scores=[40000,100,3000,56900];
+  g.players[0].river=[0];g.players[1].river=[8];
+  G.finish(g);
+  assert.ok(g.scores[1]>0);
+  assert.deepEqual(g.result.bankrupt,[2]);
+  assert.equal(total(g),100000);
+});
+test('tobi allows a 1000 point riichi and play at zero',()=>{
+  const g=game();g.rules.tobi=true;g.scores=[1000,49000,25000,25000];
+  ready(g,0);g.players[0].hand.push(20);
+  G.discard(g,20,true);G.resolve(g,null,true,()=>null);
+  assert.equal(g.scores[0],0);
+  assert.equal(g.sticks,1);
+  assert.equal(g.phase,'turn');
+});
+test('tobi distributes remaining deposits to the leader exactly once',()=>{
+  const g=tobiDraw();g.sticks=2;g.scores[3]-=2000;
+  G.finish(g);
+  assert.equal(g.result.leftover,2);
+  assert.equal(g.scores[2],36000);
+  assert.equal(g.sticks,0);
+  assert.equal(total(g),100000);
+});
+test('tobi final balances are conserved and next cannot redeal',()=>{
+  const g=tobiRon();G.finish(g,1,false);
+  const final=structuredClone(g);
+  G.next(g);
+  assert.deepEqual(g,final);
+  assert.equal(total(g),100000);
+});
+
 function openingGame(i=0,hand='234456m678p22567s'){
   const g=game();
   g.rules.firstTurn=true;

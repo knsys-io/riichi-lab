@@ -41,7 +41,8 @@ const Replay=(()=>{
     t.id=h.film;t.title=h.round+' · '+g.honba+' honba';t.log=g.log.slice();
     t.notes=h.notes.slice(t.firstNote).filter(n=>Number.isInteger(n.frame)&&n.frame>=0);
     const r=g.result;
-    t.outcome=r.aborted||(r.nagashi?'Nagashi mangan':r.winner===null?'Exhaustive draw':Match.roster(g)[r.winner]+(r.tsumo?' · Tsumo':' · Ron on '+Match.roster(g)[g.last.from])+' · '+number(r.score.payment.total))+(r.winners?.length>1?' · '+r.winners.map(i=>Match.roster(g)[i]).join(' + '):'');
+    t.bankrupt=r.bankrupt||[];
+    t.outcome=handOutcome(g);
     film.hands.push(t);
     film.place=r.end?Match.order(g).indexOf(0)+1:null;
     g.recording=null;
@@ -271,9 +272,13 @@ const Replay=(()=>{
       button('shuffle','Shuffle wall')+(tape.deal&&!branch.exact?button('original','Use original wall'):'')+button('hint',branch.hint?'Hide coach':'Show coach')+
       '</div><small>'+(branch.exact?'Recorded wall · Same starting hands, draws and bot seed. Calls can redirect subsequent draws.':'Shuffled wall · Simulated draws.')+' Practice does not affect your stats.</small></div>';
   }
+  function handOutcome(g){
+    const r=g.result;
+    const outcome=r.aborted||(r.nagashi?'Nagashi mangan':r.winner===null?'Exhaustive draw':Match.roster(g)[r.winner]+(r.tsumo?' · Tsumo':' · Ron on '+Match.roster(g)[g.last.from])+' · '+number(r.score.payment.total))+(r.winners?.length>1?' · '+r.winners.map(i=>Match.roster(g)[i]).join(' + '):'');
+    return r.bankrupt?.length?outcome+' · Bankruptcy · '+r.bankrupt.map(i=>Match.roster(g)[i]).join(', '):outcome;
+  }
   function practiceOutcome(){
-    const g=position,r=g.result;
-    return r.aborted||(r.nagashi?'Nagashi mangan':r.winner===null?'Exhaustive draw':Match.roster(g)[r.winner]+(r.tsumo?' · Tsumo':' · Ron on '+Match.roster(g)[g.last.from])+' · '+number(r.score.payment.total))+(r.winners?.length>1?' · '+r.winners.map(i=>Match.roster(g)[i]).join(' + '):'');
+    return handOutcome(position);
   }
   function practicePanel(){
     const g=position,last=g.notes.at(-1);

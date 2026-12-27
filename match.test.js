@@ -191,6 +191,40 @@ test('added kan allows only chankan and furiten blocks ron without filtering lat
   assert.deepEqual(new Set(rows.map(row=>row.tile)),new Set(turn.players[0].hand));
 });
 
+test('tobi ron on a riichi discard skips the pending deposit',()=>{
+  const g=G.create(4,()=>.45,false);
+  g.rules={tobi:true};g.scores=[1000,33000,33000,33000];
+  g.players[1].hand=parse('234567m345p45s22p');
+  g.players[0].hand=parse('123456789m11z23s3s');
+  G.discard(g,20,true);
+  G.resolve(g,null,true,(_,i,a)=>i===1?a.find(o=>o.type==='Ron'):null);
+  assert.equal(g.scores[0],1000-g.result.score.payment.total);
+  assert.equal(g.sticks,0);
+  assert.deepEqual(g.result.bankrupt,[0]);
+});
+test('tobi abort at zero preserves accepted deposits',()=>{
+  const g=G.create();
+  g.rules={tobi:true,aborts:true};g.scores=[0,32000,32000,32000];g.sticks=4;
+  G.abort(g,'Four riichi');
+  assert.equal(g.sticks,4);
+  assert.deepEqual(g.result.bankrupt,[]);
+  assert.ok(g.result.repeat&&!g.result.end);
+});
+test('tobi never caps a double yakuman loss',()=>{
+  const g=openingTurn();
+  g.rules.tobi=true;g.players[0].hand=parse('119m19p19s1234567z');
+  G.finish(g,0,true);
+  assert.deepEqual(g.scores,[121000,-7000,-7000,-7000]);
+  assert.deepEqual(g.result.bankrupt,[1,2,3]);
+});
+test('tobi randomized dealer keeps absolute player indices',()=>{
+  const g=openingTurn(2,G.create(1,()=>.6,false));
+  g.rules.tobi=true;g.scores=[40000,1000,19000,40000];
+  G.finish(g,2,true);
+  assert.deepEqual(g.result.bankrupt,[1]);
+  assert.equal(g.result.end,true);
+});
+
 function openingTurn(i=0,g=G.create(4,()=>.47,false)){
   g.rules={firstTurn:true};
   for(let seat=G.dealer(g);seat!==i;seat=(seat+1)%4){

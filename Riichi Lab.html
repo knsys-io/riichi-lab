@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-NrEpNZfihgGR44S1ViSWf3dZM3ktAyb2tGhSqZrraQM='; frame-src 'self' file:; connect-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-8cGdEDRJ0hmzkBCV9WhAUiAg/pBa3NKMCD5klXqXB+s='; frame-src 'self' file:; connect-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
   <title>Riichi Lab · Training</title>
   <style>*{box-sizing:border-box}
 :root{--ink:#192e2b;--muted:#60736f;--green:#096b58;--line:#e1e7e3;--pale:#e6f5ee;font:15px/1.45 "Segoe UI",system-ui,sans-serif;color:var(--ink);background:#f5f7f5}
@@ -5298,7 +5298,8 @@ const Replay=(()=>{
     t.id=h.film;t.title=h.round+' · '+g.honba+' honba';t.log=g.log.slice();
     t.notes=h.notes.slice(t.firstNote).filter(n=>Number.isInteger(n.frame)&&n.frame>=0);
     const r=g.result;
-    t.outcome=r.aborted||(r.nagashi?'Nagashi mangan':r.winner===null?'Exhaustive draw':Match.roster(g)[r.winner]+(r.tsumo?' · Tsumo':' · Ron on '+Match.roster(g)[g.last.from])+' · '+number(r.score.payment.total))+(r.winners?.length>1?' · '+r.winners.map(i=>Match.roster(g)[i]).join(' + '):'');
+    t.bankrupt=r.bankrupt||[];
+    t.outcome=handOutcome(g);
     film.hands.push(t);
     film.place=r.end?Match.order(g).indexOf(0)+1:null;
     g.recording=null;
@@ -5528,9 +5529,13 @@ const Replay=(()=>{
       button('shuffle','Shuffle wall')+(tape.deal&&!branch.exact?button('original','Use original wall'):'')+button('hint',branch.hint?'Hide coach':'Show coach')+
       '</div><small>'+(branch.exact?'Recorded wall · Same starting hands, draws and bot seed. Calls can redirect subsequent draws.':'Shuffled wall · Simulated draws.')+' Practice does not affect your stats.</small></div>';
   }
+  function handOutcome(g){
+    const r=g.result;
+    const outcome=r.aborted||(r.nagashi?'Nagashi mangan':r.winner===null?'Exhaustive draw':Match.roster(g)[r.winner]+(r.tsumo?' · Tsumo':' · Ron on '+Match.roster(g)[g.last.from])+' · '+number(r.score.payment.total))+(r.winners?.length>1?' · '+r.winners.map(i=>Match.roster(g)[i]).join(' + '):'');
+    return r.bankrupt?.length?outcome+' · Bankruptcy · '+r.bankrupt.map(i=>Match.roster(g)[i]).join(', '):outcome;
+  }
   function practiceOutcome(){
-    const g=position,r=g.result;
-    return r.aborted||(r.nagashi?'Nagashi mangan':r.winner===null?'Exhaustive draw':Match.roster(g)[r.winner]+(r.tsumo?' · Tsumo':' · Ron on '+Match.roster(g)[g.last.from])+' · '+number(r.score.payment.total))+(r.winners?.length>1?' · '+r.winners.map(i=>Match.roster(g)[i]).join(' + '):'');
+    return handOutcome(position);
   }
   function practicePanel(){
     const g=position,last=g.notes.at(-1);
@@ -6648,16 +6653,18 @@ const Match=((m,sc,decision)=>{
     }
     winner=winners.includes(0)?0:winners[0]??null;
     const score=awards.find(a=>a.i===winner)?.score||null;
+    // A later award can bring an earlier payer back above zero.
+    const bankrupt=rules.tobi===true?g.scores.flatMap((points,i)=>points<0?[i]:[]):[];
     const repeat=g.length!==1&&!!(aborted||(drawHand?ready[east]:winners.includes(east)));
     const goal=Math.max(...g.scores)>=30000;
     const stop=!!rules.agari&&g.round>=g.length-1&&winners.includes(east)&&order(g)[0]===east&&goal;
     const extended=rules.west&&g.length===8;
-    const end=g.length===1||stop||(!aborted&&extended&&g.round>=8&&goal)||
+    const end=bankrupt.length>0||g.length===1||stop||(!aborted&&extended&&g.round>=8&&goal)||
       (!repeat&&g.round+1>=g.length&&(!extended||goal||g.round>=11));
     const leftover=end?g.sticks:0;
     if(leftover){g.scores[order(g)[0]]+=1000*leftover;g.sticks=0;}
-    g.result={winner,winners,awards,nagashi,aborted,tsumo,ready,repeat:repeat&&!end,score,end:!!end,leftover,before};
-    g.history.push({round:title(g),honba:g.honba,winner,winners,aborted,nagashi,tsumo,scores:g.scores.slice(),notes:g.notes||[]});
+    g.result={bankrupt,winner,winners,awards,nagashi,aborted,tsumo,ready,repeat:repeat&&!end,score,end:!!end,leftover,before};
+    g.history.push({bankrupt,round:title(g),honba:g.honba,winner,winners,aborted,nagashi,tsumo,scores:g.scores.slice(),notes:g.notes||[]});
     g.phase='result';
   }
   function next(g,random=Math.random){
@@ -7451,11 +7458,18 @@ const Backup=(()=>{
       ok(list(session.deck,question)&&session.deck.length&&Number.isInteger(session.i)&&session.deck[session.i]&&Array.isArray(session.results)&&Array.isArray(session.picks));
     if(d.mastery)for(const k of ['speed','defense','value','reach','call','score','final'])ok(Array.isArray(d.mastery[k]?.last));
     for(const r of d.results||[])ok(Array.isArray(r.errors)&&['efficient','pressure','reach'].every(k=>Array.isArray(r[k])));
-    const tape=t=>record(t)&&Array.isArray(t.frames)&&t.frames.length&&Array.isArray(t.seats)&&t.seats.length===4;
+    const validRules=rules=>rules===undefined||(record(rules)&&
+      (rules.tobi===undefined||typeof rules.tobi==='boolean'));
+    const validSeats=a=>a===undefined||(list(a,i=>Number.isInteger(i)&&i>=0&&i<4)&&new Set(a).size===a.length);
+    ok(validRules(d.rules));
+    const tape=t=>record(t)&&validRules(t.rules)&&validSeats(t.bankrupt)&&Array.isArray(t.frames)&&t.frames.length&&Array.isArray(t.seats)&&t.seats.length===4;
     for(const f of d.films||[])ok(list(f.hands,t=>tape(t)&&Array.isArray(t.notes)));
     for(const q of d.redo||[])ok(tape(q.snapshot)&&record(q.n)&&typeof q.id==='string');
     if(d.match){
       const g=d.match;
+      ok(validRules(g.rules)&&validSeats(g.result?.bankrupt));
+      if(g.history!=null)ok(list(g.history,h=>record(h)&&validSeats(h.bankrupt)));
+      if(g.recording)ok(validRules(g.recording.rules)&&validSeats(g.recording.bankrupt));
       ok([1,4,8].includes(g.length)&&['turn','react','result'].includes(g.phase)&&list(g.wall,tile)&&list(g.dead,tile)&&g.dead.length===14);
       ok(list(g.players,p=>list(p.hand,tile)&&list(p.river,tile)&&list(p.melds,a=>list(a,tile)))&&g.players.length===4&&list(g.scores,Number.isFinite)&&g.scores.length===4);
     }
@@ -8280,6 +8294,7 @@ const House=(()=>{
     aborts:['Abortive draws','Nine different terminals and honors on the first draw is optional. Four identical first winds, four accepted riichi or a fourth kan by multiple players end the hand after win claims.'],
     nagashi:['Nagashi mangan','At exhaustion, an unclaimed river of only terminals and honors earns a mangan self-draw. Each eligible player collects.'],
     pao:['Responsibility payments','Feeding the last exposed dragon or wind set makes that player liable for that yakuman. Split it on third-party ron.'],
+    tobi:['Bankruptcy cutoff (Tobi)','End the match after all hand payments if anyone falls below 0 points. Exactly 0 is allowed. This overrides dealer repeats and West extension.'],
     agari:['Agari-yame','Automatically end after a final dealer win in first place with at least 30,000 points.'],
     west:['West extension','East–South only. If nobody reaches 30,000 on rotation, play West until someone qualifies or West 4 rotates.'],
     kiriage:['Kiriage mangan','Round 4 han 30 fu and 3 han 60 fu up to mangan.']
@@ -9249,7 +9264,7 @@ const Play=(()=>{
     ['Making a kan','A kan is four identical tiles. Declare it, reveal the group and take a replacement from the dead wall. Move the last live tile into the dead wall. This table reveals the new indicator immediately. An added kan can be robbed for ron. Only Kokushi Musou can rob a concealed kan. A robbed kan gives no new indicator or replacement draw.'],
     ['Declaring riichi','With a closed ready hand, say riichi, discard sideways and put out a 1,000-point stick once the discard passes. On later turns discard the drawn tile unless you win. A call interrupts the one-turn ippatsu bonus. Only a riichi winner checks hidden indicators.'],
     ['Finishing','Say ron on a winning discard or tsumo on your own draw. Reveal the hand, identify the yaku, count han and fu, then announce payments. At an exhaustive draw, show ready hands. Resolve payments and counters before moving the dealer marker.'],
-    ['Rules at this table','Four players start at 25,000. Open tanyao, optional red fives (one per suit, worth one extra han each), nearest winner and no kiriage by default. After riichi, a concealed kan requires drawing the fourth copy of a fixed triplet and keeping all waits and hand interpretations. Customize abortive draws, multiple ron, double riichi, nagashi mangan, liability and match endings under House rules. With First-turn yakuman enabled, the dealer can win Tenhou on the initial deal. Other players can win Chiihou on their first draw. Any call or kan ends eligibility. No bankruptcy cutoff. The dealer repeats after winning or drawing ready. Final leftover sticks go to first place. Ties favor earlier initial seats. Confirm house rules before playing in person.']
+    ['Rules at this table','Four players start at 25,000. Open tanyao, optional red fives (one per suit, worth one extra han each), nearest winner and no kiriage by default. After riichi, a concealed kan requires drawing the fourth copy of a fixed triplet and keeping all waits and hand interpretations. Customize abortive draws, multiple ron, double riichi, nagashi mangan, liability and match endings under House rules. With First-turn yakuman enabled, the dealer can win Tenhou on the initial deal. Other players can win Chiihou on their first draw. Any call or kan ends eligibility. With Tobi enabled, the match ends if anyone finishes a hand below 0 points. Exactly 0 is allowed. The dealer repeats after winning or drawing ready. Final leftover sticks go to first place. Ties favor earlier initial seats. Confirm house rules before playing in person.']
   ];
   function lesson(){
     show('At a real table','<div class="guide">'+topics.map(([a,b],i)=>'<h3>'+(i+1)+'. '+a+'</h3><p>'+b+'</p>').join('')+'</div>');
@@ -9319,7 +9334,7 @@ const Play=(()=>{
     const r=g.result,s=r.nagashi?null:r.score,who=G.roster(g)[r.winner],p=g.players[r.winner];
     const winning=s?(r.tsumo?p.hand.at(-1):g.last.tile):null;
     const sums=s?.parts.reduce((v,a)=>v+a.points,0);
-    const next=r.end?'Match complete':r.repeat?'Dealer stays · '+G.title(g):'Dealer moves to '+G.roster(g)[(G.dealer(g)+1)%4];
+    const next=r.bankrupt?.length?'Match complete · Bankruptcy':r.end?'Match complete':r.repeat?'Dealer stays · '+G.title(g):'Dealer moves to '+G.roster(g)[(G.dealer(g)+1)%4];
     const line=(a,b)=>'<div class="result-row">'+a+'<b>'+b+'</b></div>';
     const labels=r.aborted|| (r.nagashi?'Nagashi mangan':s?who+' · '+(r.tsumo?'Tsumo':'Ron from '+G.roster(g)[g.last.from]):'Exhaustive draw');
     const liable=r.awards?.some(a=>a.payer!=null);
@@ -9380,8 +9395,8 @@ const Play=(()=>{
       <p>${r.leftover?'Final deposits go to the leader.':r.end?'No deposits remain.':'Deposits carry forward. Add one honba.'}</p></section>`;
     page.innerHTML=Stage.reveal(g)+`<div class="title"><h1>${G.title(g)} · ${next}</h1>${action('lesson','Real table guide','text-btn')}</div>
       ${House.statement(g)}<div class="columns">${breakdown}<div><section class="panel block"><h2>${r.end?'Final standings':'Scores this hand'}</h2>
-      ${G.order(g).map((i,j)=>line((j+1)+'. '+G.roster(g)[i],number(g.scores[i])+' ('+(g.scores[i]>=g.start[i]?'+':'')+number(g.scores[i]-g.start[i])+')')).join('')}
-      <p>${r.aborted?'No hand payments.':r.repeat?'East won or finished ready, so the dealer repeats and honba increases.':r.end?g.length===1?'Single round complete.':'The final dealer rotation is complete.':'East did not win or finish ready. Move the dealer marker to the right.'}</p>
+      ${G.order(g).map((i,j)=>line((j+1)+'. '+G.roster(g)[i]+(r.bankrupt?.includes(i)?' · Bankrupt':''),number(g.scores[i])+' ('+(g.scores[i]>=g.start[i]?'+':'')+number(g.scores[i]-g.start[i])+')')).join('')}
+      <p>${r.bankrupt?.length?'Bankruptcy (Tobi) ended the match. Below zero after all payments · '+r.bankrupt.map(i=>G.roster(g)[i]).join(', '):r.aborted?'No hand payments.':r.repeat?'East won or finished ready, so the dealer repeats and honba increases.':r.end?g.length===1?'Single round complete.':'The final dealer rotation is complete.':'East did not win or finish ready. Move the dealer marker to the right.'}</p>
       ${g.league?.outcome?'<h3>'+g.league.outcome+'</h3>':''}
       ${r.end?'<h3>Match review · '+g.history.flatMap(h=>h.notes||[]).filter(n=>n.level==='Blunder').length+' flagged blunders</h3>':''}
       ${Blind.feedback(g)}${Replay.resultLinks(g)}${Dojo.feed(g)}
@@ -9607,6 +9622,7 @@ const Terms = ((book)=>{
     const access=!open?'closed only':open===closed?'open or closed':open+' han when open';
     define(name,description+' '+value+', '+access+'.');
   }
+  define('Tobi','Bankruptcy cutoff. If enabled, the match ends when any player has fewer than 0 points after all hand payments. Exactly 0 is safe.','Bankruptcy');
   define('First-turn yakuman','Optional rule for Tenhou and Chiihou. Win on the initial deal as dealer or your first draw as a non-dealer. A chi, pon or kan interrupts the opening turns. Riichi alone does not.');
   define('Tenpai','Ready hand. One more tile can complete your hand. You still need a yaku to win.','tempai');
   define('Shanten','How many improvements you need to reach a ready hand. At 1 shanten you need one improvement. At 0 you’re ready.');
