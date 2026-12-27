@@ -36,6 +36,7 @@ const Backup=(()=>{
     if(d.mastery)for(const k of ['speed','defense','value','reach','call','score','final'])ok(Array.isArray(d.mastery[k]?.last));
     for(const r of d.results||[])ok(Array.isArray(r.errors)&&['efficient','pressure','reach'].every(k=>Array.isArray(r[k])));
     const validRules=rules=>rules===undefined||(record(rules)&&
+      (rules.renhou===undefined||[0,1,2].includes(rules.renhou))&&
       (rules.tobi===undefined||typeof rules.tobi==='boolean'));
     const validSeats=a=>a===undefined||(list(a,i=>Number.isInteger(i)&&i>=0&&i<4)&&new Set(a).size===a.length);
     ok(validRules(d.rules));

@@ -578,3 +578,60 @@ test('practice wall preserves called tiles, red fives and exposed kan indicators
     assert.equal(G.practice(frame),null);
   }
 });
+
+function renOpening(e=0,d=0){
+  const g=G.create(1,random(43));
+  g.players[g.turn].hand.pop(); // Remove the initial dealer draw before staging a discard.
+  g.firstDealer=e;g.turn=(e+d)%4;g.phase='react';g.rules={renhou:1};
+  g.last={from:g.turn,tile:20};
+  for(let j=0;j<=d;j++)g.players[(e+j)%4].river=[20];
+  return g;
+}
+for(const d of [0,1,2])test('Renhou opening discard '+d+' with rotated dealers',()=>{
+  for(let e=0;e<4;e++){
+    const g=renOpening(e,d);
+    for(let j=0;j<4;j++)assert.equal(G.renhouEligibility(g,(e+j)%4,false),j>d?1:0);
+  }
+});
+test('Renhou excludes self draws and non-reaction phases',()=>{
+  const g=renOpening();
+  assert.equal(G.renhouEligibility(g,1,true),0);
+  g.phase='turn';assert.equal(G.renhouEligibility(g,1,false),0);
+});
+test('Renhou rejects later or inconsistent rivers',()=>{
+  for(const river of [[],[19],[20,20]]){
+    const g=renOpening();g.players[0].river=river;
+    assert.equal(G.renhouEligibility(g,1,false),0);
+  }
+});
+test('Renhou interrupted by chi, pon and concealed kan',()=>{
+  for(const group of ['123p','111p','1111p']){
+    const g=renOpening();g.players[3].melds=[parse(group)];
+    assert.equal(G.renhouEligibility(g,1,false),0);
+  }
+});
+test('Renhou excludes robbery, replacement and post-call states',()=>{
+  for(const flags of [{rob:true},{rob:'concealed'},{called:true},{kans:1},{replacement:true}]){
+    assert.equal(G.renhouEligibility(Object.assign(renOpening(),flags),1,false),0);
+  }
+});
+test('Renhou survives earlier double riichi but excludes declaring winner',()=>{
+  const g=renOpening(0,1);g.players[0].riichi=g.players[0].double=true;
+  assert.equal(G.renhouEligibility(g,2,false),1);
+  g.players[2].riichi=true;assert.equal(G.renhouEligibility(g,2,false),0);
+});
+test('Renhou respects temporary and locked furiten',()=>{
+  const g=renOpening();g.players[2].hand=parse('123456m789p12s44z');
+  const can=()=>G.reactions(g,2).some(a=>a.type==='Ron');
+  assert.ok(can());
+  for(const k of ['temporary','locked']){
+    g.players[2][k]=true;assert.ok(!can());g.players[2][k]=false;
+  }
+});
+test('Renhou pass creates furiten only on a legal claim',()=>{
+  for(const mode of [0,1]){
+    const g=renOpening();g.rules.renhou=mode;g.players[2].hand=parse('123456m789p12s44z');
+    G.resolve(g,null,false,()=>null);
+    assert.equal(!!g.players[2].temporary,!!mode);
+  }
+});

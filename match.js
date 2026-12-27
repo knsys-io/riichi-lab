@@ -105,6 +105,15 @@ const Match=((m,sc,decision)=>{
     if(!g.players.every((p,j)=>p.river.length===(seat(g,j)<position?1:0)))return null;
     return i===dealer(g)?'tenhou':'chiihou';
   }
+  function renhouEligibility(g,i,tsumo){
+    const mode=g.rules?.renhou;
+    if((mode!==1&&mode!==2)||tsumo||g.phase!=='react'||g.last?.from!==g.turn||
+       i===dealer(g)||g.players[i].riichi||g.called||g.rob||g.kans||g.replacement||!untouched(g))return 0;
+    // The current discard is already in the river. Only later seats have yet to draw.
+    const from=seat(g,g.turn);
+    if(seat(g,i)<=from||g.players[g.turn].river[0]!==g.last.tile)return 0;
+    return g.players.every((p,j)=>p.river.length===(seat(g,j)<=from?1:0))?mode:0;
+  }
   function win(g,i,tsumo,settle=false){
     const p=g.players[i], hand=tsumo?p.hand:p.hand.concat(g.last.tile);
     if(tsumo&&g.called)return null;
@@ -117,7 +126,7 @@ const Match=((m,sc,decision)=>{
     else if(!g.wall.length&&!g.replacement)events.push(tsumo?'Haitei':'Houtei');
     const ura=p.riichi&&settle?g.dead.slice(9,10+g.kans):[];
     const r=sc.score({hand,melds:p.melds,concealedKans:p.concealedKans,seat:27+seat(g,i),round:27+Math.floor(g.round/4),
-      indicators:indicators(g).concat(ura),tsumo,riichi:p.riichi,doubleRiichi:!!p.double,kiriage:!!g.rules?.kiriage,honba:g.honba,sticks:g.sticks,events,firstTurnYakuman:firstTurnYakuman(g,i,tsumo)});
+      indicators:indicators(g).concat(ura),tsumo,riichi:p.riichi,doubleRiichi:!!p.double,kiriage:!!g.rules?.kiriage,honba:g.honba,sticks:g.sticks,events,renhou:renhouEligibility(g,i,tsumo),firstTurnYakuman:firstTurnYakuman(g,i,tsumo)});
     if(!r)return null;
     r.ura=ura;
     r.blocked=!tsumo&&(p.temporary||p.locked||waits(p).some(t=>p.river.some(x=>m.base(x)===t)));
@@ -612,6 +621,6 @@ const Match=((m,sc,decision)=>{
     }
     discard(g,r.tile,declare,rows);
   }
-  return {firstTurnYakuman,nine,abort,names,roster,winds,levels,styles,profiles,readTable,botPlan,styleOf,styleRank,create,practice,deal,order,dealer,title,seat,indicators,publicState,analyze,waits,win,discard,canRiichiAnkan,kanOptions,kan,reactions,callAdvice,resolve,finish,next,bot,reviewMove};
+  return {renhouEligibility,firstTurnYakuman,nine,abort,names,roster,winds,levels,styles,profiles,readTable,botPlan,styleOf,styleRank,create,practice,deal,order,dealer,title,seat,indicators,publicState,analyze,waits,win,discard,canRiichiAnkan,kanOptions,kan,reactions,callAdvice,resolve,finish,next,bot,reviewMove};
 })(typeof module==='undefined'?Mahjong:require('./engine'),typeof module==='undefined'?Scoring:require('./score'),typeof module==='undefined'?Decision:require('./decision'));
 if(typeof module!=='undefined')module.exports=Match;

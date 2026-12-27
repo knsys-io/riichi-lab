@@ -10,23 +10,26 @@ const House=(()=>{
     west:['West extension','East–South only. If nobody reaches 30,000 on rotation, play West until someone qualifies or West 4 rotates.'],
     kiriage:['Kiriage mangan','Round 4 han 30 fu and 3 han 60 fu up to mangan.']
   };
+  const renhou=['Off','Mangan','Yakuman'];
   const ron=['Nearest winner','Double and triple ron','Double ron · Abort triple'];
   function panel(){
     const rules=saved.rules||{};
-    return '<section class="panel block dojo-settings"><div class="section-title"><h2>House rules</h2>'+btn('house-open','Customize','text-btn')+'</div><p>'+ron[rules.ron||0]+' · '+(Object.keys(toggles).filter(k=>rules[k]).map(k=>toggles[k][0]).join(' · ')||'Classic defaults')+'</p><small>Applies to new regular matches. Ranked and challenge tables keep their fixed rules.</small></section>';
+    return '<section class="panel block dojo-settings"><div class="section-title"><h2>House rules</h2>'+btn('house-open','Customize','text-btn')+'</div><p>'+ron[rules.ron||0]+(rules.renhou?' / Renhou '+renhou[rules.renhou]:'')+' · '+(Object.keys(toggles).filter(k=>rules[k]).map(k=>toggles[k][0]).join(' · ')||'Classic defaults')+'</p><small>Applies to new regular matches. Ranked and challenge tables keep their fixed rules.</small></section>';
   }
   function handle(a){
     if(saved.match)return;
-    if(a==='classic')saved.rules={};
-    if(a==='extended')saved.rules={...Object.fromEntries(Object.keys(toggles).map(k=>[k,true])),ron:2};
+    if(a==='classic')saved.rules={renhou:0};
+    if(a==='extended')saved.rules={...Object.fromEntries(Object.keys(toggles).map(k=>[k,true])),ron:2,renhou:0};
     const r=saved.rules??={};
     if(Object.hasOwn(toggles,a))r[a]=!r[a];
+    if(/^renhou[012]$/.test(a))r.renhou=Number(a.at(-1));
     if(/^ron[012]$/.test(a))r.ron=Number(a.at(-1));
     persist();
     if(a==='done'){modal.close();return Play.open();}
     if(a!=='open')Play.open();
     const toggle=(id,name,on)=>'<button data-action="house-'+id+'" aria-pressed="'+on+'" class="'+(on?'primary':'text-btn')+'">'+name+'</button>';
     show('House rules','<div class="film-tools">'+btn('house-classic','Classic','text-btn')+btn('house-extended','Extended preset','text-btn')+'</div><h3>Simultaneous ron</h3><div class="film-tools">'+ron.map((name,i)=>toggle('ron'+i,name,(r.ron||0)===i)).join('')+'</div><p>Each winner earns honba. Deposits go to the nearest winner. A winning dealer repeats unless the match ends.</p>'+
+      '<h3>Renhou (Blessing of Man)</h3><div class="film-tools">'+renhou.map((name,i)=>toggle('renhou'+i,name,(r.renhou??0)===i)).join('')+'</div><p>A non-dealer wins by ron before their first draw, without any call or kan. Mangan guarantees at least 8,000 points. Yakuman stacks with other natural yakuman.</p>'+
       Object.entries(toggles).map(([k,[name,note]])=>'<div class="felt-toggle"><div><b>'+name+'</b><p>'+note+'</p></div>'+toggle(k,r[k]?'On':'Off',!!r[k])+'</div>').join('')+btn('house-done','Done','primary'));
     modal.querySelector?.('[data-action="house-'+a+'"]')?.focus();
   }

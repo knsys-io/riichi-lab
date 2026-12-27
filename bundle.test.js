@@ -1089,3 +1089,37 @@ test('portable HTML starts, scores all nine drills and restores saved sessions',
   assert.match(practice("page.innerHTML"),/Play from here/);
   assert.equal(practice("JSON.stringify(saved)"),unchanged);
 });
+
+test('Renhou presets default off independently of first-turn yakuman',()=>{
+  const run=portableHarness().open(()=>0);
+  for(const preset of ['extended','classic']){
+    run("House.handle('renhou2');House.handle('"+preset+"')");
+    assert.equal(run('saved.rules.renhou'),0);
+  }
+});
+test('Renhou selector persists all three modes',()=>{
+  const h=portableHarness(),run=h.open(()=>0);
+  for(const mode of [1,2,0]){
+    run("House.handle('renhou"+mode+"')");
+    assert.equal(h.open(()=>0)('saved.rules.renhou'),mode);
+  }
+});
+test('Renhou legacy rules import unchanged and disabled',()=>{
+  const run=portableHarness().open(()=>0);
+  assert.equal(run('saved.rules={firstTurn:true};Backup.decode(Backup.encode(saved)).data.rules.renhou??0'),0);
+});
+test('Renhou backup enum validation includes matches and recordings',()=>{
+  const {run}=tobiHarness();
+  for(const path of ['rules','match.rules','films[0].hands[0].rules']){
+    for(const value of [-1,3,1.5,true,'1',null]){
+      assert.throws(()=>run('(()=>{const d=structuredClone(saved);d.'+path+'={renhou:'+JSON.stringify(value)+'};Backup.decode(Backup.encode(d))})()'));
+    }
+  }
+  assert.equal(run('saved.rules={renhou:2};Backup.decode(Backup.encode(saved)).data.rules.renhou'),2);
+});
+test('Renhou is available for manual declaration and explained in rules',()=>{
+  const run=portableHarness().open(()=>0);
+  assert.match(run('Dojo.checks()'),/>Renhou</);
+  run("House.handle('open')");
+  assert.match(run('modal.innerHTML'),/Renhou/);
+});

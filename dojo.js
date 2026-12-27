@@ -44,7 +44,7 @@ const Dojo=(()=>{
       s?.valid?'Announce '+method+' with '+s.yaku.map(y=>y.name).join(', ')+'. '+(self?'Keep the draw separate.':'Leave the discard visible until the table verifies your win.'):
         s?'Complete shape, but there is no qualifying yaku.':'The offered tile does not complete this hand. Shape waits · '+Match.waits(ex).map(M.code).join(', ')+'.'];
   }
-  const yakuNames=[...Object.values(Scoring.book).map(x=>x[0]),'Double riichi','Ippatsu','Haitei','Houtei','Chankan','Rinshan kaihou'].sort();
+  const yakuNames=[...Object.values(Scoring.book).map(x=>x[0]),'Double riichi','Ippatsu','Haitei','Houtei','Chankan','Rinshan kaihou','Renhou'].sort();
   function checks(){
     return '<fieldset class="yaku-pick"><legend>Declare every yaku</legend><p>Mark each name once. Count repeated yakuhai in total han. Dora are bonuses.</p>'+yakuNames.map((n,i)=>'<label><input type="checkbox" name="yaku" value="'+i+'">'+n+'</label>').join('')+'</fieldset>';
   }

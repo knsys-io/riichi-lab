@@ -122,6 +122,7 @@ const Scoring = ((m)=>{
     const suits=new Set(all.filter(t=>t<27).map(t=>Math.floor(t/9))).size;
     const honors=all.some(t=>t>=27);
     const values=t=>Number(t===seat)+Number(t===round)+Number(t>=31);
+    const renhou=!tsumo&&!riichi&&!melds.length&&seat!==27?opts.renhou:0;
     const results=[];
     function evaluate(groups,pair,win,kind='normal'){
       const y=[], parts=[];
@@ -183,13 +184,19 @@ const Scoring = ((m)=>{
           if(suits===1&&!honors&&[0,9,18].some(s=>[3,1,1,1,1,1,1,1,3].every((n,i)=>counts[s+i]>=n))) add('gates');
         }
       }
+      const ordinary=y.length>0;
+      if(renhou===1||renhou===2)y.push({id:'renhou',name:'Renhou',han:renhou===2?13:0});
       const yakuman=y.filter(a=>a.han===13).length;
       const bonus=indicators.reduce((v,t)=>v+counts[m.dora(t)],Number(red));
       const valid=y.length>0;
       const sum=parts.reduce((v,f)=>v+f.points,0);
       const rounded=kind==='pairs'?25:Math.ceil(sum/10)*10;
-      const han=yakuman?13*yakuman:y.reduce((v,a)=>v+a.han,0)+(valid?bonus:0);
-      const payment=valid?payments({...opts,han,fu:rounded,dealer:seat===27,tsumo,yakuman}):null;
+      const han=yakuman?13*yakuman:y.reduce((v,a)=>v+a.han,0)+(ordinary?bonus:0);
+      let payment=valid?payments({...opts,han,fu:rounded,dealer:seat===27,tsumo,yakuman}):null;
+      // Price the minimum independently so Renhou never adds han or unlocks dora.
+      if(renhou===1&&(!ordinary||payment.base<2000)){
+        payment=payments({...opts,han:5,fu:0,dealer:false,tsumo:false,yakuman:0});
+      }
       results.push({valid,han,fu:rounded,parts,yaku:yakuman?y.filter(a=>a.han===13):y,bonus,payment,yakuman,
         groups:kind==='normal'?[...groups,[pair,pair]]:kind==='pairs'?m.types.filter(t=>counts[t]===2).map(t=>[t,t]):[all]});
     }

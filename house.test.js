@@ -603,3 +603,56 @@ test('Overlap detection honors red fives and distinguishes edge waits',()=>{
  assert.ok(names('307m').includes('Ryankan'));assert.ok(names('34056p').includes('Nakabukure'));
  assert.ok(!names('12345m').includes('Sanmenchan'));assert.equal(M.modelCode('N'),'4z');
 });
+
+function renClaim(mode=1,n=1){
+  const g=claim(n);g.rules.renhou=mode;g.players[0].river=[20];
+  for(let i=1;i<=n;i++)g.players[i].hand=M.parse('123456m789p12s44z');
+  return g;
+}
+test('Renhou absent and off do not legalize a yakuless ron',()=>{
+  const g=renClaim(0);
+  assert.ok(!G.win(g,1,false).valid);
+  delete g.rules.renhou;assert.ok(!G.win(g,1,false).valid);
+});
+test('Renhou floor does not convert bonus tiles into yaku',()=>{
+  const g=renClaim();g.dead[4]=29;
+  const s=G.win(g,1,false);
+  assert.equal(s.payment.base,2000);assert.equal(s.han,0);
+  assert.equal(s.yaku[0].name,'Renhou');
+});
+test('Renhou floor preserves existing ordinary han',()=>{
+  const g=renClaim();ready(g,1);g.dead[4]=31;
+  const s=G.win(g,1,false);g.rules.renhou=0;
+  assert.equal(s.han,G.win(g,1,false).han);assert.equal(s.payment.base,2000);
+});
+test('Renhou keeps a higher ordinary flush',()=>{
+  const g=renClaim();g.players[1].hand=M.parse('1245678922233s');
+  const s=G.win(g,1,false);g.rules.renhou=0;
+  assert.ok(s.payment.base>2000);assert.deepEqual(s.payment,G.win(g,1,false).payment);
+});
+test('Renhou yakuman excludes ordinary yaku and bonuses',()=>{
+  const g=renClaim(2);ready(g,1);g.dead[4]=19;
+  const s=G.win(g,1,false);
+  assert.deepEqual(s.yaku.map(y=>y.name),['Renhou']);assert.equal(s.han,13);
+});
+test('Renhou stacks with Kokushi only in yakuman mode',()=>{
+  const g=renClaim(2);g.players[1].hand=M.parse('19m19p19s1234567z');
+  g.players[0].river=[g.last.tile=0];
+  assert.equal(G.win(g,1,false).yakuman,2);
+  g.rules.renhou=1;assert.equal(G.win(g,1,false).yakuman,1);
+});
+test('Renhou resolves before pending riichi, with existing honba and pot',()=>{
+  const g=renClaim();g.pending=true;
+  G.resolve(g,null,false,(_,i,a)=>i===1?a.find(x=>x.type==='Ron'):null);
+  assert.deepEqual(g.scores,[15700,34300,25000,25000]);assert.equal(total(g),100000);
+});
+test('Renhou double ron pays deposits once and honba twice',()=>{
+  const g=renClaim(1,2);
+  G.resolve(g,null,false,(_,i,a)=>i<=2?a.find(x=>x.type==='Ron'):null);
+  assert.deepEqual(g.scores,[7400,34300,33300,25000]);assert.equal(total(g),100000);
+});
+test('Renhou triple-ron abort takes precedence',()=>{
+  const g=renClaim(2,3);g.rules.ron=2;
+  G.resolve(g,null,false,(_,i,a)=>a.find(x=>x.type==='Ron'));
+  assert.equal(g.result.aborted,'Triple ron');assert.equal(total(g),100000);
+});

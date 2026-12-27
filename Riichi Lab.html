@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Gjhk9Jj5AfwSKJP6v8Nf6adLZWH1B3ApGxc8Hx8lCWM='; frame-src 'self' file:; connect-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-77CIiCJBEipywh7Yf3ShCWu5cUbLmQFS75jcOYjelPI='; frame-src 'self' file:; connect-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
   <title>Riichi Lab · Training</title>
   <style>*{box-sizing:border-box}
 :root{--ink:#192e2b;--muted:#60736f;--green:#096b58;--line:#e1e7e3;--pale:#e6f5ee;font:15px/1.45 "Segoe UI",system-ui,sans-serif;color:var(--ink);background:#f5f7f5}
@@ -2064,6 +2064,7 @@ const Scoring = ((m)=>{
     const suits=new Set(all.filter(t=>t<27).map(t=>Math.floor(t/9))).size;
     const honors=all.some(t=>t>=27);
     const values=t=>Number(t===seat)+Number(t===round)+Number(t>=31);
+    const renhou=!tsumo&&!riichi&&!melds.length&&seat!==27?opts.renhou:0;
     const results=[];
     function evaluate(groups,pair,win,kind='normal'){
       const y=[], parts=[];
@@ -2125,13 +2126,19 @@ const Scoring = ((m)=>{
           if(suits===1&&!honors&&[0,9,18].some(s=>[3,1,1,1,1,1,1,1,3].every((n,i)=>counts[s+i]>=n))) add('gates');
         }
       }
+      const ordinary=y.length>0;
+      if(renhou===1||renhou===2)y.push({id:'renhou',name:'Renhou',han:renhou===2?13:0});
       const yakuman=y.filter(a=>a.han===13).length;
       const bonus=indicators.reduce((v,t)=>v+counts[m.dora(t)],Number(red));
       const valid=y.length>0;
       const sum=parts.reduce((v,f)=>v+f.points,0);
       const rounded=kind==='pairs'?25:Math.ceil(sum/10)*10;
-      const han=yakuman?13*yakuman:y.reduce((v,a)=>v+a.han,0)+(valid?bonus:0);
-      const payment=valid?payments({...opts,han,fu:rounded,dealer:seat===27,tsumo,yakuman}):null;
+      const han=yakuman?13*yakuman:y.reduce((v,a)=>v+a.han,0)+(ordinary?bonus:0);
+      let payment=valid?payments({...opts,han,fu:rounded,dealer:seat===27,tsumo,yakuman}):null;
+      // Price the minimum independently so Renhou never adds han or unlocks dora.
+      if(renhou===1&&(!ordinary||payment.base<2000)){
+        payment=payments({...opts,han:5,fu:0,dealer:false,tsumo:false,yakuman:0});
+      }
       results.push({valid,han,fu:rounded,parts,yaku:yakuman?y.filter(a=>a.han===13):y,bonus,payment,yakuman,
         groups:kind==='normal'?[...groups,[pair,pair]]:kind==='pairs'?m.types.filter(t=>counts[t]===2).map(t=>[t,t]):[all]});
     }
@@ -6585,6 +6592,15 @@ const Match=((m,sc,decision)=>{
     if(!g.players.every((p,j)=>p.river.length===(seat(g,j)<position?1:0)))return null;
     return i===dealer(g)?'tenhou':'chiihou';
   }
+  function renhouEligibility(g,i,tsumo){
+    const mode=g.rules?.renhou;
+    if((mode!==1&&mode!==2)||tsumo||g.phase!=='react'||g.last?.from!==g.turn||
+       i===dealer(g)||g.players[i].riichi||g.called||g.rob||g.kans||g.replacement||!untouched(g))return 0;
+    // The current discard is already in the river. Only later seats have yet to draw.
+    const from=seat(g,g.turn);
+    if(seat(g,i)<=from||g.players[g.turn].river[0]!==g.last.tile)return 0;
+    return g.players.every((p,j)=>p.river.length===(seat(g,j)<=from?1:0))?mode:0;
+  }
   function win(g,i,tsumo,settle=false){
     const p=g.players[i], hand=tsumo?p.hand:p.hand.concat(g.last.tile);
     if(tsumo&&g.called)return null;
@@ -6597,7 +6613,7 @@ const Match=((m,sc,decision)=>{
     else if(!g.wall.length&&!g.replacement)events.push(tsumo?'Haitei':'Houtei');
     const ura=p.riichi&&settle?g.dead.slice(9,10+g.kans):[];
     const r=sc.score({hand,melds:p.melds,concealedKans:p.concealedKans,seat:27+seat(g,i),round:27+Math.floor(g.round/4),
-      indicators:indicators(g).concat(ura),tsumo,riichi:p.riichi,doubleRiichi:!!p.double,kiriage:!!g.rules?.kiriage,honba:g.honba,sticks:g.sticks,events,firstTurnYakuman:firstTurnYakuman(g,i,tsumo)});
+      indicators:indicators(g).concat(ura),tsumo,riichi:p.riichi,doubleRiichi:!!p.double,kiriage:!!g.rules?.kiriage,honba:g.honba,sticks:g.sticks,events,renhou:renhouEligibility(g,i,tsumo),firstTurnYakuman:firstTurnYakuman(g,i,tsumo)});
     if(!r)return null;
     r.ura=ura;
     r.blocked=!tsumo&&(p.temporary||p.locked||waits(p).some(t=>p.river.some(x=>m.base(x)===t)));
@@ -7092,7 +7108,7 @@ const Match=((m,sc,decision)=>{
     }
     discard(g,r.tile,declare,rows);
   }
-  return {firstTurnYakuman,nine,abort,names,roster,winds,levels,styles,profiles,readTable,botPlan,styleOf,styleRank,create,practice,deal,order,dealer,title,seat,indicators,publicState,analyze,waits,win,discard,canRiichiAnkan,kanOptions,kan,reactions,callAdvice,resolve,finish,next,bot,reviewMove};
+  return {renhouEligibility,firstTurnYakuman,nine,abort,names,roster,winds,levels,styles,profiles,readTable,botPlan,styleOf,styleRank,create,practice,deal,order,dealer,title,seat,indicators,publicState,analyze,waits,win,discard,canRiichiAnkan,kanOptions,kan,reactions,callAdvice,resolve,finish,next,bot,reviewMove};
 })(typeof module==='undefined'?Mahjong:require('./engine'),typeof module==='undefined'?Scoring:require('./score'),typeof module==='undefined'?Decision:require('./decision'));
 if(typeof module!=='undefined')module.exports=Match;
 
@@ -7698,6 +7714,7 @@ const Backup=(()=>{
     if(d.mastery)for(const k of ['speed','defense','value','reach','call','score','final'])ok(Array.isArray(d.mastery[k]?.last));
     for(const r of d.results||[])ok(Array.isArray(r.errors)&&['efficient','pressure','reach'].every(k=>Array.isArray(r[k])));
     const validRules=rules=>rules===undefined||(record(rules)&&
+      (rules.renhou===undefined||[0,1,2].includes(rules.renhou))&&
       (rules.tobi===undefined||typeof rules.tobi==='boolean'));
     const validSeats=a=>a===undefined||(list(a,i=>Number.isInteger(i)&&i>=0&&i<4)&&new Set(a).size===a.length);
     ok(validRules(d.rules));
@@ -8010,7 +8027,7 @@ const Dojo=(()=>{
       s?.valid?'Announce '+method+' with '+s.yaku.map(y=>y.name).join(', ')+'. '+(self?'Keep the draw separate.':'Leave the discard visible until the table verifies your win.'):
         s?'Complete shape, but there is no qualifying yaku.':'The offered tile does not complete this hand. Shape waits · '+Match.waits(ex).map(M.code).join(', ')+'.'];
   }
-  const yakuNames=[...Object.values(Scoring.book).map(x=>x[0]),'Double riichi','Ippatsu','Haitei','Houtei','Chankan','Rinshan kaihou'].sort();
+  const yakuNames=[...Object.values(Scoring.book).map(x=>x[0]),'Double riichi','Ippatsu','Haitei','Houtei','Chankan','Rinshan kaihou','Renhou'].sort();
   function checks(){
     return '<fieldset class="yaku-pick"><legend>Declare every yaku</legend><p>Mark each name once. Count repeated yakuhai in total han. Dora are bonuses.</p>'+yakuNames.map((n,i)=>'<label><input type="checkbox" name="yaku" value="'+i+'">'+n+'</label>').join('')+'</fieldset>';
   }
@@ -8538,23 +8555,26 @@ const House=(()=>{
     west:['West extension','East–South only. If nobody reaches 30,000 on rotation, play West until someone qualifies or West 4 rotates.'],
     kiriage:['Kiriage mangan','Round 4 han 30 fu and 3 han 60 fu up to mangan.']
   };
+  const renhou=['Off','Mangan','Yakuman'];
   const ron=['Nearest winner','Double and triple ron','Double ron · Abort triple'];
   function panel(){
     const rules=saved.rules||{};
-    return '<section class="panel block dojo-settings"><div class="section-title"><h2>House rules</h2>'+btn('house-open','Customize','text-btn')+'</div><p>'+ron[rules.ron||0]+' · '+(Object.keys(toggles).filter(k=>rules[k]).map(k=>toggles[k][0]).join(' · ')||'Classic defaults')+'</p><small>Applies to new regular matches. Ranked and challenge tables keep their fixed rules.</small></section>';
+    return '<section class="panel block dojo-settings"><div class="section-title"><h2>House rules</h2>'+btn('house-open','Customize','text-btn')+'</div><p>'+ron[rules.ron||0]+(rules.renhou?' / Renhou '+renhou[rules.renhou]:'')+' · '+(Object.keys(toggles).filter(k=>rules[k]).map(k=>toggles[k][0]).join(' · ')||'Classic defaults')+'</p><small>Applies to new regular matches. Ranked and challenge tables keep their fixed rules.</small></section>';
   }
   function handle(a){
     if(saved.match)return;
-    if(a==='classic')saved.rules={};
-    if(a==='extended')saved.rules={...Object.fromEntries(Object.keys(toggles).map(k=>[k,true])),ron:2};
+    if(a==='classic')saved.rules={renhou:0};
+    if(a==='extended')saved.rules={...Object.fromEntries(Object.keys(toggles).map(k=>[k,true])),ron:2,renhou:0};
     const r=saved.rules??={};
     if(Object.hasOwn(toggles,a))r[a]=!r[a];
+    if(/^renhou[012]$/.test(a))r.renhou=Number(a.at(-1));
     if(/^ron[012]$/.test(a))r.ron=Number(a.at(-1));
     persist();
     if(a==='done'){modal.close();return Play.open();}
     if(a!=='open')Play.open();
     const toggle=(id,name,on)=>'<button data-action="house-'+id+'" aria-pressed="'+on+'" class="'+(on?'primary':'text-btn')+'">'+name+'</button>';
     show('House rules','<div class="film-tools">'+btn('house-classic','Classic','text-btn')+btn('house-extended','Extended preset','text-btn')+'</div><h3>Simultaneous ron</h3><div class="film-tools">'+ron.map((name,i)=>toggle('ron'+i,name,(r.ron||0)===i)).join('')+'</div><p>Each winner earns honba. Deposits go to the nearest winner. A winning dealer repeats unless the match ends.</p>'+
+      '<h3>Renhou (Blessing of Man)</h3><div class="film-tools">'+renhou.map((name,i)=>toggle('renhou'+i,name,(r.renhou??0)===i)).join('')+'</div><p>A non-dealer wins by ron before their first draw, without any call or kan. Mangan guarantees at least 8,000 points. Yakuman stacks with other natural yakuman.</p>'+
       Object.entries(toggles).map(([k,[name,note]])=>'<div class="felt-toggle"><div><b>'+name+'</b><p>'+note+'</p></div>'+toggle(k,r[k]?'On':'Off',!!r[k])+'</div>').join('')+btn('house-done','Done','primary'));
     modal.querySelector?.('[data-action="house-'+a+'"]')?.focus();
   }
@@ -9503,7 +9523,7 @@ const Play=(()=>{
     ['Making a kan','A kan is four identical tiles. Declare it, reveal the group and take a replacement from the dead wall. Move the last live tile into the dead wall. This table reveals the new indicator immediately. An added kan can be robbed for ron. Only Kokushi Musou can rob a concealed kan. A robbed kan gives no new indicator or replacement draw.'],
     ['Declaring riichi','With a closed ready hand, say riichi, discard sideways and put out a 1,000-point stick once the discard passes. On later turns discard the drawn tile unless you win. A call interrupts the one-turn ippatsu bonus. Only a riichi winner checks hidden indicators.'],
     ['Finishing','Say ron on a winning discard or tsumo on your own draw. Reveal the hand, identify the yaku, count han and fu, then announce payments. At an exhaustive draw, show ready hands. Resolve payments and counters before moving the dealer marker.'],
-    ['Rules at this table','Four players start at 25,000. Open tanyao, optional red fives (one per suit, worth one extra han each), nearest winner and no kiriage by default. After riichi, a concealed kan requires drawing the fourth copy of a fixed triplet and keeping all waits and hand interpretations. Customize abortive draws, multiple ron, double riichi, nagashi mangan, liability and match endings under House rules. With First-turn yakuman enabled, the dealer can win Tenhou on the initial deal. Other players can win Chiihou on their first draw. Any call or kan ends eligibility. With Tobi enabled, the match ends if anyone finishes a hand below 0 points. Exactly 0 is allowed. The dealer repeats after winning or drawing ready. Final leftover sticks go to first place. Ties favor earlier initial seats. Confirm house rules before playing in person.']
+    ['Rules at this table','Four players start at 25,000. Open tanyao, optional red fives (one per suit, worth one extra han each), nearest winner and no kiriage by default. After riichi, a concealed kan requires drawing the fourth copy of a fixed triplet and keeping all waits and hand interpretations. Customize abortive draws, multiple ron, double riichi, nagashi mangan, liability and match endings under House rules. With First-turn yakuman enabled, the dealer can win Tenhou on the initial deal. Other players can win Chiihou on their first draw. Any call or kan ends eligibility. Renhou is a separate option for non-dealers winning by ron before their first draw without any call or kan. Mangan sets a minimum without adding han. Yakuman stacks with natural yakuman. With Tobi enabled, the match ends if anyone finishes a hand below 0 points. Exactly 0 is allowed. The dealer repeats after winning or drawing ready. Final leftover sticks go to first place. Ties favor earlier initial seats. Confirm house rules before playing in person.']
   ];
   function lesson(){
     show('At a real table','<div class="guide">'+topics.map(([a,b],i)=>'<h3>'+(i+1)+'. '+a+'</h3><p>'+b+'</p>').join('')+'</div>');
@@ -9654,8 +9674,8 @@ const Play=(()=>{
       <div class="felt sample">${s.groups.map(a=>'<span>'+tiles(a)+'</span>').join('')}</div>
       ${p.melds.length?'<p>Declared groups · '+p.melds.map((a,j)=>format(a)+(p.concealedKans.includes(j)?' (concealed)':' (open)')).join(', ')+'</p>':''}
       <h3>1. Find the yaku · ${s.yakuman?s.yakuman+'× yakuman':s.han+' han'}</h3>
-      ${s.yaku.map(y=>line(y.name,y.han===13?'Yakuman':y.han+' han')).join('')}
-      ${!s.yakuman?line('Dora including hidden indicators',(s.bonus-(s.red||0))+' han')+(s.red?line('Red fives',s.red+' han'):''):''}
+      ${s.yaku.map(y=>line(y.name,y.han===13?'Yakuman':y.id==='renhou'?'Mangan minimum':y.han+' han')).join('')}
+      ${!s.yakuman&&s.han?line('Dora including hidden indicators',(s.bonus-(s.red||0))+' han')+(s.red?line('Red fives',s.red+' han'):''):''}
       <p>Indicators · ${format(G.indicators(g))}${s.ura.length?' · Ura '+format(s.ura):''} → Bonus tiles ${format(G.indicators(g).concat(s.ura).map(M.dora))}</p>
       ${s.yakuman?'<p>Yakuman skips the ordinary fu calculation.</p>':`<h3>2. Count the fu · ${s.fu}</h3>
         ${s.parts.map(a=>line(a.reason,'+'+a.points)).join('')}
@@ -9901,6 +9921,7 @@ const Terms = ((book)=>{
     const access=!open?'closed only':open===closed?'open or closed':open+' han when open';
     define(name,description+' '+value+', '+access+'.');
   }
+  define('Renhou','Blessing of Man. A non-dealer wins by ron before their first draw, before any call or kan. House rules can award a mangan minimum or one stackable yakuman.','Blessing of Man');
   define('Tobi','Bankruptcy cutoff. If enabled, the match ends when any player has fewer than 0 points after all hand payments. Exactly 0 is safe.','Bankruptcy');
   define('First-turn yakuman','Optional rule for Tenhou and Chiihou. Win on the initial deal as dealer or your first draw as a non-dealer. A chi, pon or kan interrupts the opening turns. Riichi alone does not.');
   define('Tenpai','Ready hand. One more tile can complete your hand. You still need a yaku to win.','tempai');
