@@ -1223,3 +1223,74 @@ test('Payment steps archives are isolated by profile',()=>{
   other("window.location={reload(){}};Profiles.handle('switch0')");
   assert.equal(h.open(()=>0)('saved.films.at(-1).hands[0].settlement.awards[0].total'),96000);
 });
+
+const {execFileSync,spawnSync}=require('node:child_process');
+const path=require('node:path');
+const {generate}=require('./build');
+const {checkTree,checkTests}=require('./verify');
+
+function releaseFixture(t){
+  const dir=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'riichi-build-'));
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  const file=name=>path.join(dir,name);
+  fs.copyFileSync(path.join(__dirname,'build.js'),file('build.js'));
+  for(const name of ['hills.svg','summit.svg'])fs.writeFileSync(file(name),'<svg/>');
+  fs.writeFileSync(file('index.html'),'<body>\r\n<script defer src="demo.js"></script>\r\n</body>');
+  fs.writeFileSync(file('demo.js'),'const demo=1;\r\n');
+  const target=file('Riichi Lab.html');
+  const check=()=>spawnSync(process.execPath,['build.js','--check'],{cwd:dir,encoding:'utf8'});
+  return {dir,file,target,check};
+}
+
+test('Release bundle matches modular source byte for byte',()=>{
+  assert.ok(generate().equals(fs.readFileSync(path.join(__dirname,'Riichi Lab.html'))));
+});
+test('Release check rejects CRLF-only drift',t=>{
+  const {dir,target,check}=releaseFixture(t);
+  fs.writeFileSync(target,generate(dir).toString().replace(/\n/g,'\r\n'));
+  const result=check();
+  assert.match(result.stderr,/differs/);
+  assert.equal(result.status,1);
+});
+test('Release check catches a stale, internally consistent inline script',t=>{
+  const {dir,target,file,check}=releaseFixture(t);
+  fs.writeFileSync(target,generate(dir));
+  fs.writeFileSync(file('demo.js'),'const demo=2;');
+  assert.equal(check().status,1);
+});
+test('Release check never creates, repairs or rewrites its target',t=>{
+  const {dir,target,check}=releaseFixture(t);
+  assert.equal(check().status,1);assert.ok(!fs.existsSync(target));
+  for(const [bytes,status] of [[generate(dir),0],[Buffer.from('stale'),1]]){
+    fs.writeFileSync(target,bytes);
+    fs.utimesSync(target,1,1);
+    const time=fs.statSync(target).mtimeMs;
+    assert.equal(check().status,status);
+    assert.equal(fs.statSync(target).mtimeMs,time);
+    assert.ok(fs.readFileSync(target).equals(bytes));
+  }
+});
+test('Release gate requires a complete nonempty structured pass',()=>{
+  const counts={tests:2,passed:2,failed:0,skipped:0,cancelled:0,todo:0};
+  assert.equal(checkTests({success:true,counts}),2);
+  for(const change of [{tests:0,passed:0},{passed:1},{failed:1},{skipped:1},{cancelled:1},{todo:1}]){
+    assert.throws(()=>checkTests({success:true,counts:{...counts,...change}}));
+  }
+  assert.throws(()=>checkTests({success:false,counts}));
+  assert.throws(()=>checkTests());
+});
+test('Release tree gate accepts ignored artifacts and rejects untracked and staged files',t=>{
+  const dir=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'riichi-git-'));
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  const file=name=>path.join(dir,name);
+  const git=(...args)=>execFileSync('git',['-c','core.autocrlf=false',...args],{cwd:dir});
+  git('init','--quiet');
+  fs.copyFileSync(path.join(__dirname,'.gitignore'),file('.git/info/exclude'));
+  fs.mkdirSync(file('tmp'));
+  for(const name of ['tmp/log','validation.json','disagreements.csv'])fs.writeFileSync(file(name),'ignored');
+  checkTree(dir);
+  fs.writeFileSync(file('change.txt'),'change\n');
+  assert.throws(()=>checkTree(dir),/dirty/);
+  git('add','change.txt');
+  assert.throws(()=>checkTree(dir),/dirty/);
+});
