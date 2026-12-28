@@ -13,11 +13,18 @@ function checkTree(root){
   if(changes)throw Error('Working tree is dirty. Review git status.\n'+changes);
 }
 
+function progressLine(data,completed){
+  const c=data.counts;
+  return 'File '+completed+' | '+require('node:path').basename(data.file)+' | '+c.passed+'/'+c.tests+' passed';
+}
+
 function checkTests(summary){
   const c=summary?.counts;
-  if(!summary?.success||!Number.isSafeInteger(c?.tests)||c.tests<=0||c.passed!==c.tests||
+  if(!c)throw Error('Missing aggregate test summary. Run node --test to diagnose the test runner.');
+  if(!summary.success||!Number.isSafeInteger(c?.tests)||c.tests<=0||c.passed!==c.tests||
      ['failed','cancelled','skipped','todo'].some(k=>c[k]!==0)){
-    throw Error('Test gate failed: '+JSON.stringify(c??'missing aggregate result'));
+    throw Error('Test gate failed: '+c.passed+'/'+c.tests+' passed, '+
+      ['failed','skipped','cancelled','todo'].map(k=>k+'='+c[k]).join(', ')+'. Run node --test for details.');
   }
   return c.tests;
 }
@@ -30,12 +37,18 @@ async function verify(){
   checkTree(__dirname);
   execFileSync(process.execPath,['build.js','--check'],{stdio:'inherit'});
   console.log('Running full test suite...');
-  let summary;
-  for await(const {type,data} of run()){
-    if(type==='test:fail')console.error(data.name,data.details.error);
-    // Node emits a summary for each file and one for the complete run.
-    if(type==='test:summary'&&!data.file)summary=data;
-  }
+  let summary,completed=0;
+  const started=Date.now();
+  const progress=setInterval(()=>console.log('Still testing | '+completed+' files complete | '+
+    Math.round((Date.now()-started)/1000)+'s elapsed'),30000);
+  try{
+    for await(const {type,data} of run()){
+      if(type==='test:fail')console.error('FAIL',data.file||'',data.name,data.details?.error);
+      if(type!=='test:summary')continue;
+      if(data.file)console.log(progressLine(data,++completed));
+      else summary=data;
+    }
+  }finally{clearInterval(progress);}
   const total=checkTests(summary);
   console.log(total+'/'+total+' passed. No failed, skipped, cancelled or TODO tests.');
   checkTree(__dirname);
@@ -44,7 +57,7 @@ async function verify(){
   console.log('Git diff checks passed. Working tree clean. Release ready.');
 }
 
-module.exports={checkTree,checkTests};
+module.exports={checkTree,checkTests,progressLine};
 if(require.main===module)verify().catch(e=>{
   console.error(e.message);
   process.exitCode=1;

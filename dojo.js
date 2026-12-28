@@ -273,7 +273,10 @@ const Dojo=(()=>{
     const d=draft();
     return d?'<section class="panel resume score-resume"><strong>'+advanced[d.group][0]+' &middot; Exercise '+(d.index+1)+'</strong>'+act('continueScore','Resume scoring','primary')+'</section>':'';
   }
-  function scoreExercise(group,index,values=[]){
+  let replacement;
+  function scoreExercise(group,index,replace=false){
+    const existing=draft();
+    if(index===undefined&&existing?.group===group)index=existing.index;
     const [name,count]=advanced[group];
     if(index===undefined){
       const history=saved.history.score||[];
@@ -284,6 +287,15 @@ const Dojo=(()=>{
         if(age<0)break;
       }
     }
+    const same=existing?.group===group&&existing.index===index;
+    if(existing&&!same&&!replace){
+      replacement={group,index};
+      return show('Replace unfinished exercise?',
+        '<p>Your '+advanced[existing.group][0]+' exercise and any typed amounts will be lost if you start '+name+'.</p>'+
+        '<div class="film-tools">'+btn('close','Keep draft','text-btn')+act('replaceScore','Replace draft','primary')+'</div>');
+    }
+    replacement=null;
+    const values=same?existing.values:[];
     const q=scoringCase(group,index);
     current={group,index,q};
     go('home',false);
@@ -351,9 +363,14 @@ const Dojo=(()=>{
     page.innerHTML='<div class="title"><h1>'+modes[mode]+'</h1>'+act('home','All table drills')+'</div><section class="panel block session"><h2>'+prompt+'</h2>'+body+'<div id="dojo-answers" class="film-tools">'+current.choices.map((v,i)=>act('pick'+i,v,'primary')).join('')+'</div><div id="dojo-feedback" aria-live="polite"></div></section>';
   }
   function handle(a){
+    if(a==='replaceScore'){
+      if(!replacement||!modal.open||!modal.innerHTML.includes('dojo-replaceScore'))return;
+      modal.close();
+      return scoreExercise(replacement.group,replacement.index,true);
+    }
     if(a==='continueScore'){
       const d=draft();
-      if(d)return scoreExercise(d.group,d.index,d.values);
+      if(d)return scoreExercise(d.group,d.index);
       return home();
     }
     if(a==='submitScore'||a==='revealScore')return finishScore(a==='revealScore');

@@ -89,9 +89,14 @@ const Replay=(()=>{
     if(quizzes.length)actions.push({date:quizzes[0].due||'',action:saved.paused?.kind==='review'?'resume':'start-review',label:'Review questions ('+quizzes.length+')'});
     actions.sort((a,b)=>a.date.localeCompare(b.date));
     if(!personal?.finished)actions.push({action:'start-personal',label:personal?'Resume daily set':'Start daily set'});
-    const reason=top?Report.concepts[top.k][0]+' in '+top.hands+' of your last '+plan.hands+(plan.hands===1?' hand':' hands'):'Balanced practice';
-    const names=[...new Set(personal?.deck.map(q=>q.topic)||plan.topics)].map(titleOf);
-    const detail=personal?.finished?'Daily set complete':'Five questions &middot; '+names.join(', ');
+    const topics=personal?.deck.map(q=>q.topic)||plan.topics;
+    const changed=topics.length!==plan.topics.length||topics.some((t,i)=>t!==plan.topics[i]);
+    let reason='Balanced practice';
+    if(personal?.finished)reason='Daily practice';
+    else if(changed)reason='Your saved daily set';
+    else if(top)reason=Report.concepts[top.k][0]+' in '+top.hands+' of your last '+plan.hands+(plan.hands===1?' hand':' hands');
+    const names=[...new Set(topics)].map(titleOf);
+    const detail=personal?.finished?'Daily set complete':(topics.length===5?'Five questions':topics.length+' questions')+' &middot; '+names.join(', ');
     return '<section class="resume panel review-banner"><div><strong>Today\'s training</strong><p>'+reason+'</p><p>'+detail+'</p></div>'+
       '<div class="film-tools">'+actions.map(({action,label},i)=>btn(action,label,i?'text-btn':'primary')).join('')+'</div></section>';
   }

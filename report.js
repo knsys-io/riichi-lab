@@ -58,6 +58,10 @@ const Report=(()=>{
     return [['all','All mistakes'],['critical','Critical'],...Object.entries(concepts)
       .filter(([key])=>topics.has(key)).map(([key,[name]])=>[key,name])];
   }
+  function mistakeKeys(h){
+    if(Array.isArray(h.concepts)&&h.concepts.length)return h.concepts;
+    return Array.isArray(h.errors)?h.errors.map(level=>concept({level})):[];
+  }
   // Results count hands. Queue entries only tell us whether a mastered
   // concept has become active again, never how often it occurred.
   function training(data,limit=30){
@@ -67,11 +71,11 @@ const Report=(()=>{
     for(const h of data.results||[])hands.set(h.recordId??h,h);
     const recent=[...hands.values()].slice(-limit);
     recent.forEach((h,index)=>{
-      const errors=h.errors||[];
-      const keys=h.concepts?.length?h.concepts:errors.map(level=>concept({level}));
-      if(!keys.length && !h.concepts){
+      const errors=Array.isArray(h.errors)?h.errors:[];
+      const keys=mistakeKeys(h);
+      if(!keys.length&&!Array.isArray(h.concepts)){
         for(const [field,k] of [['pressure','defense'],['efficient','speed'],['reach','reach'],['calls','call']]){
-          const [right,total]=h[field]||[];
+          const [right,total]=Array.isArray(h[field])?h[field]:[];
           if(right<total)keys.push(k);
         }
       }
@@ -96,7 +100,7 @@ const Report=(()=>{
   function history(data,limit){
     const list=data.slice(-limit),counts={};
     for(const h of list){
-      const keys=h.concepts||h.errors.map(level=>concept({level}));
+      const keys=mistakeKeys(h);
       for(const k of new Set(keys)){
         if(!Object.hasOwn(concepts,k))continue;
         const entry=counts[k]??={k,hands:0,flags:0};
@@ -107,10 +111,10 @@ const Report=(()=>{
     const size=Math.max(1,Math.ceil(list.length/10));
     for(let i=0;i<list.length;i+=size){
       const items=list.slice(i,i+size);
-      bands.push({start:i+1,end:i+items.length,rate:items.filter(h=>!h.errors.length).length/items.length});
+      bands.push({start:i+1,end:i+items.length,rate:items.filter(h=>!h.errors?.length).length/items.length});
     }
     const span=Math.floor(list.length/2);
-    const clean=a=>a.filter(h=>!h.errors.length).length/a.length;
+    const clean=a=>a.filter(h=>!h.errors?.length).length/a.length;
     const change=span?Math.round(100*(clean(list.slice(-span))-clean(list.slice(0,span)))):null;
     return {hands:list.length,span,change,bands,counts:Object.values(counts).sort((a,b)=>b.hands-a.hands||b.flags-a.flags)};
   }

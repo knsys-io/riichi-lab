@@ -1370,13 +1370,13 @@ test('dojo conceals transfers in all markup and reveal gives no credit',()=>{
   for(const a of ['win','furiten','manners','read','suit','fold','ren','units','pao'])assert.ok(run('page.innerHTML').includes('dojo-'+a));
   for(const [group,size] of [['ren',8],['units',8],['pao',5]]){
     for(let index=0;index<size;index++){
-      const markup=run("Dojo.handle('"+group+"_"+index+"');page.innerHTML");
+      const markup=run("Dojo.clearDraft();Dojo.handle('"+group+"_"+index+"');page.innerHTML");
       const why=run("Dojo.scoringCase('"+group+"',"+index+").why");
       assert.ok(!markup.includes(why));
       assert.doesNotMatch(markup,/payment-steps|Why this fails|data-answer|\b(?:8,?000|32,?000|64,?600|97,?600)\b/);
     }
   }
-  run("Dojo.handle('pao_3')");
+  run("Dojo.clearDraft();Dojo.handle('pao_3')");
   assert.doesNotMatch(run('page.innerHTML'),/32,?000|64,?600|97,?600|Why this fails|payment-steps|liable portion/);
   const before=run('JSON.stringify(saved)');
   run("Dojo.handle('revealScore');Dojo.handle('submitScore')");
@@ -1496,4 +1496,88 @@ test('polish storage failure leaves manual scoring usable',()=>{
   const run=portableHarness().open();
   run("sessionStorage.setItem=()=>{throw Error('blocked')};Dojo.handle('units_0');$('dojo-field0').value='2';Dojo.handle('submitScore')");
   assert.equal(run('saved.dojo.score.join()'),'true');
+});
+
+test('patch rejects malformed dojo histories but accepts legacy omissions',()=>{
+  const run=portableHarness().open();
+  for(const dojo of [[],{score:{}},{score:[1]},{win:[null]}]){
+    assert.throws(()=>run('Backup.decode(Backup.encode({...saved,dojo:'+JSON.stringify(dojo)+'}))'),/Invalid Riichi Lab backup/);
+  }
+  run("Backup.decode(Backup.encode({...saved,dojo:undefined}))");
+});
+test('patch validates optional mistake categories and error labels',()=>{
+  const run=portableHarness().open();
+  run("const row={errors:['Shape'],efficient:[0,1],pressure:[0,0],reach:[0,0]}");
+  for(const change of [{concepts:'shape'},{concepts:['bogus']},{concepts:[{}]},{errors:[3]},{calls:{}}]){
+    assert.throws(()=>run('Backup.decode(Backup.encode({...saved,results:[Object.assign({},row,'+JSON.stringify(change)+')]}))'),/Invalid Riichi Lab backup/);
+  }
+  run("Backup.decode(Backup.encode({...saved,results:[row]}))");
+});
+test('patch reports fall back to legacy levels on malformed concept keys',()=>{
+  const run=portableHarness().open();
+  run("const malformedRows=[{concepts:'shape',errors:['Risky push']}]");
+  assert.equal(run("Report.training({results:malformedRows}).ranked[0].k"),'defense');
+  assert.equal(run("Report.history(malformedRows,30).counts[0].k"),'defense');
+});
+test('patch rejects invalid match retry schedules and identifiers',()=>{
+  const {run}=retryFixture();
+  for(const change of [{due:'2026-02-30'},{due:3},{stage:5},{stage:-1},{stage:0.5},{id:''},{recordId:[]}]){
+    assert.throws(()=>run('Backup.decode(Backup.encode({...saved,redo:[Object.assign({},item,'+JSON.stringify(change)+')]}))'),/Invalid Riichi Lab backup/);
+  }
+  run("delete item.recordId;Backup.decode(Backup.encode(saved))");
+});
+test('patch accepts unscheduled legacy quiz mistakes but rejects invalid metadata',()=>{
+  const run=portableHarness().open();
+  run("start('rules');saved.missed=[session.deck[0]];Backup.decode(Backup.encode(saved))");
+  for(const change of [{due:'soon'},{stage:'1'},{stage:9}]){
+    assert.throws(()=>run('Backup.decode(Backup.encode({...saved,missed:[Object.assign({},saved.missed[0],'+JSON.stringify(change)+')]}))'),/Invalid Riichi Lab backup/);
+  }
+});
+test('patch validates concept mastery counters',()=>{
+  const run=portableHarness().open();
+  for(const log of [{shape:{mastered:-1}},{speed:[]},{other:{attempts:2}},{call:{right:'1'}}]){
+    assert.throws(()=>run('Backup.decode(Backup.encode({...saved,conceptPractice:'+JSON.stringify(log)+'}))'),/Invalid Riichi Lab backup/);
+  }
+  run("Backup.decode(Backup.encode({...saved,conceptPractice:{speed:{attempts:3,mastered:1}}}))");
+});
+test('patch unfinished set keeps its actual topics after focus changes',()=>{
+  const run=portableHarness().open();
+  run("saved.results=[{errors:['Risky push']}];start('personal');saved.results=[{errors:['Shape']}]");
+  assert.doesNotMatch(run('Replay.daily()'),/Block shape/);
+  assert.match(run('Replay.daily()'),/Defense.*Resume daily set/);
+});
+test('patch next day uses current recommendations',()=>{
+  const run=portableHarness().open();
+  run("saved.results=[{errors:['Risky push']}];start('personal');saved.personal.day='2000-01-01';saved.results=[{errors:['Shape']}]");
+  assert.match(run('Replay.daily()'),/Block shape.*Start daily set/);
+});
+test('patch reselecting the same scoring exercise resumes values',()=>{
+  const run=portableHarness().open();scoreDraft(run);
+  run("Dojo.handle('home');Dojo.handle('pao_3')");
+  assert.equal(run("$('dojo-field1').value"),'123');
+});
+test('patch cancelling a category change retains draft through reload',()=>{
+  const {open}=portableHarness(),run=open();scoreDraft(run);
+  run("Dojo.handle('home');Dojo.handle('ren')");
+  assert.match(run('modal.innerHTML'),/Replace draft/);
+  run('modal.close()');
+  assert.equal(open()("Dojo.handle('continueScore');$('dojo-field1').value"),'123');
+});
+test('patch confirmed replacement opens only requested prompt without credit',()=>{
+  const {open}=portableHarness(),run=open();scoreDraft(run);
+  run("Dojo.handle('home');Dojo.handle('units');click('replaceScore','dojo')");
+  assert.match(run('page.innerHTML'),/Double yakuman/);
+  assert.doesNotMatch(run('page.innerHTML'),/payment-steps|Why this fails/);
+  assert.match(open()('Dojo.resumeCard()'),/Double yakuman/);
+  assert.equal(run('saved.dojo?.score'),undefined);
+});
+test('patch verification progress names completed files',()=>{
+  const {progressLine}=require('./verify');
+  assert.match(progressLine({file:'bundle.test.js',counts:{passed:4,tests:5}},3),/3.*bundle.test.js.*4\/5/);
+});
+test('patch verification names nonpassing counts',()=>{
+  assert.throws(()=>checkTests({success:false,counts:{tests:5,passed:2,failed:1,skipped:1,cancelled:0,todo:1}}),/2\/5.*failed=1.*skipped=1.*todo=1/);
+});
+test('patch missing aggregate explains which step to rerun',()=>{
+  assert.throws(()=>checkTests(),/aggregate.*node --test/);
 });

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-/OfMwmsHjZjqD+bUrgkkw7VP4m0hU2RJdQ0GB8MIk8c='; frame-src 'self' file:; connect-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-N27YZHW95n/5/TheT8smiFLwYGrBNoIY9cl2l3bIbPM='; frame-src 'self' file:; connect-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
   <title>Riichi Lab · Training</title>
   <style>*{box-sizing:border-box}
 :root{--ink:#192e2b;--muted:#60736f;--green:#096b58;--line:#e1e7e3;--pale:#e6f5ee;font:15px/1.45 "Segoe UI",system-ui,sans-serif;color:var(--ink);background:#f5f7f5}
@@ -5544,6 +5544,10 @@ const Report=(()=>{
     return [['all','All mistakes'],['critical','Critical'],...Object.entries(concepts)
       .filter(([key])=>topics.has(key)).map(([key,[name]])=>[key,name])];
   }
+  function mistakeKeys(h){
+    if(Array.isArray(h.concepts)&&h.concepts.length)return h.concepts;
+    return Array.isArray(h.errors)?h.errors.map(level=>concept({level})):[];
+  }
   // Results count hands. Queue entries only tell us whether a mastered
   // concept has become active again, never how often it occurred.
   function training(data,limit=30){
@@ -5553,11 +5557,11 @@ const Report=(()=>{
     for(const h of data.results||[])hands.set(h.recordId??h,h);
     const recent=[...hands.values()].slice(-limit);
     recent.forEach((h,index)=>{
-      const errors=h.errors||[];
-      const keys=h.concepts?.length?h.concepts:errors.map(level=>concept({level}));
-      if(!keys.length && !h.concepts){
+      const errors=Array.isArray(h.errors)?h.errors:[];
+      const keys=mistakeKeys(h);
+      if(!keys.length&&!Array.isArray(h.concepts)){
         for(const [field,k] of [['pressure','defense'],['efficient','speed'],['reach','reach'],['calls','call']]){
-          const [right,total]=h[field]||[];
+          const [right,total]=Array.isArray(h[field])?h[field]:[];
           if(right<total)keys.push(k);
         }
       }
@@ -5582,7 +5586,7 @@ const Report=(()=>{
   function history(data,limit){
     const list=data.slice(-limit),counts={};
     for(const h of list){
-      const keys=h.concepts||h.errors.map(level=>concept({level}));
+      const keys=mistakeKeys(h);
       for(const k of new Set(keys)){
         if(!Object.hasOwn(concepts,k))continue;
         const entry=counts[k]??={k,hands:0,flags:0};
@@ -5593,10 +5597,10 @@ const Report=(()=>{
     const size=Math.max(1,Math.ceil(list.length/10));
     for(let i=0;i<list.length;i+=size){
       const items=list.slice(i,i+size);
-      bands.push({start:i+1,end:i+items.length,rate:items.filter(h=>!h.errors.length).length/items.length});
+      bands.push({start:i+1,end:i+items.length,rate:items.filter(h=>!h.errors?.length).length/items.length});
     }
     const span=Math.floor(list.length/2);
-    const clean=a=>a.filter(h=>!h.errors.length).length/a.length;
+    const clean=a=>a.filter(h=>!h.errors?.length).length/a.length;
     const change=span?Math.round(100*(clean(list.slice(-span))-clean(list.slice(0,span)))):null;
     return {hands:list.length,span,change,bands,counts:Object.values(counts).sort((a,b)=>b.hands-a.hands||b.flags-a.flags)};
   }
@@ -5836,9 +5840,14 @@ const Replay=(()=>{
     if(quizzes.length)actions.push({date:quizzes[0].due||'',action:saved.paused?.kind==='review'?'resume':'start-review',label:'Review questions ('+quizzes.length+')'});
     actions.sort((a,b)=>a.date.localeCompare(b.date));
     if(!personal?.finished)actions.push({action:'start-personal',label:personal?'Resume daily set':'Start daily set'});
-    const reason=top?Report.concepts[top.k][0]+' in '+top.hands+' of your last '+plan.hands+(plan.hands===1?' hand':' hands'):'Balanced practice';
-    const names=[...new Set(personal?.deck.map(q=>q.topic)||plan.topics)].map(titleOf);
-    const detail=personal?.finished?'Daily set complete':'Five questions &middot; '+names.join(', ');
+    const topics=personal?.deck.map(q=>q.topic)||plan.topics;
+    const changed=topics.length!==plan.topics.length||topics.some((t,i)=>t!==plan.topics[i]);
+    let reason='Balanced practice';
+    if(personal?.finished)reason='Daily practice';
+    else if(changed)reason='Your saved daily set';
+    else if(top)reason=Report.concepts[top.k][0]+' in '+top.hands+' of your last '+plan.hands+(plan.hands===1?' hand':' hands');
+    const names=[...new Set(topics)].map(titleOf);
+    const detail=personal?.finished?'Daily set complete':(topics.length===5?'Five questions':topics.length+' questions')+' &middot; '+names.join(', ');
     return '<section class="resume panel review-banner"><div><strong>Today\'s training</strong><p>'+reason+'</p><p>'+detail+'</p></div>'+
       '<div class="film-tools">'+actions.map(({action,label},i)=>btn(action,label,i?'text-btn':'primary')).join('')+'</div></section>';
   }
@@ -8021,11 +8030,25 @@ const Backup=(()=>{
     for(const key of ['results','films','redo','lastReview'])if(d[key]!=null)ok(list(d[key],record));
     for(const v of Object.values(d.stats))ok(Number.isInteger(v?.right)&&Number.isInteger(v.total)&&v.total>=v.right&&v.right>=0);
     const question=q=>record(q)&&Array.isArray(q.choices)&&Array.isArray(q.answers)&&typeof q.topic==='string';
-    ok(d.missed.every(question));
+    const natural=x=>Number.isSafeInteger(x)&&x>=0;
+    const date=x=>typeof x==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x)&&
+      Number.isFinite(Date.parse(x))&&new Date(x).toISOString().slice(0,10)===x;
+    const stage=x=>natural(x)&&x<=4;
+    const categories=(typeof module==='undefined'?Report:require('./report')).concepts;
+    const known=k=>typeof k==='string'&&Object.hasOwn(categories,k);
+    if(d.dojo!==undefined)ok(record(d.dojo)&&Object.values(d.dojo).every(log=>list(log,v=>typeof v==='boolean')));
+    if(d.conceptPractice!==undefined)ok(record(d.conceptPractice)&&Object.entries(d.conceptPractice).every(([k,v])=>
+      known(k)&&record(v)&&Object.values(v).every(natural)));
+    // Old quiz mistakes predate the spaced review schedule.
+    ok(d.missed.every(q=>question(q)&&(q.due===undefined||date(q.due))&&(q.stage===undefined||stage(q.stage))));
     for(const session of [d.paused,d.daily,d.personal])if(session)
       ok(list(session.deck,question)&&session.deck.length&&Number.isInteger(session.i)&&session.deck[session.i]&&Array.isArray(session.results)&&Array.isArray(session.picks));
     if(d.mastery)for(const k of ['speed','defense','value','reach','call','score','final'])ok(Array.isArray(d.mastery[k]?.last));
-    for(const r of d.results||[])ok(Array.isArray(r.errors)&&['efficient','pressure','reach'].every(k=>Array.isArray(r[k])));
+    const pair=x=>list(x,natural)&&x.length===2&&x[0]<=x[1];
+    const id=x=>typeof x==='string'&&x.trim().length>0;
+    for(const r of d.results||[])ok(list(r.errors,x=>typeof x==='string')&&
+      (r.concepts===undefined||list(r.concepts,known))&&(r.recordId===undefined||id(r.recordId))&&
+      ['efficient','pressure','reach'].every(k=>pair(r[k]))&&(r.calls===undefined||pair(r.calls)));
     const validRules=rules=>rules===undefined||(record(rules)&&
       doubleRules.every(k=>rules[k]===undefined||typeof rules[k]==='boolean')&&
       (rules.renhou===undefined||[0,1,2].includes(rules.renhou))&&
@@ -8035,7 +8058,8 @@ const Backup=(()=>{
     const validSettlement=s=>s===undefined||(typeof module==='undefined'?Settlement:require('./settlement')).valid(s);
     const tape=t=>record(t)&&validSettlement(t.settlement)&&validRules(t.rules)&&validSeats(t.bankrupt)&&Array.isArray(t.frames)&&t.frames.length&&Array.isArray(t.seats)&&t.seats.length===4;
     for(const f of d.films||[])ok(list(f.hands,t=>tape(t)&&Array.isArray(t.notes)));
-    for(const q of d.redo||[])ok(tape(q.snapshot)&&record(q.n)&&typeof q.id==='string');
+    for(const q of d.redo||[])ok(tape(q.snapshot)&&record(q.n)&&id(q.id)&&
+      (q.recordId===undefined||id(q.recordId))&&date(q.due)&&stage(q.stage));
     if(d.match){
       const g=d.match;
       ok(validRules(g.rules)&&validSeats(g.result?.bankrupt));
@@ -8571,7 +8595,10 @@ const Dojo=(()=>{
     const d=draft();
     return d?'<section class="panel resume score-resume"><strong>'+advanced[d.group][0]+' &middot; Exercise '+(d.index+1)+'</strong>'+act('continueScore','Resume scoring','primary')+'</section>':'';
   }
-  function scoreExercise(group,index,values=[]){
+  let replacement;
+  function scoreExercise(group,index,replace=false){
+    const existing=draft();
+    if(index===undefined&&existing?.group===group)index=existing.index;
     const [name,count]=advanced[group];
     if(index===undefined){
       const history=saved.history.score||[];
@@ -8582,6 +8609,15 @@ const Dojo=(()=>{
         if(age<0)break;
       }
     }
+    const same=existing?.group===group&&existing.index===index;
+    if(existing&&!same&&!replace){
+      replacement={group,index};
+      return show('Replace unfinished exercise?',
+        '<p>Your '+advanced[existing.group][0]+' exercise and any typed amounts will be lost if you start '+name+'.</p>'+
+        '<div class="film-tools">'+btn('close','Keep draft','text-btn')+act('replaceScore','Replace draft','primary')+'</div>');
+    }
+    replacement=null;
+    const values=same?existing.values:[];
     const q=scoringCase(group,index);
     current={group,index,q};
     go('home',false);
@@ -8649,9 +8685,14 @@ const Dojo=(()=>{
     page.innerHTML='<div class="title"><h1>'+modes[mode]+'</h1>'+act('home','All table drills')+'</div><section class="panel block session"><h2>'+prompt+'</h2>'+body+'<div id="dojo-answers" class="film-tools">'+current.choices.map((v,i)=>act('pick'+i,v,'primary')).join('')+'</div><div id="dojo-feedback" aria-live="polite"></div></section>';
   }
   function handle(a){
+    if(a==='replaceScore'){
+      if(!replacement||!modal.open||!modal.innerHTML.includes('dojo-replaceScore'))return;
+      modal.close();
+      return scoreExercise(replacement.group,replacement.index,true);
+    }
     if(a==='continueScore'){
       const d=draft();
-      if(d)return scoreExercise(d.group,d.index,d.values);
+      if(d)return scoreExercise(d.group,d.index);
       return home();
     }
     if(a==='submitScore'||a==='revealScore')return finishScore(a==='revealScore');

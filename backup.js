@@ -31,11 +31,25 @@ const Backup=(()=>{
     for(const key of ['results','films','redo','lastReview'])if(d[key]!=null)ok(list(d[key],record));
     for(const v of Object.values(d.stats))ok(Number.isInteger(v?.right)&&Number.isInteger(v.total)&&v.total>=v.right&&v.right>=0);
     const question=q=>record(q)&&Array.isArray(q.choices)&&Array.isArray(q.answers)&&typeof q.topic==='string';
-    ok(d.missed.every(question));
+    const natural=x=>Number.isSafeInteger(x)&&x>=0;
+    const date=x=>typeof x==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x)&&
+      Number.isFinite(Date.parse(x))&&new Date(x).toISOString().slice(0,10)===x;
+    const stage=x=>natural(x)&&x<=4;
+    const categories=(typeof module==='undefined'?Report:require('./report')).concepts;
+    const known=k=>typeof k==='string'&&Object.hasOwn(categories,k);
+    if(d.dojo!==undefined)ok(record(d.dojo)&&Object.values(d.dojo).every(log=>list(log,v=>typeof v==='boolean')));
+    if(d.conceptPractice!==undefined)ok(record(d.conceptPractice)&&Object.entries(d.conceptPractice).every(([k,v])=>
+      known(k)&&record(v)&&Object.values(v).every(natural)));
+    // Old quiz mistakes predate the spaced review schedule.
+    ok(d.missed.every(q=>question(q)&&(q.due===undefined||date(q.due))&&(q.stage===undefined||stage(q.stage))));
     for(const session of [d.paused,d.daily,d.personal])if(session)
       ok(list(session.deck,question)&&session.deck.length&&Number.isInteger(session.i)&&session.deck[session.i]&&Array.isArray(session.results)&&Array.isArray(session.picks));
     if(d.mastery)for(const k of ['speed','defense','value','reach','call','score','final'])ok(Array.isArray(d.mastery[k]?.last));
-    for(const r of d.results||[])ok(Array.isArray(r.errors)&&['efficient','pressure','reach'].every(k=>Array.isArray(r[k])));
+    const pair=x=>list(x,natural)&&x.length===2&&x[0]<=x[1];
+    const id=x=>typeof x==='string'&&x.trim().length>0;
+    for(const r of d.results||[])ok(list(r.errors,x=>typeof x==='string')&&
+      (r.concepts===undefined||list(r.concepts,known))&&(r.recordId===undefined||id(r.recordId))&&
+      ['efficient','pressure','reach'].every(k=>pair(r[k]))&&(r.calls===undefined||pair(r.calls)));
     const validRules=rules=>rules===undefined||(record(rules)&&
       doubleRules.every(k=>rules[k]===undefined||typeof rules[k]==='boolean')&&
       (rules.renhou===undefined||[0,1,2].includes(rules.renhou))&&
@@ -45,7 +59,8 @@ const Backup=(()=>{
     const validSettlement=s=>s===undefined||(typeof module==='undefined'?Settlement:require('./settlement')).valid(s);
     const tape=t=>record(t)&&validSettlement(t.settlement)&&validRules(t.rules)&&validSeats(t.bankrupt)&&Array.isArray(t.frames)&&t.frames.length&&Array.isArray(t.seats)&&t.seats.length===4;
     for(const f of d.films||[])ok(list(f.hands,t=>tape(t)&&Array.isArray(t.notes)));
-    for(const q of d.redo||[])ok(tape(q.snapshot)&&record(q.n)&&typeof q.id==='string');
+    for(const q of d.redo||[])ok(tape(q.snapshot)&&record(q.n)&&id(q.id)&&
+      (q.recordId===undefined||id(q.recordId))&&date(q.due)&&stage(q.stage));
     if(d.match){
       const g=d.match;
       ok(validRules(g.rules)&&validSeats(g.result?.bankrupt));
