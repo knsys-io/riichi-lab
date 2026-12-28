@@ -84,10 +84,7 @@ const Replay=(()=>{
   function daily(){
     const plan=Report.training(saved),top=plan.ranked[0];
     const personal=saved.personal?.day===day()?saved.personal:null;
-    const moves=due(),quizzes=dueNow(),actions=[];
-    if(moves.length)actions.push({date:moves[0].due,action:'film-daily',label:'Retry moves ('+moves.length+')'});
-    if(quizzes.length)actions.push({date:quizzes[0].due||'',action:saved.paused?.kind==='review'?'resume':'start-review',label:'Review questions ('+quizzes.length+')'});
-    actions.sort((a,b)=>a.date.localeCompare(b.date));
+    const actions=Report.reviewQueue(saved,day()).map(q=>({action:q.action,label:q.label+' ('+q.count+')'}));
     if(!personal?.finished)actions.push({action:'start-personal',label:personal?'Resume daily set':'Start daily set'});
     const topics=personal?.deck.map(q=>q.topic)||plan.topics;
     const changed=topics.length!==plan.topics.length||topics.some((t,i)=>t!==plan.topics[i]);

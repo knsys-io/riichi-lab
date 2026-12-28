@@ -204,6 +204,73 @@ const Report=(()=>{
     });
     return {hands,bots};
   }
-  return {standings,tendencies,training,cuts,ranked,priority,band,filters,analyze,panel,jump,concept,concepts,history,severity,good};
+  // Completed quiz totals and dated skill attempts overlap. Never add them together.
+  function summary(data,date,session=null){
+    const valid=r=>Number.isSafeInteger(r?.total)&&r.total>0&&Number.isSafeInteger(r.right)&&r.right>=0&&r.right<=r.total;
+    const logs=(data.sessions||[]).filter(valid);
+    const current=session?[{right:session.right,total:session.deck.length}]:logs.filter(r=>r.day===date);
+    // forward() inserts the just-finished session at the head of the log.
+    const prior=(session?logs.slice(1).filter(r=>r.kind===session.kind):
+      logs.filter(r=>typeof r.day==='string'&&r.day<date)).slice(0,5);
+    const sum=(rows,key)=>rows.reduce((n,r)=>n+r[key],0);
+    const questions=sum(current,'total'),right=sum(current,'right');
+    const pct=x=>Math.round(x*1000)/10;
+    const accuracy=questions?pct(right/questions):null;
+    const delta=questions&&prior.length?pct(right/questions-sum(prior,'right')/sum(prior,'total')):null;
+    const counts=new Map();
+    function add(key,ok){
+      if(typeof ok!=='boolean')return;
+      const row=counts.get(key)||{key,right:0,total:0};
+      row.total++;row.right+=Number(ok);counts.set(key,row);
+    }
+    if(session){
+      const topics=(typeof module==='undefined'?Drills:require('./drills')).topics;
+      session.deck.forEach((q,i)=>{if(Object.hasOwn(topics,q.topic))add(q.topic,session.results[i]?.ok);});
+    }else if(Array.isArray(data.practiceLog)){
+      for(const r of data.practiceLog)if(r?.date===date&&['speed','defense','value','call','reach','final','score'].includes(r.k))add(r.k,r.ok);
+    }
+    const skills=[...counts.values()].sort((a,b)=>b.right/b.total-a.right/a.total||b.total-a.total);
+    const top=skills[0],low=skills.at(-1);
+    const different=top&&top.right*low.total!==low.right*top.total;
+    const strongest=different?top.key:null,weakest=different?low.key:null;
+    const g=data.match;
+    // Do not expose the score of an unanswered manual count via today's net.
+    const result=g?.result;
+    const manual=g?.physical&&result?.winner===0;
+    const counting=result?.score&&!result.revealed&&!result.awards?.some(a=>a.payer!=null)&&
+      (manual||(!result.score.yakuman&&(g.length!==1||result.details)));
+    const blind=g?.blind&&result&&!result.checked;
+    const hidden=counting||blind?g.history?.at(-1)?.film:null;
+    const recorded=new Map();
+    for(const h of data.results||[]){
+      if(hidden&&h.recordId===hidden)continue;
+      recorded.set(h.recordId??h,h);
+    }
+    const hands=[...recorded.values()],today=hands.filter(h=>h.day===date);
+    const match={hands:today.length,wins:today.filter(h=>h.win).length,dealIns:today.filter(h=>h.deal).length,
+      points:today.every(h=>Number.isFinite(h.delta))?sum(today,'delta'):null};
+    const recent=history(hands,30);
+    const recurring=recent.counts.filter(c=>c.hands>=2).slice(0,3);
+    const queue=reviewQueue(data,date);
+    const due=sum(queue,'count'),overdue=sum(queue,'overdue');
+    const focus=weakest||(skills.length===1&&top.right<top.total?top.key:null);
+    const next=queue[0]?.action||(focus?(session?'start-':'advanced-')+focus:
+      recurring.length?concepts[recurring[0].k][2]:'start-mix');
+    return {scope:session?'session':'daily',date,sets:current.length,questions,right,accuracy,delta,
+      compared:prior.length,skills,strongest,weakest,match,recentHands:recent.hands,recurring,due,overdue,next};
+  }
+  function reviewQueue(data,date){
+    const groups=[];
+    function include(entries,action,label){
+      const ready=(entries||[]).filter(q=>!q.due||q.due<=date);
+      if(!ready.length)return;
+      const oldest=ready.reduce((min,q)=>(q.due||'')<min?q.due||'':min,date);
+      groups.push({date:oldest,action,label,count:ready.length,overdue:ready.filter(q=>q.due&&q.due<date).length});
+    }
+    include(data.redo,'film-daily','Retry moves');
+    include(data.missed,data.paused?.kind==='review'?'resume':'start-review','Review questions');
+    return groups.sort((a,b)=>a.date.localeCompare(b.date));
+  }
+  return {summary,reviewQueue,standings,tendencies,training,cuts,ranked,priority,band,filters,analyze,panel,jump,concept,concepts,history,severity,good};
 })();
 if(typeof module!=='undefined')module.exports=Report;

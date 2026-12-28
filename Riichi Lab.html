@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-qsmlZLkZwk4RyZgsiL6Xbd+Gf+/aTAoYzkQEx4e69xE='; frame-src 'self' file:; connect-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-u1Y0ffz78sPrKaicqbUm7NQAXrHPjnufOORUOLlATAs='; frame-src 'self' file:; connect-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
   <title>Riichi Lab · Training</title>
   <style>*{box-sizing:border-box}
 :root{--ink:#192e2b;--muted:#60736f;--green:#096b58;--line:#e1e7e3;--pale:#e6f5ee;font:15px/1.45 "Segoe UI",system-ui,sans-serif;color:var(--ink);background:#f5f7f5}
@@ -1281,6 +1281,24 @@ button.nameplate:hover:not(:disabled),button.nameplate:focus-visible{background:
   .score-task .score-actions button{padding:6px;line-height:1.3}
   .score-task h2{margin:12px 0 8px;font-size:16px}
   .score-fields{margin:10px 0}
+}
+
+/* Quiz completion and daily drill totals */
+.performance{min-width:0;margin:18px 0;padding:20px;overflow-wrap:anywhere}
+.performance h2{margin:0 0 14px;font-size:20px}
+.finish .performance{padding:16px 0;border-block:1px solid var(--line)}
+.performance-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(155px,100%),1fr));gap:10px}
+.performance-grid>div{padding:13px;background:var(--pale);border-radius:12px;display:grid;gap:5px}
+.performance-grid strong{font-size:16px;font-variant-numeric:tabular-nums}
+.performance-grid span,.performance small{font-size:13px;color:var(--muted)}
+.performance p,.finish .performance p{margin:9px 0;line-height:1.5}
+.performance .film-tools{margin-top:14px;flex-wrap:wrap}
+@media(max-width:600px){
+  .performance{padding:14px}
+  .performance-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+  .performance-grid>div{padding:10px}
+  .performance-grid strong{font-size:15px}
+  .performance button{min-height:44px;max-width:100%;white-space:normal;scroll-margin-bottom:calc(85px + env(safe-area-inset-bottom))}
 }
 </style>
   <style>
@@ -5709,7 +5727,74 @@ const Report=(()=>{
     });
     return {hands,bots};
   }
-  return {standings,tendencies,training,cuts,ranked,priority,band,filters,analyze,panel,jump,concept,concepts,history,severity,good};
+  // Completed quiz totals and dated skill attempts overlap. Never add them together.
+  function summary(data,date,session=null){
+    const valid=r=>Number.isSafeInteger(r?.total)&&r.total>0&&Number.isSafeInteger(r.right)&&r.right>=0&&r.right<=r.total;
+    const logs=(data.sessions||[]).filter(valid);
+    const current=session?[{right:session.right,total:session.deck.length}]:logs.filter(r=>r.day===date);
+    // forward() inserts the just-finished session at the head of the log.
+    const prior=(session?logs.slice(1).filter(r=>r.kind===session.kind):
+      logs.filter(r=>typeof r.day==='string'&&r.day<date)).slice(0,5);
+    const sum=(rows,key)=>rows.reduce((n,r)=>n+r[key],0);
+    const questions=sum(current,'total'),right=sum(current,'right');
+    const pct=x=>Math.round(x*1000)/10;
+    const accuracy=questions?pct(right/questions):null;
+    const delta=questions&&prior.length?pct(right/questions-sum(prior,'right')/sum(prior,'total')):null;
+    const counts=new Map();
+    function add(key,ok){
+      if(typeof ok!=='boolean')return;
+      const row=counts.get(key)||{key,right:0,total:0};
+      row.total++;row.right+=Number(ok);counts.set(key,row);
+    }
+    if(session){
+      const topics=(typeof module==='undefined'?Drills:require('./drills')).topics;
+      session.deck.forEach((q,i)=>{if(Object.hasOwn(topics,q.topic))add(q.topic,session.results[i]?.ok);});
+    }else if(Array.isArray(data.practiceLog)){
+      for(const r of data.practiceLog)if(r?.date===date&&['speed','defense','value','call','reach','final','score'].includes(r.k))add(r.k,r.ok);
+    }
+    const skills=[...counts.values()].sort((a,b)=>b.right/b.total-a.right/a.total||b.total-a.total);
+    const top=skills[0],low=skills.at(-1);
+    const different=top&&top.right*low.total!==low.right*top.total;
+    const strongest=different?top.key:null,weakest=different?low.key:null;
+    const g=data.match;
+    // Do not expose the score of an unanswered manual count via today's net.
+    const result=g?.result;
+    const manual=g?.physical&&result?.winner===0;
+    const counting=result?.score&&!result.revealed&&!result.awards?.some(a=>a.payer!=null)&&
+      (manual||(!result.score.yakuman&&(g.length!==1||result.details)));
+    const blind=g?.blind&&result&&!result.checked;
+    const hidden=counting||blind?g.history?.at(-1)?.film:null;
+    const recorded=new Map();
+    for(const h of data.results||[]){
+      if(hidden&&h.recordId===hidden)continue;
+      recorded.set(h.recordId??h,h);
+    }
+    const hands=[...recorded.values()],today=hands.filter(h=>h.day===date);
+    const match={hands:today.length,wins:today.filter(h=>h.win).length,dealIns:today.filter(h=>h.deal).length,
+      points:today.every(h=>Number.isFinite(h.delta))?sum(today,'delta'):null};
+    const recent=history(hands,30);
+    const recurring=recent.counts.filter(c=>c.hands>=2).slice(0,3);
+    const queue=reviewQueue(data,date);
+    const due=sum(queue,'count'),overdue=sum(queue,'overdue');
+    const focus=weakest||(skills.length===1&&top.right<top.total?top.key:null);
+    const next=queue[0]?.action||(focus?(session?'start-':'advanced-')+focus:
+      recurring.length?concepts[recurring[0].k][2]:'start-mix');
+    return {scope:session?'session':'daily',date,sets:current.length,questions,right,accuracy,delta,
+      compared:prior.length,skills,strongest,weakest,match,recentHands:recent.hands,recurring,due,overdue,next};
+  }
+  function reviewQueue(data,date){
+    const groups=[];
+    function include(entries,action,label){
+      const ready=(entries||[]).filter(q=>!q.due||q.due<=date);
+      if(!ready.length)return;
+      const oldest=ready.reduce((min,q)=>(q.due||'')<min?q.due||'':min,date);
+      groups.push({date:oldest,action,label,count:ready.length,overdue:ready.filter(q=>q.due&&q.due<date).length});
+    }
+    include(data.redo,'film-daily','Retry moves');
+    include(data.missed,data.paused?.kind==='review'?'resume':'start-review','Review questions');
+    return groups.sort((a,b)=>a.date.localeCompare(b.date));
+  }
+  return {summary,reviewQueue,standings,tendencies,training,cuts,ranked,priority,band,filters,analyze,panel,jump,concept,concepts,history,severity,good};
 })();
 if(typeof module!=='undefined')module.exports=Report;
 
@@ -5885,10 +5970,7 @@ const Replay=(()=>{
   function daily(){
     const plan=Report.training(saved),top=plan.ranked[0];
     const personal=saved.personal?.day===day()?saved.personal:null;
-    const moves=due(),quizzes=dueNow(),actions=[];
-    if(moves.length)actions.push({date:moves[0].due,action:'film-daily',label:'Retry moves ('+moves.length+')'});
-    if(quizzes.length)actions.push({date:quizzes[0].due||'',action:saved.paused?.kind==='review'?'resume':'start-review',label:'Review questions ('+quizzes.length+')'});
-    actions.sort((a,b)=>a.date.localeCompare(b.date));
+    const actions=Report.reviewQueue(saved,day()).map(q=>({action:q.action,label:q.label+' ('+q.count+')'}));
     if(!personal?.finished)actions.push({action:'start-personal',label:personal?'Resume daily set':'Start daily set'});
     const topics=personal?.deck.map(q=>q.topic)||plan.topics;
     const changed=topics.length!==plan.topics.length||topics.some((t,i)=>t!==plan.topics[i]);
@@ -9532,7 +9614,7 @@ const Desk=(()=>{
     ${mode('bars','Hand analyzer','Compare discard options','go-lab')}
     </div>
     <div class="desk-links">${btn('defense-sim','Push or fold','text-btn')}${btn('dojo-read','Read opponents','text-btn')}${btn('progress-matches','Matches &amp; replays','text-btn')}${btn('start-mix','Mixed drill','text-btn')}</div>
-    ${Dojo.resumeCard()}${Replay.daily()}${due?'':reviews()}
+    ${Dojo.resumeCard()}${Replay.daily()}${performanceCard()}${due?'':reviews()}
     <div class="section-title" id="drills"><h2 tabindex="-1" id="drill-heading">Skill drills</h2><div class="difficulty">${selectBox('difficulty','Difficulty',['Auto',...Practice.levels],saved.difficulty)}</div></div>
     <div class="drill-grid">${cards}</div>`;
   }
@@ -9582,7 +9664,36 @@ const Desk=(()=>{
     };
     update();input.focus();
   }
-  return {home,handle};
+  function summaryCard(s){
+    const daily=s.scope==='daily';
+    const label=k=>daily?Advanced.labels[k]:titleOf(k);
+    const signed=n=>(n>0?'+':'')+number(n);
+    const metric=(name,value)=>'<div><span>'+name+'</span><strong>'+value+'</strong></div>';
+    const score=s.accuracy===null?'No sets yet':s.accuracy+'% ('+s.right+'/'+s.questions+')';
+    const change=s.delta===null?'No comparison yet':signed(s.delta)+' pp';
+    const context=s.compared?'Compared with '+s.compared+(daily?' prior-day':' previous same-mode')+
+      (s.compared===1?' set':' sets')+', weighted by question count. pp = percentage points.':'';
+    const m=s.match;
+    const habits=s.recurring.map(c=>Report.concepts[c.k][0]+' ('+c.hands+' hands)').join(' &middot; ');
+    const skills=s.skills.map(r=>label(r.key)+' '+r.right+'/'+r.total).join(' &middot; ');
+    const range=s.strongest?'Strongest &middot; '+label(s.strongest)+' &middot; Weakest &middot; '+label(s.weakest):
+      s.skills.length>1?'Equal accuracy across skills':s.skills.length?'One skill practiced':'No logged attempts today';
+    const [type,key]=s.next.split('-');
+    const exercise=type==='advanced'?Advanced.labels[key]:type==='film'?'Retry moves':
+      type==='resume'?'Resume review':titleOf(key);
+    return '<section class="performance'+(daily?' panel':'')+'"><h2>'+(daily?'Daily overview':'Session snapshot')+'</h2>'+
+      '<div class="performance-grid">'+metric(daily?'Completed quiz accuracy':'Accuracy',score)+metric('Change',change)+
+      metric('Due now',s.due+' ('+s.overdue+' overdue)')+
+      (daily?metric('Hands today',m.hands+(m.points!=null&&m.hands?' / '+signed(m.points)+' pts':'')):'')+'</div>'+
+      (daily&&m.hands?'<p>Match play &middot; '+m.wins+' wins &middot; '+m.dealIns+' deal-ins</p>':'')+
+      '<p><b>'+range+'</b></p>'+
+      (skills?'<p>'+(daily?'Today\'s logged attempts':'This set')+' &middot; '+skills+'</p>':'')+
+      (habits?'<p>Recurring in the last '+s.recentHands+' hands &middot; '+habits+'</p>':'')+
+      (context?'<small>'+context+'</small>':'')+
+      '<div class="film-tools">'+btn(s.next,'Next &middot; '+exercise,'primary')+
+      btn('summary-'+s.scope,'Export summary (JSON)','text-btn')+'</div></section>';
+  }
+  return {home,handle,summaryCard};
 })();
 
 
@@ -9858,8 +9969,23 @@ function grade(){
   Practice.record(saved,q,ok,day(),s.kind==='review');
   persist();quiz();
 }
+let shownSummary;
+function performanceCard(finished){
+  shownSummary=Report.summary(saved,day(),finished);
+  return Desk.summaryCard(shownSummary);
+}
+function downloadSummary(scope){
+  if(shownSummary?.scope!==scope)return;
+  const blob=new Blob([JSON.stringify(shownSummary,null,2)],{type:'application/json'});
+  const url=URL.createObjectURL(blob),link=document.createElement('a');
+  link.href=url;
+  link.download='riichi-lab-'+scope+'-'+shownSummary.date+'.json';
+  document.body.append(link);link.click();link.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
 function forward(){
   const s=session;
+  if(!s||s.finished||s.results.length<=s.i)return;
   if(s.results.length<s.deck.length){s.i++;s.picks=[];persist();quiz();window.scrollTo(0,0);return;}
   s.finished=true;
   if(s===saved.paused)delete saved.paused;
@@ -9869,8 +9995,9 @@ function forward(){
   page.innerHTML=`<section class="panel session finish">
     <div class="eyebrow">${icon('star')}Session complete</div>
     <h1>${s.right} of ${s.deck.length} correct</h1><p>${titleOf(s.kind)}</p>
+    ${performanceCard(s)}
     ${s.deck.map((q,i)=>`<div class="result-row">${icon(s.results[i].ok?'check':'retry')}<span>${q.prompt}</span><b>${q.answers.map(t=>typeof t==='number'?M.code(t):t).join(', ')}</b></div>`).join('')}
-    <div class="form-foot">${btn('go-home','Back to training')}${dueNow().length?btn('start-review','Review mistakes','primary'):btn('start-mix','Mixed practice','primary')}</div>
+    <div class="form-foot">${btn('go-home','Back to training')}</div>
     </section>`;
   window.scrollTo(0,0);
 }
@@ -10047,6 +10174,7 @@ document.addEventListener('click',e=>{
     case 'film':return Replay.handle(arg);
     case 'lookup':closeLookup();if(arg==='full')go('learn');return;
     case 'go':return arg==='learn'?quickReference():go(arg);
+    case 'summary':return downloadSummary(arg);
     case 'start':return start(arg);
     case 'resume':if(saved.paused){session=saved.paused;enterQuiz();}return;
     case 'jump':$('drills').scrollIntoView({block:'start'});$('drill-heading').focus({preventScroll:true});return;

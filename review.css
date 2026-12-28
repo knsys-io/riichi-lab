@@ -174,3 +174,21 @@
   .score-task h2{margin:12px 0 8px;font-size:16px}
   .score-fields{margin:10px 0}
 }
+
+/* Quiz completion and daily drill totals */
+.performance{min-width:0;margin:18px 0;padding:20px;overflow-wrap:anywhere}
+.performance h2{margin:0 0 14px;font-size:20px}
+.finish .performance{padding:16px 0;border-block:1px solid var(--line)}
+.performance-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(155px,100%),1fr));gap:10px}
+.performance-grid>div{padding:13px;background:var(--pale);border-radius:12px;display:grid;gap:5px}
+.performance-grid strong{font-size:16px;font-variant-numeric:tabular-nums}
+.performance-grid span,.performance small{font-size:13px;color:var(--muted)}
+.performance p,.finish .performance p{margin:9px 0;line-height:1.5}
+.performance .film-tools{margin-top:14px;flex-wrap:wrap}
+@media(max-width:600px){
+  .performance{padding:14px}
+  .performance-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+  .performance-grid>div{padding:10px}
+  .performance-grid strong{font-size:15px}
+  .performance button{min-height:44px;max-width:100%;white-space:normal;scroll-margin-bottom:calc(85px + env(safe-area-inset-bottom))}
+}

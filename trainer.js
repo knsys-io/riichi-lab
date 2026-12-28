@@ -269,8 +269,23 @@ function grade(){
   Practice.record(saved,q,ok,day(),s.kind==='review');
   persist();quiz();
 }
+let shownSummary;
+function performanceCard(finished){
+  shownSummary=Report.summary(saved,day(),finished);
+  return Desk.summaryCard(shownSummary);
+}
+function downloadSummary(scope){
+  if(shownSummary?.scope!==scope)return;
+  const blob=new Blob([JSON.stringify(shownSummary,null,2)],{type:'application/json'});
+  const url=URL.createObjectURL(blob),link=document.createElement('a');
+  link.href=url;
+  link.download='riichi-lab-'+scope+'-'+shownSummary.date+'.json';
+  document.body.append(link);link.click();link.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
 function forward(){
   const s=session;
+  if(!s||s.finished||s.results.length<=s.i)return;
   if(s.results.length<s.deck.length){s.i++;s.picks=[];persist();quiz();window.scrollTo(0,0);return;}
   s.finished=true;
   if(s===saved.paused)delete saved.paused;
@@ -280,8 +295,9 @@ function forward(){
   page.innerHTML=`<section class="panel session finish">
     <div class="eyebrow">${icon('star')}Session complete</div>
     <h1>${s.right} of ${s.deck.length} correct</h1><p>${titleOf(s.kind)}</p>
+    ${performanceCard(s)}
     ${s.deck.map((q,i)=>`<div class="result-row">${icon(s.results[i].ok?'check':'retry')}<span>${q.prompt}</span><b>${q.answers.map(t=>typeof t==='number'?M.code(t):t).join(', ')}</b></div>`).join('')}
-    <div class="form-foot">${btn('go-home','Back to training')}${dueNow().length?btn('start-review','Review mistakes','primary'):btn('start-mix','Mixed practice','primary')}</div>
+    <div class="form-foot">${btn('go-home','Back to training')}</div>
     </section>`;
   window.scrollTo(0,0);
 }
@@ -458,6 +474,7 @@ document.addEventListener('click',e=>{
     case 'film':return Replay.handle(arg);
     case 'lookup':closeLookup();if(arg==='full')go('learn');return;
     case 'go':return arg==='learn'?quickReference():go(arg);
+    case 'summary':return downloadSummary(arg);
     case 'start':return start(arg);
     case 'resume':if(saved.paused){session=saved.paused;enterQuiz();}return;
     case 'jump':$('drills').scrollIntoView({block:'start'});$('drill-heading').focus({preventScroll:true});return;

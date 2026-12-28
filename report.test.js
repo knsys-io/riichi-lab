@@ -106,3 +106,58 @@ test('training respects selected window',()=>{
   assert.equal(Report.training({results},1).ranked[0].k,'shape');
   assert.equal(results.length,2);
 });
+
+const today='2026-12-27';
+const daily=data=>Report.summary(data,today);
+const quizRow=(day,right,total,kind='mix')=>({day,right,total,kind});
+test('summary empty profile has no invented accuracy or skill',()=>{
+  const s=daily({});
+  assert.equal(s.accuracy,null);
+  assert.equal(s.delta,null);
+  assert.equal(s.skills.length,0);
+  assert.equal(s.next,'start-mix');
+});
+test('summary weights by question count and ignores other dates',()=>{
+  const s=daily({sessions:[quizRow(today,1,1),quizRow(today,4,9),quizRow('2026-12-26',1,2),quizRow('2026-12-25',0,8)]});
+  assert.equal(s.accuracy,50);
+  assert.equal(s.delta,40);
+  assert.equal(s.questions,10);
+});
+test('summary session compares only the five previous sets of the same kind',()=>{
+  const current=quizRow(today,1,2);
+  const s=Report.summary({sessions:[current,quizRow(today,1,1,'rules'),...Array(5).fill(quizRow(today,2,2)),quizRow(today,0,10)]},today,
+    {...current,deck:[{topic:'fu'},{topic:'rules'}],results:[{ok:true},{ok:false}]});
+  assert.equal(s.delta,-50);
+  assert.equal(s.skills[0].key,'fu');
+  assert.equal(s.next,'start-rules');
+});
+test('summary daily skill accuracy ignores other days and malformed records',()=>{
+  const s=daily({practiceLog:[{date:today,k:'score',ok:false},{date:today,k:'speed',ok:true},
+    {date:today,k:'unknown',ok:true},{date:'2026-12-26',k:'score',ok:true}]});
+  assert.deepEqual(s.skills.map(x=>x.key),['speed','score']);
+  assert.equal(s.next,'advanced-score');
+  assert.equal(s.questions,0);
+});
+test('summary equal skill rates have no arbitrary weakest label',()=>{
+  const s=daily({practiceLog:['speed','value'].map(k=>({date:today,k,ok:true}))});
+  assert.equal(s.weakest,null);assert.equal(s.strongest,null);
+});
+test('summary daily match totals count each hand once and preserve losses',()=>{
+  const h={recordId:'abc',day:today,win:true,delta:3000,errors:[]};
+  const s=daily({results:[h,h,{day:today,deal:true,delta:-5100,errors:[]},{day:'2026-12-26',win:true}]});
+  assert.deepEqual(s.match,{hands:2,wins:1,dealIns:1,points:-2100});
+});
+test('summary recurring mistakes require different hands and support legacy levels',()=>{
+  const h={errors:['Shape','Shape'],recordId:'a'};
+  assert.equal(daily({results:[h,h]}).recurring.length,0);
+  const s=daily({results:[h,{recordId:'b',concepts:['shape']}]});
+  assert.equal(s.recurring[0].hands,2);
+  assert.equal(s.next,'advanced-speed');
+});
+test('summary prioritizes the oldest due queue and separates overdue from today',()=>{
+  const data={redo:[{due:'2026-12-25',n:{level:'Shape'}}],missed:[{due:today},{due:'2026-12-28'}]};
+  const before=structuredClone(data),s=daily(data);
+  assert.equal(s.next,'film-daily');assert.equal(s.overdue,1);assert.equal(s.due,2);
+  assert.deepEqual(data,before);
+  assert.equal(daily({missed:[{}],paused:{kind:'review'}}).next,'resume');
+});

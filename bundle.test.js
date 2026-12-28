@@ -1667,3 +1667,58 @@ test('hanchan stale timers and reference overlay cannot advance play',()=>{
   run("shortcut('R');go('home')");timers.at(-1).fn();
   assert.equal(run('g.phase'),'turn');
 });
+
+function completedSummary(){
+  const h=portableHarness(),run=h.open();
+  run("start('rules');for(let j=0;j<5;j++){session.picks=session.deck[j].answers.slice();grade();forward()}");
+  return {...h,run};
+}
+test('compact completion card offers session export and shows actual subject',()=>{
+  const {run}=completedSummary();
+  assert.match(run('page.innerHTML'),/Session snapshot/);
+  assert.match(run('page.innerHTML'),/Table decisions/);
+  assert.match(run('page.innerHTML'),/summary-session/);
+});
+test('compact completion is idempotent and keeps session schema',()=>{
+  const {run}=completedSummary();
+  run("forward()");
+  assert.equal(run('saved.sessions.length'),1);
+  assert.equal(run('Object.keys(saved.sessions[0]).sort().join()'),'day,kind,right,total');
+});
+test('compact dashboard combines today sessions and recorded hands after reload',()=>{
+  const {run,open}=completedSummary();
+  run("saved.results=[{day:day(),win:true,delta:3900,errors:[],efficient:[0,0],pressure:[0,0],reach:[0,0]}];persist()");
+  const again=open();
+  assert.match(again('page.innerHTML'),/Daily overview/);
+  assert.match(again('page.innerHTML'),/3,900/);
+  assert.equal(again("Report.summary(saved,day()).questions"),5);
+  const {run:manual}=stepHarness();
+  assert.equal(manual("g.physical=true;Report.summary(saved,day()).match.hands"),0);
+  assert.equal(manual("g.result.revealed=true;Report.summary(saved,day()).match.hands"),1);
+});
+test('compact unfinished quiz stays out of completed totals and export',()=>{
+  const run=portableHarness().open();
+  run("start('rules');session.picks=session.deck[0].answers.slice();grade();go('home')");
+  assert.equal(run("Report.summary(saved,day()).questions"),0);
+  assert.doesNotMatch(run("JSON.stringify(Report.summary(saved,day()))"),/answers|prompt|deck|picks/);
+});
+test('compact local download exports aggregate data without changing the profile',()=>{
+  const {run}=completedSummary();
+  run(`const prior=JSON.stringify(saved);let downloaded,filename,revoked;
+    globalThis.Blob=class{constructor(parts){downloaded=parts[0]}};
+    globalThis.URL={createObjectURL:()=>'blob:local',revokeObjectURL:u=>revoked=u};
+    document.createElement=()=>({click(){filename=this.download},remove(){}});
+    document.body.append=()=>{};click('session','summary')`);
+  assert.match(run('filename'),/session.*json$/);
+  assert.equal(run('JSON.parse(downloaded).questions'),5);
+  assert.doesNotMatch(run('downloaded'),/deck|prompt|answers|snapshot|recordId|hand":/);
+  assert.equal(run('JSON.stringify(saved)===prior'),true);
+  run("go('home');click('daily','summary')");
+  assert.equal(run('JSON.parse(downloaded).scope'),'daily');
+});
+test('compact summaries are profile specific and survive ordinary backup round trips',()=>{
+  const {run,open}=completedSummary();
+  assert.equal(run("Report.summary(Backup.decode(Backup.encode(saved)).data,day()).questions"),5);
+  run("window.location={reload(){}};Profiles.handle('open');$('player-name').value='Second';Profiles.handle('add')");
+  assert.equal(open()('Report.summary(saved,day()).questions'),0);
+});

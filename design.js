@@ -35,7 +35,7 @@ const Desk=(()=>{
     ${mode('bars','Hand analyzer','Compare discard options','go-lab')}
     </div>
     <div class="desk-links">${btn('defense-sim','Push or fold','text-btn')}${btn('dojo-read','Read opponents','text-btn')}${btn('progress-matches','Matches &amp; replays','text-btn')}${btn('start-mix','Mixed drill','text-btn')}</div>
-    ${Dojo.resumeCard()}${Replay.daily()}${due?'':reviews()}
+    ${Dojo.resumeCard()}${Replay.daily()}${performanceCard()}${due?'':reviews()}
     <div class="section-title" id="drills"><h2 tabindex="-1" id="drill-heading">Skill drills</h2><div class="difficulty">${selectBox('difficulty','Difficulty',['Auto',...Practice.levels],saved.difficulty)}</div></div>
     <div class="drill-grid">${cards}</div>`;
   }
@@ -85,6 +85,35 @@ const Desk=(()=>{
     };
     update();input.focus();
   }
-  return {home,handle};
+  function summaryCard(s){
+    const daily=s.scope==='daily';
+    const label=k=>daily?Advanced.labels[k]:titleOf(k);
+    const signed=n=>(n>0?'+':'')+number(n);
+    const metric=(name,value)=>'<div><span>'+name+'</span><strong>'+value+'</strong></div>';
+    const score=s.accuracy===null?'No sets yet':s.accuracy+'% ('+s.right+'/'+s.questions+')';
+    const change=s.delta===null?'No comparison yet':signed(s.delta)+' pp';
+    const context=s.compared?'Compared with '+s.compared+(daily?' prior-day':' previous same-mode')+
+      (s.compared===1?' set':' sets')+', weighted by question count. pp = percentage points.':'';
+    const m=s.match;
+    const habits=s.recurring.map(c=>Report.concepts[c.k][0]+' ('+c.hands+' hands)').join(' &middot; ');
+    const skills=s.skills.map(r=>label(r.key)+' '+r.right+'/'+r.total).join(' &middot; ');
+    const range=s.strongest?'Strongest &middot; '+label(s.strongest)+' &middot; Weakest &middot; '+label(s.weakest):
+      s.skills.length>1?'Equal accuracy across skills':s.skills.length?'One skill practiced':'No logged attempts today';
+    const [type,key]=s.next.split('-');
+    const exercise=type==='advanced'?Advanced.labels[key]:type==='film'?'Retry moves':
+      type==='resume'?'Resume review':titleOf(key);
+    return '<section class="performance'+(daily?' panel':'')+'"><h2>'+(daily?'Daily overview':'Session snapshot')+'</h2>'+
+      '<div class="performance-grid">'+metric(daily?'Completed quiz accuracy':'Accuracy',score)+metric('Change',change)+
+      metric('Due now',s.due+' ('+s.overdue+' overdue)')+
+      (daily?metric('Hands today',m.hands+(m.points!=null&&m.hands?' / '+signed(m.points)+' pts':'')):'')+'</div>'+
+      (daily&&m.hands?'<p>Match play &middot; '+m.wins+' wins &middot; '+m.dealIns+' deal-ins</p>':'')+
+      '<p><b>'+range+'</b></p>'+
+      (skills?'<p>'+(daily?'Today\'s logged attempts':'This set')+' &middot; '+skills+'</p>':'')+
+      (habits?'<p>Recurring in the last '+s.recentHands+' hands &middot; '+habits+'</p>':'')+
+      (context?'<small>'+context+'</small>':'')+
+      '<div class="film-tools">'+btn(s.next,'Next &middot; '+exercise,'primary')+
+      btn('summary-'+s.scope,'Export summary (JSON)','text-btn')+'</div></section>';
+  }
+  return {home,handle,summaryCard};
 })();
 
