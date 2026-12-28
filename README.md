@@ -20,11 +20,39 @@ Open **Training → Shape trainer** to recognize a block, find all winning ranks
 
 **Play → Table style** offers four illustrated opponent portraits and optional Japanese announcements. Speech requires a local Japanese voice supported by the browser. Visual call captions work without speech. Reduce motion disables the dealing, stick, call and tile animations.
 
-## Engine 4.0 and table play
+## Decision Engine 3.2 and table play
 
 For up to four close two-shanten cuts with at least 12 draws left, the engine follows two consecutive improvements and examines the widest structural wait on the third draw. The estimate counts draws without replacement and excludes yaku, furiten, intervening calls and future danger. Final-hand risk weighting distinguishes a narrow lead from fourth place. In WWYD, compare the ordered pairs of improving draws that each cut keeps.
 
-The coach matches 1,007 of 1,554 bundled source answers, up from 998 in v1.1. Uzaku moved from 340 to 345 of 568 and /mjg/ moved from 149 to 147 of 224. NAGA remained at 15 of 30. Epsilon Prism agreement moved from 554 of 934 to 553 of 937 covered cuts.
+### Development benchmarks
+
+| Balanced version | Source / 1,554 | Reserved validation / 223 | Deduplicated development / 628 | /mjg/ / 224 | Epsilon Prism / 937 |
+|---|---:|---:|---:|---:|---:|
+| v1.4.1 | 1,007 | 139 | 430 | 147 | 553 |
+| 3.2 Phase 2 | 1,009 | 139 | 430 | 147 | 555 |
+| 3.2 Phase 3 and release | 1,011 | 139 | 432 | 149 | 555 |
+
+Phase 2 limits the dora exception to one rating unit and protects wider follow-up waits against up to 0.75 units of tie-breaking penalty. Phase 3 compares productive non-advancing draws among three close cuts. Shape credit can restore at most one unit of an existing tie-break. Two strict-subset disagreements remain, R70 and Nanikiru 2007. The other source totals are Tile Efficiency 85/135, Riichi Book I 77/82, Uzaku 346/568 and Nanikiru 354/545. NAGA covers 30 cuts with 15 matches.
+
+Run `node benchmark.js` offline for published counts and paired comparisons. Only cuts with recorded estimates in both versions enter a pair. Epsilon Prism gained two matches and lost none versus v1.4.1 on 937 shared positions. Versus v1.1 the shared result is 554 to 555 on 934. The 628-position pool removes fitting-pool overlap and repeated patterns after suit and red-five normalization. These positions helped guide changes and remain development data.
+
+Phase 4 used `node ablation.js` to reduce fitted influence after search while holding the other terms fixed. Halving it in quiet positions changed 69 picks, dropping source agreement to 985, validation to 130, development to 419 and /mjg/ to 147. Epsilon Prism fell from 546 to 543 on 923 shared positions. The bounded alternative never activated. Neither was adopted. A separate 80-hand threat sample found no ablation changes across 240 placement checks. Defense weights stayed frozen.
+
+### One-time reserved evaluation
+
+The [frozen protocol](EVALUATION.md) was committed at dbd7c2e before comparing the unchanged Phase 3 engine with separately enumerated references. The seeded 500-position design reserves every fifth entry per category, leaving 400 for development. The final 100 were evaluated once and are now retired. No tuning followed.
+
+| Category | Matches | Positions with tied references |
+|---|---:|---:|
+| Shape | 27/30 | 21 |
+| Efficiency | 24/30 | 13 |
+| Value | 18/20 | 5 |
+| Defense | 17/20 | 3 |
+| Total | **86/100** | 42 |
+
+The coach matched 47 of 58 unique-best cases and 39 of 42 cases with several equally best cuts. This measures agreement with a synthetic two-draw policy using the same shanten and scoring primitives, with separate discard selection and no fitted weights. Defense uses known river safety and placement. Value uses gross self-draw points within the horizon, which can tie at zero. These results do not measure expert consensus, game win rate or improvement over a previous engine. See the [immutable result record](engine-3.2-final.json). Routine checks read the record. Use new independent positions for future evaluations.
+
+### Ranking details
 
 In quiet positions with at least 12 draws left, Balanced compares live candidates at the same positive shanten within 1.5 coach units of the lead. It checks whether a cut loses improving tiles without gaining others and compares unrounded counts of ordered draws. The adjustment is capped at 1.5 units and accounts for any existing acceptance penalty. Defense, placement, scoring potential and wait quality can outweigh extra draws.
 
@@ -33,7 +61,7 @@ In **Compare discards**, read paired values in the order shown in the comparison
 
 **Analyzer** and the in-game coach offer Efficiency, Balanced, Defense and Value. Value prioritizes live scoring routes, retained bonuses and potential payments, so check the risk column before choosing a discard. Balanced counts disjoint groups and candidate blocks, checks for competing shapes and compares the waits and payments after improving. In quieter positions a small linear model adjusts the relative scores of live alternatives at the same shanten. It uses hand features only. It has no access to a puzzle ID, a solution, hidden tiles or a future wall.
 
-The model was fitted on 843 comparable positions from the Uzaku and Nanikiru collections. Every fifth entry in each collection was reserved from fitting. The blend was selected after comparing several settings, so this is a validation sample. Agreement on those 223 reserved positions moved from 125 to 134. The earlier Engine 3.0 benchmark moved from 936 to 996 matches out of 1,554. These figures include calibration puzzles and trainer efficiency targets. They describe reference agreement. Real match performance is measured separately.
+The model was fitted on 843 comparable positions from the Uzaku and Nanikiru collections. Every fifth entry in each collection was reserved from fitting. The blend was selected after comparing several settings, so this is a validation sample. The original fit moved agreement on those 223 reserved positions from 125 to 134. The earlier Engine 3.0 benchmark moved from 936 to 996 matches out of 1,554. These figures include calibration puzzles and trainer efficiency targets. They describe reference agreement. Real match performance is measured separately.
 
 To reproduce the fit with Node, run `node features.js`, then `node fit.js --save`, then `node benchmark.js --save`, then `node build.js`. The intermediate feature file lives under `tmp`. The packaged trainer includes the weights and benchmark and works offline.
 

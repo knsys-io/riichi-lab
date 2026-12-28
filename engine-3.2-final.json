@@ -1,0 +1,1752 @@
+{
+  "protocol": "dbd7c2ea39833bef6b46f5cd58a3f0c1e244f90b",
+  "hashes": {
+    "EVALUATION.md": "4b5e4fa22c322cd0417c643dfd452332da95b855dd0d9d018b30082b5356987a",
+    "reference-policy.js": "ba5df4ed4d362f2b740a8768d97ceb5018a9ab22e7888775fd05314b310bbe20",
+    "final-evaluation.js": "eec9561a091f1110b259a64e55dd82f020623d07a1254565f7160b3c1baab1ab",
+    "heldout.js": "e71983110635daa2de809c9d19a206ae64ba058b8963c11ed02195089469f6a2",
+    "decision.js": "320732ccb3e43f5b936ec05a17c90b8c64b72c853ed8dd24941ba528ee0d1da1",
+    "weights.js": "8ef0d8a114eda6a508a7466feacac021d15aea18df13ccefb76c4de91a0b0c25",
+    "score.js": "65242f89a7ee9e1450a8cf4e800f669ba47b876425dfc6ac611315c664812703",
+    "engine.js": "50997fe3c40f6ac5319d9691c22247a453eebea7f66b7d899b3396ab2552cea8",
+    "shapes.js": "9a8aff59ec3a93e8f547d67f0b839b5e3d680c99b72b17fac39d8c251270449d",
+    "community.js": "e3b26026ca68f48eeb3090793f1bd9ef97eb55f2548ea26874bc5e987401f2e0",
+    "puzzles.js": "6420cc37bbfe14b800aa94930221ef62e49fe5e8368e45f2283b6af2a975efce"
+  },
+  "labelHash": "a7c431294c21bf35a79523db2e1c3ce11c45bb901ef7b66b34070be15fd6f940",
+  "summary": {
+    "n": 100,
+    "right": 86,
+    "groups": {
+      "shape": {
+        "n": 30,
+        "right": 27,
+        "ties": 21
+      },
+      "efficiency": {
+        "n": 30,
+        "right": 24,
+        "ties": 13
+      },
+      "value": {
+        "n": 20,
+        "right": 18,
+        "ties": 5
+      },
+      "defense": {
+        "n": 20,
+        "right": 17,
+        "ties": 3
+      }
+    }
+  },
+  "rows": [
+    {
+      "category": "shape",
+      "index": 0,
+      "input": "cea07153494b284cca8493fa162d4ff6921dbd9827ebf23fbde13db1435c4506",
+      "answers": [
+        32
+      ],
+      "key": [
+        -3,
+        0,
+        6340,
+        24
+      ],
+      "pairs": 14520,
+      "choice": 32
+    },
+    {
+      "category": "shape",
+      "index": 5,
+      "input": "d11b9beb8b97b277baf341ae7a7594548de758c98fd44848d00a12da4cf9feab",
+      "answers": [
+        29
+      ],
+      "key": [
+        -3,
+        0,
+        14048,
+        71
+      ],
+      "pairs": 14520,
+      "choice": 29
+    },
+    {
+      "category": "shape",
+      "index": 10,
+      "input": "4709a4b432381bd1400fcd415718ac61d01771c175f79ea3f67ff8fb0380a1cf",
+      "answers": [
+        1,
+        17,
+        19,
+        27,
+        29,
+        32
+      ],
+      "key": [
+        -2,
+        0,
+        3525,
+        15
+      ],
+      "pairs": 14520,
+      "choice": 17
+    },
+    {
+      "category": "shape",
+      "index": 15,
+      "input": "066ac36ae4569b26448f6f089b430b9713ec899c5c0aadaaa51073b360827ead",
+      "answers": [
+        15
+      ],
+      "key": [
+        -2,
+        0,
+        4509,
+        18
+      ],
+      "pairs": 14520,
+      "choice": 15
+    },
+    {
+      "category": "shape",
+      "index": 20,
+      "input": "28b73357829b04978b9a07285f11d918e190b0926c25ea6d4068f1f7fcbb9827",
+      "answers": [
+        27,
+        29,
+        32
+      ],
+      "key": [
+        -3,
+        0,
+        13066,
+        56
+      ],
+      "pairs": 14520,
+      "choice": 27
+    },
+    {
+      "category": "shape",
+      "index": 25,
+      "input": "7da8ecab714679e868d121b6342084a9f61a472427f3fe645d444ff45ae3cd90",
+      "answers": [
+        17
+      ],
+      "key": [
+        -3,
+        0,
+        4858,
+        19
+      ],
+      "pairs": 14520,
+      "choice": 17
+    },
+    {
+      "category": "shape",
+      "index": 30,
+      "input": "052ed288467ea76f36c84f143321291ef404a58acbdd360380f5cd5ee3fd9a37",
+      "answers": [
+        27,
+        28
+      ],
+      "key": [
+        -3,
+        0,
+        8926,
+        39
+      ],
+      "pairs": 14520,
+      "choice": 27
+    },
+    {
+      "category": "shape",
+      "index": 35,
+      "input": "211852de539616a8d3caeef14b0bb2392dfb8bec22162133391613464502a8c2",
+      "answers": [
+        8
+      ],
+      "key": [
+        -2,
+        0,
+        3587,
+        12
+      ],
+      "pairs": 14520,
+      "choice": 8
+    },
+    {
+      "category": "shape",
+      "index": 40,
+      "input": "e8cc9d85a35fddf6728f42577e012ac40e0f0f6ee36153edc95983eb441e8e9b",
+      "answers": [
+        27,
+        30,
+        33
+      ],
+      "key": [
+        -3,
+        0,
+        14696,
+        64
+      ],
+      "pairs": 14520,
+      "choice": 27
+    },
+    {
+      "category": "shape",
+      "index": 45,
+      "input": "120ea086b97739da3d2ba59fa9401bf60c8bcd82ba10dfe525c5995bb47e329c",
+      "answers": [
+        30
+      ],
+      "key": [
+        -3,
+        0,
+        7007,
+        27
+      ],
+      "pairs": 14520,
+      "choice": 30
+    },
+    {
+      "category": "shape",
+      "index": 50,
+      "input": "e88c1c8ae27b423aabb1216472f08b4c73f5c5a827d68ffa994ce031d7cc76bb",
+      "answers": [
+        27,
+        29,
+        30,
+        33
+      ],
+      "key": [
+        -3,
+        0,
+        6082,
+        21
+      ],
+      "pairs": 14520,
+      "choice": 27
+    },
+    {
+      "category": "shape",
+      "index": 55,
+      "input": "405547217b697276a06e8020d04ed893729bc3a4fbacb35fd1fbaace90c1cbb7",
+      "answers": [
+        28,
+        29
+      ],
+      "key": [
+        -2,
+        0,
+        9424,
+        42
+      ],
+      "pairs": 14520,
+      "choice": 28
+    },
+    {
+      "category": "shape",
+      "index": 60,
+      "input": "2e949b4f8d65cd146256f580a26b9bcf970ae1a512e5414309a717b3fd211d7b",
+      "answers": [
+        32,
+        33
+      ],
+      "key": [
+        -2,
+        0,
+        4762,
+        19
+      ],
+      "pairs": 14520,
+      "choice": 26
+    },
+    {
+      "category": "shape",
+      "index": 65,
+      "input": "bf706c6eafeafb4033620615458d7368716f5a2235713a96a88b5d0418426a9e",
+      "answers": [
+        33
+      ],
+      "key": [
+        -3,
+        0,
+        17989,
+        80
+      ],
+      "pairs": 14520,
+      "choice": 33
+    },
+    {
+      "category": "shape",
+      "index": 70,
+      "input": "61dd360698154bf54ad6f20d7df30cfef21ecf0a78392f8fd84ef36bb7575d52",
+      "answers": [
+        27,
+        29
+      ],
+      "key": [
+        -2,
+        0,
+        9754,
+        41
+      ],
+      "pairs": 14520,
+      "choice": 27
+    },
+    {
+      "category": "shape",
+      "index": 75,
+      "input": "e9935def087d3fcba3f6a3865ec33ca1ce7203e56cf58b332fb1496e632d7893",
+      "answers": [
+        27,
+        31,
+        33
+      ],
+      "key": [
+        -2,
+        0,
+        5357,
+        21
+      ],
+      "pairs": 14520,
+      "choice": 27
+    },
+    {
+      "category": "shape",
+      "index": 80,
+      "input": "bdd5bea5b40801b7b56b07fe6744b954dca5be57e97c13e09fd99646ec44972c",
+      "answers": [
+        26,
+        27
+      ],
+      "key": [
+        -3,
+        0,
+        6324,
+        24
+      ],
+      "pairs": 14520,
+      "choice": 26
+    },
+    {
+      "category": "shape",
+      "index": 85,
+      "input": "f3b51c8a96e18352b0f5b6cd28271246ec3e651c0936620c39f7bfa3df5db72a",
+      "answers": [
+        27,
+        33
+      ],
+      "key": [
+        -2,
+        0,
+        9200,
+        40
+      ],
+      "pairs": 14520,
+      "choice": 27
+    },
+    {
+      "category": "shape",
+      "index": 90,
+      "input": "47eb9f0e8422049b042045f46881f146d0481383aa688eeafbed457925d32569",
+      "answers": [
+        28,
+        29,
+        30
+      ],
+      "key": [
+        -2,
+        0,
+        3286,
+        12
+      ],
+      "pairs": 14520,
+      "choice": 28
+    },
+    {
+      "category": "shape",
+      "index": 95,
+      "input": "16486c7de7ca45409160b95cdcafc8ba6ecff678aa64e84831bf3de59ea75c24",
+      "answers": [
+        28,
+        33
+      ],
+      "key": [
+        -3,
+        0,
+        12813,
+        61
+      ],
+      "pairs": 14520,
+      "choice": 28
+    },
+    {
+      "category": "shape",
+      "index": 100,
+      "input": "dfa215828cb9fc9a08b3acca413616bcb84ffd065f35b5294bf5789f7322cc71",
+      "answers": [
+        27,
+        28,
+        29,
+        32
+      ],
+      "key": [
+        -3,
+        0,
+        11338,
+        48
+      ],
+      "pairs": 14520,
+      "choice": 27
+    },
+    {
+      "category": "shape",
+      "index": 105,
+      "input": "7d118bb7da6cab3cc50cecd380f1671f2ab4e9e49dd384740793f6f8a13f1749",
+      "answers": [
+        31
+      ],
+      "key": [
+        -3,
+        0,
+        14527,
+        81
+      ],
+      "pairs": 14520,
+      "choice": 31
+    },
+    {
+      "category": "shape",
+      "index": 110,
+      "input": "635f3591331a8df22dc003466695f5c9df15c08f38d2d807277141b161e5a996",
+      "answers": [
+        29,
+        32
+      ],
+      "key": [
+        -2,
+        0,
+        10624,
+        45
+      ],
+      "pairs": 14520,
+      "choice": 29
+    },
+    {
+      "category": "shape",
+      "index": 115,
+      "input": "6561a74a8da063b7218a925ba07bbc10fb758bee84b079fc2b652e25a10f0b77",
+      "answers": [
+        32
+      ],
+      "key": [
+        -2,
+        0,
+        7352,
+        28
+      ],
+      "pairs": 14520,
+      "choice": 32
+    },
+    {
+      "category": "shape",
+      "index": 120,
+      "input": "0294cebe8798514a5622c1afab6a573f789c3f9e0bb3866413a0ad29530b2873",
+      "answers": [
+        9,
+        28
+      ],
+      "key": [
+        -3,
+        0,
+        9265,
+        43
+      ],
+      "pairs": 14520,
+      "choice": 9
+    },
+    {
+      "category": "shape",
+      "index": 125,
+      "input": "69c08709dfbdf5a88b0da42cc2c1f055dbc15121f7cc61373ec2475307663b60",
+      "answers": [
+        28,
+        29
+      ],
+      "key": [
+        -3,
+        0,
+        15294,
+        66
+      ],
+      "pairs": 14520,
+      "choice": 28
+    },
+    {
+      "category": "shape",
+      "index": 130,
+      "input": "b0054d35d13f835ee6b663d70290db6fa2a14d2bde4d53cb7d3d7ab1e538931f",
+      "answers": [
+        28,
+        32
+      ],
+      "key": [
+        -3,
+        0,
+        6270,
+        20
+      ],
+      "pairs": 14520,
+      "choice": 18
+    },
+    {
+      "category": "shape",
+      "index": 135,
+      "input": "a1fd68b0a01a2a45cce3df616ba76d0e4f8cba31d7a11f93241643680e1fc278",
+      "answers": [
+        9,
+        30
+      ],
+      "key": [
+        -3,
+        0,
+        5938,
+        24
+      ],
+      "pairs": 14520,
+      "choice": 0
+    },
+    {
+      "category": "shape",
+      "index": 140,
+      "input": "1764bbd8c6306ecae8ca341df3083e4096bfa949fd5a8b8d0790d0fa1ab26097",
+      "answers": [
+        27,
+        29,
+        33
+      ],
+      "key": [
+        -3,
+        0,
+        5944,
+        24
+      ],
+      "pairs": 14520,
+      "choice": 27
+    },
+    {
+      "category": "shape",
+      "index": 145,
+      "input": "3deac9125d5c09c561bbc68397a2fef2c38482a1e6c6e7d70e019a880d51e1b2",
+      "answers": [
+        26,
+        31
+      ],
+      "key": [
+        -3,
+        0,
+        9269,
+        43
+      ],
+      "pairs": 14520,
+      "choice": 26
+    },
+    {
+      "category": "efficiency",
+      "index": 0,
+      "input": "919753d98877023a571ac26eba094445f07fd4b704678e8136e496467cc813ea",
+      "answers": [
+        32
+      ],
+      "key": [
+        -2,
+        0,
+        5216,
+        17
+      ],
+      "pairs": 14520,
+      "choice": 8
+    },
+    {
+      "category": "efficiency",
+      "index": 5,
+      "input": "86dc337245c7a89f8db2e956d8b9856ffeaca36cdde21e7c9586dab0fd13fb0e",
+      "answers": [
+        26
+      ],
+      "key": [
+        -2,
+        0,
+        3789,
+        15
+      ],
+      "pairs": 14520,
+      "choice": 26
+    },
+    {
+      "category": "efficiency",
+      "index": 10,
+      "input": "b8b100995bef57f1dcc48d6a95146a082fd4cb38f15fd0633b700d0bbb041223",
+      "answers": [
+        33
+      ],
+      "key": [
+        -2,
+        0,
+        4049,
+        14
+      ],
+      "pairs": 14520,
+      "choice": 33
+    },
+    {
+      "category": "efficiency",
+      "index": 15,
+      "input": "8a4b6e56d70c23c1850b3bbfd6196828d281a5243680d2786f084f11c81a71d7",
+      "answers": [
+        27
+      ],
+      "key": [
+        -2,
+        0,
+        5000,
+        14
+      ],
+      "pairs": 14520,
+      "choice": 27
+    },
+    {
+      "category": "efficiency",
+      "index": 20,
+      "input": "af9c67b4210067442ba04506af2a323693a12fe12b79432db0be5f294d2dc711",
+      "answers": [
+        0
+      ],
+      "key": [
+        -2,
+        0,
+        9536,
+        43
+      ],
+      "pairs": 14520,
+      "choice": 0
+    },
+    {
+      "category": "efficiency",
+      "index": 25,
+      "input": "6f6cce2e199aaa129bc25d95bf20c64a56c8d908c173eb3bbbebefb06155a117",
+      "answers": [
+        27,
+        31
+      ],
+      "key": [
+        -2,
+        0,
+        4716,
+        16
+      ],
+      "pairs": 14520,
+      "choice": 27
+    },
+    {
+      "category": "efficiency",
+      "index": 30,
+      "input": "33a17dacd13a8f6778b9b517dfc7c42f13155b0cb0b0cbcbf15bccb4aaaf8627",
+      "answers": [
+        7
+      ],
+      "key": [
+        -2,
+        0,
+        3693,
+        15
+      ],
+      "pairs": 14520,
+      "choice": 0
+    },
+    {
+      "category": "efficiency",
+      "index": 35,
+      "input": "8cf1726ddf3bd32168ef91cfbeaf608cfb0f43309a408d052d81c9d97131ba4f",
+      "answers": [
+        31
+      ],
+      "key": [
+        -2,
+        0,
+        6746,
+        24
+      ],
+      "pairs": 14520,
+      "choice": 9
+    },
+    {
+      "category": "efficiency",
+      "index": 40,
+      "input": "3a5c987b631df2d0a712d1fa9f8dc1ed51aded28be7f2405b588cb1d0f57e1ba",
+      "answers": [
+        32
+      ],
+      "key": [
+        -2,
+        0,
+        9383,
+        43
+      ],
+      "pairs": 14520,
+      "choice": 32
+    },
+    {
+      "category": "efficiency",
+      "index": 45,
+      "input": "f9b140d1dfed83e08dba53efa63aac4e1eaf86e3cde8f87d36d64453cdda58ca",
+      "answers": [
+        9
+      ],
+      "key": [
+        -1,
+        0,
+        3514,
+        15
+      ],
+      "pairs": 14520,
+      "choice": 9
+    },
+    {
+      "category": "efficiency",
+      "index": 50,
+      "input": "067f4b5d5675da37f6b9d4e5e6bab11618302c5083922d3df6d74efd1c590e15",
+      "answers": [
+        30
+      ],
+      "key": [
+        -2,
+        0,
+        11943,
+        63
+      ],
+      "pairs": 14520,
+      "choice": 30
+    },
+    {
+      "category": "efficiency",
+      "index": 55,
+      "input": "7cd59c3b523bba0fad38269ffb90af05ac9cf239ca7ca5f4fd22c1015300f4e2",
+      "answers": [
+        27,
+        31
+      ],
+      "key": [
+        -2,
+        0,
+        3050,
+        12
+      ],
+      "pairs": 14520,
+      "choice": 27
+    },
+    {
+      "category": "efficiency",
+      "index": 60,
+      "input": "dbfdfff436db2cf012493963594be41b075346393146daf7e3be0e6684bd389e",
+      "answers": [
+        28
+      ],
+      "key": [
+        -2,
+        0,
+        3088,
+        12
+      ],
+      "pairs": 14520,
+      "choice": 26
+    },
+    {
+      "category": "efficiency",
+      "index": 65,
+      "input": "666555777165f1f694d2cbed0aad4968398f8019587df541fe3f073f6346d07a",
+      "answers": [
+        28
+      ],
+      "key": [
+        -2,
+        0,
+        6412,
+        28
+      ],
+      "pairs": 14520,
+      "choice": 28
+    },
+    {
+      "category": "efficiency",
+      "index": 70,
+      "input": "5291448f6b467385e486a8ca568ff964731c0c0988397d2e1e4cc07d728a3a7c",
+      "answers": [
+        30,
+        32
+      ],
+      "key": [
+        -2,
+        0,
+        3772,
+        15
+      ],
+      "pairs": 14520,
+      "choice": 30
+    },
+    {
+      "category": "efficiency",
+      "index": 75,
+      "input": "1f4b8e8ec30125b05469b00caff727805e13cbf246c1f8bde2b1fe67c70c2f47",
+      "answers": [
+        31
+      ],
+      "key": [
+        -2,
+        0,
+        5625,
+        20
+      ],
+      "pairs": 14520,
+      "choice": 31
+    },
+    {
+      "category": "efficiency",
+      "index": 80,
+      "input": "52777430c4edb2e4325d9e73280a46b3aaeb4db6532027722e811513cba12b0f",
+      "answers": [
+        27,
+        29,
+        30
+      ],
+      "key": [
+        -2,
+        0,
+        3090,
+        12
+      ],
+      "pairs": 14520,
+      "choice": 27
+    },
+    {
+      "category": "efficiency",
+      "index": 85,
+      "input": "4b830dea9ba2f40f2f9d89d10dbd59a25dcc541955668332eca3e6ef4bcc2c6e",
+      "answers": [
+        29,
+        32,
+        33
+      ],
+      "key": [
+        -2,
+        0,
+        3568,
+        12
+      ],
+      "pairs": 14520,
+      "choice": 29
+    },
+    {
+      "category": "efficiency",
+      "index": 90,
+      "input": "c3d5c56487da6a177ef4b875832ccfcd30870cfa7f42b3322a2fb45097da3cd0",
+      "answers": [
+        2,
+        9,
+        16,
+        26,
+        27,
+        31
+      ],
+      "key": [
+        -2,
+        0,
+        3525,
+        15
+      ],
+      "pairs": 14520,
+      "choice": 9
+    },
+    {
+      "category": "efficiency",
+      "index": 95,
+      "input": "3847f144b756d7b27ed365b5b6c25cc967a7522518f32c9316ae8e7c7bd34610",
+      "answers": [
+        9,
+        24
+      ],
+      "key": [
+        -2,
+        0,
+        3917,
+        15
+      ],
+      "pairs": 14520,
+      "choice": 9
+    },
+    {
+      "category": "efficiency",
+      "index": 100,
+      "input": "e87f1a1f52a3219cc02bf33293233d7fc6ddbada1cfc976aaddf9b8edb1f0705",
+      "answers": [
+        31,
+        32
+      ],
+      "key": [
+        -2,
+        0,
+        4665,
+        18
+      ],
+      "pairs": 14520,
+      "choice": 31
+    },
+    {
+      "category": "efficiency",
+      "index": 105,
+      "input": "155a5e50ba363d7c4cc9e95a96e74229aed932266a769b1a84dfff3990c4de03",
+      "answers": [
+        2,
+        8,
+        18,
+        29
+      ],
+      "key": [
+        -2,
+        0,
+        3658,
+        15
+      ],
+      "pairs": 14520,
+      "choice": 8
+    },
+    {
+      "category": "efficiency",
+      "index": 110,
+      "input": "65cbf478879c7d368f4c804962b1e693bf65e2645145bceefd50bada7b5426c1",
+      "answers": [
+        30
+      ],
+      "key": [
+        -1,
+        0,
+        1940,
+        8
+      ],
+      "pairs": 14520,
+      "choice": 30
+    },
+    {
+      "category": "efficiency",
+      "index": 115,
+      "input": "85851a5ce4e6cd3cf5d544ba9f511f1ad2925340ec16d114a58c9ac4d3e03ebb",
+      "answers": [
+        29,
+        31
+      ],
+      "key": [
+        -2,
+        0,
+        3884,
+        16
+      ],
+      "pairs": 14520,
+      "choice": 29
+    },
+    {
+      "category": "efficiency",
+      "index": 120,
+      "input": "26ca2161bd3d4e10967147dfb7ef25923806ca5482476d2ef614986c4b238350",
+      "answers": [
+        31
+      ],
+      "key": [
+        -2,
+        0,
+        5390,
+        23
+      ],
+      "pairs": 14520,
+      "choice": 31
+    },
+    {
+      "category": "efficiency",
+      "index": 125,
+      "input": "b52060ff19e260817b13e353822b3a5ac062477bc6596eae20e409c44bee60fe",
+      "answers": [
+        16,
+        30,
+        33
+      ],
+      "key": [
+        -2,
+        0,
+        4061,
+        15
+      ],
+      "pairs": 14520,
+      "choice": 30
+    },
+    {
+      "category": "efficiency",
+      "index": 130,
+      "input": "ac4c7053194e09eb31450c01c60e702b6a6d05f6b1e95605390de43462f5ae05",
+      "answers": [
+        30
+      ],
+      "key": [
+        -2,
+        0,
+        3931,
+        12
+      ],
+      "pairs": 14520,
+      "choice": 19
+    },
+    {
+      "category": "efficiency",
+      "index": 135,
+      "input": "b129718e0413fd80d0d11058060ee94f66eedd8c63a7f86518a6d905297e70b6",
+      "answers": [
+        27,
+        33
+      ],
+      "key": [
+        -2,
+        0,
+        5588,
+        21
+      ],
+      "pairs": 14520,
+      "choice": 27
+    },
+    {
+      "category": "efficiency",
+      "index": 140,
+      "input": "3f68ae3c254b20158ea9bebefd9e48e11e4f63c138d10324aa9ea0c84ea7e3ba",
+      "answers": [
+        31
+      ],
+      "key": [
+        -2,
+        0,
+        4248,
+        15
+      ],
+      "pairs": 14520,
+      "choice": 26
+    },
+    {
+      "category": "efficiency",
+      "index": 145,
+      "input": "8b0a8e64dd81d6d5b047a87f80b1540d34bc578f6b8c2c7dd3d14e420335f335",
+      "answers": [
+        9,
+        24,
+        28
+      ],
+      "key": [
+        -2,
+        0,
+        3901,
+        15
+      ],
+      "pairs": 14520,
+      "choice": 9
+    },
+    {
+      "category": "value",
+      "index": 0,
+      "input": "9138e592eab440f55584fdaf3246fb86513db85d969e2580bd90e4db48f76b16",
+      "answers": [
+        30,
+        32,
+        33
+      ],
+      "key": [
+        -3,
+        0,
+        0,
+        6793,
+        2,
+        21
+      ],
+      "pairs": 14520,
+      "choice": 30
+    },
+    {
+      "category": "value",
+      "index": 5,
+      "input": "aacfe30b3a4559a71a0f242c5b6facfa6e7c03634f2002fb15d34584c42f4579",
+      "answers": [
+        33
+      ],
+      "key": [
+        -2,
+        0,
+        0,
+        4594,
+        1,
+        19
+      ],
+      "pairs": 14520,
+      "choice": 33
+    },
+    {
+      "category": "value",
+      "index": 10,
+      "input": "bb785f3ca99232f7bcb286bd198177090bab6c830a713e164346e932bc641f06",
+      "answers": [
+        32
+      ],
+      "key": [
+        -2,
+        0,
+        0,
+        4128,
+        1,
+        15
+      ],
+      "pairs": 14520,
+      "choice": 32
+    },
+    {
+      "category": "value",
+      "index": 15,
+      "input": "061b5e83358abd46ecf4fe40bec7cad2f001da806bf986120c1eb046d19ef413",
+      "answers": [
+        29
+      ],
+      "key": [
+        -3,
+        0,
+        0,
+        12489,
+        1,
+        57
+      ],
+      "pairs": 14520,
+      "choice": 29
+    },
+    {
+      "category": "value",
+      "index": 20,
+      "input": "eaf47e2fc6e88fda31845d7bec33a912a1f4ea0b1fa89aeb2c3ca8816b562bde",
+      "answers": [
+        29
+      ],
+      "key": [
+        -1,
+        0,
+        253600,
+        2000,
+        2,
+        8
+      ],
+      "pairs": 14520,
+      "choice": 0
+    },
+    {
+      "category": "value",
+      "index": 25,
+      "input": "5156927f3ed41fb9dea48877ca3d0396191c1a74eb28b984bc2773e917a88e4d",
+      "answers": [
+        27,
+        31
+      ],
+      "key": [
+        -3,
+        0,
+        0,
+        6532,
+        2,
+        24
+      ],
+      "pairs": 14520,
+      "choice": 27
+    },
+    {
+      "category": "value",
+      "index": 30,
+      "input": "91346d640f30ef3caa5e3269849927800293455fab95d3ed0c7e16cf6fccd4ad",
+      "answers": [
+        30
+      ],
+      "key": [
+        -3,
+        0,
+        0,
+        9902,
+        1,
+        46
+      ],
+      "pairs": 14520,
+      "choice": 30
+    },
+    {
+      "category": "value",
+      "index": 35,
+      "input": "c2862f0936849f7183fa23871f123421e48ee8bd84a80b1d51cd3739688d7358",
+      "answers": [
+        32
+      ],
+      "key": [
+        -3,
+        0,
+        0,
+        8518,
+        1,
+        30
+      ],
+      "pairs": 14520,
+      "choice": 18
+    },
+    {
+      "category": "value",
+      "index": 40,
+      "input": "62798eb48afa846469e9921ef68ddeafad0291a74c4a8af46e5c85aa6da16b64",
+      "answers": [
+        29,
+        30
+      ],
+      "key": [
+        -2,
+        0,
+        0,
+        5213,
+        1,
+        20
+      ],
+      "pairs": 14520,
+      "choice": 29
+    },
+    {
+      "category": "value",
+      "index": 45,
+      "input": "bb6006a4c406585159a63898b492d07224001e479a0aeb4b46ccf4c13fac5197",
+      "answers": [
+        31
+      ],
+      "key": [
+        -3,
+        0,
+        0,
+        10810,
+        2,
+        51
+      ],
+      "pairs": 14520,
+      "choice": 31
+    },
+    {
+      "category": "value",
+      "index": 50,
+      "input": "eb291b32a776c2e152b0cfdbdc0fa295822027ab0363cdc05e305180d044ea6f",
+      "answers": [
+        27,
+        31
+      ],
+      "key": [
+        -3,
+        0,
+        0,
+        8694,
+        1,
+        39
+      ],
+      "pairs": 14520,
+      "choice": 27
+    },
+    {
+      "category": "value",
+      "index": 55,
+      "input": "cf472d3f7934a056ae6abc8e274935af1cdbdab3f520538fd9f69dc7f610fa34",
+      "answers": [
+        17
+      ],
+      "key": [
+        -2,
+        0,
+        0,
+        4720,
+        1,
+        20
+      ],
+      "pairs": 14520,
+      "choice": 17
+    },
+    {
+      "category": "value",
+      "index": 60,
+      "input": "2645f599f129cb7b670d4afdee178453d942dcc7c834997b54a9e5dd3a19df74",
+      "answers": [
+        28
+      ],
+      "key": [
+        -3,
+        0,
+        0,
+        8677,
+        1,
+        39
+      ],
+      "pairs": 14520,
+      "choice": 28
+    },
+    {
+      "category": "value",
+      "index": 65,
+      "input": "04833ad2737af8097d99b519f864b59bab7d7e191664c546c46cee9a803a5fd9",
+      "answers": [
+        28
+      ],
+      "key": [
+        -3,
+        0,
+        0,
+        14065,
+        1,
+        69
+      ],
+      "pairs": 14520,
+      "choice": 28
+    },
+    {
+      "category": "value",
+      "index": 70,
+      "input": "5b1ba34d43d06ffac73c21f6fa877fe3c2bbc6a0fd540b0ed8d390ae658739d4",
+      "answers": [
+        9
+      ],
+      "key": [
+        -2,
+        0,
+        0,
+        6293,
+        3,
+        27
+      ],
+      "pairs": 14520,
+      "choice": 9
+    },
+    {
+      "category": "value",
+      "index": 75,
+      "input": "7f8f80d7aaa54cc976950b76571a9c6dbc13af08c9e77e076dbd1e5f46e571fa",
+      "answers": [
+        33
+      ],
+      "key": [
+        -3,
+        0,
+        0,
+        12113,
+        2,
+        58
+      ],
+      "pairs": 14520,
+      "choice": 33
+    },
+    {
+      "category": "value",
+      "index": 80,
+      "input": "848b105563daf2423cd82cd064230d2a05178665867955f9b40895d470e766e3",
+      "answers": [
+        33
+      ],
+      "key": [
+        -3,
+        0,
+        0,
+        12982,
+        1,
+        67
+      ],
+      "pairs": 14520,
+      "choice": 33
+    },
+    {
+      "category": "value",
+      "index": 85,
+      "input": "1a0d8827446a1fc66bbbcaea02c5b878ca8245772b9510d0312dc472d49b5dd0",
+      "answers": [
+        27
+      ],
+      "key": [
+        -3,
+        0,
+        0,
+        6965,
+        1,
+        21
+      ],
+      "pairs": 14520,
+      "choice": 27
+    },
+    {
+      "category": "value",
+      "index": 90,
+      "input": "33da2d3255a085e950e8ae2c44dbf711b643c15f2d66d9ece7e63618b234a93f",
+      "answers": [
+        28,
+        32
+      ],
+      "key": [
+        -3,
+        0,
+        0,
+        12393,
+        2,
+        55
+      ],
+      "pairs": 14520,
+      "choice": 28
+    },
+    {
+      "category": "value",
+      "index": 95,
+      "input": "84eb046f4711532c59a7d7654148844f2309f2787a26a5310be10d5bc47b49d1",
+      "answers": [
+        13
+      ],
+      "key": [
+        -3,
+        0,
+        0,
+        9950,
+        1,
+        46
+      ],
+      "pairs": 14520,
+      "choice": 13
+    },
+    {
+      "category": "defense",
+      "index": 0,
+      "input": "537f2536356eb3a6e46baee4ecf2447d512f0137f925ac9499e2005be56faaec",
+      "answers": [
+        6
+      ],
+      "key": [
+        1,
+        -3,
+        6386,
+        48
+      ],
+      "pairs": 6480,
+      "choice": 6
+    },
+    {
+      "category": "defense",
+      "index": 5,
+      "input": "083379778f852b67426af14db15f196e0590723212367d180f381fd43b1adb08",
+      "answers": [
+        6
+      ],
+      "key": [
+        -3,
+        1,
+        4680,
+        33
+      ],
+      "pairs": 6480,
+      "choice": 6
+    },
+    {
+      "category": "defense",
+      "index": 10,
+      "input": "bc34a59a9f35f46b9317906e92fb340598c5996bfd6b9c191665dd8e3138a6d4",
+      "answers": [
+        21
+      ],
+      "key": [
+        1,
+        -3,
+        5672,
+        37
+      ],
+      "pairs": 6480,
+      "choice": 21
+    },
+    {
+      "category": "defense",
+      "index": 15,
+      "input": "fa9b621b10d7bbbb20865a1e0118a6343dca5f90698eac3ffa814954cd1f4179",
+      "answers": [
+        0
+      ],
+      "key": [
+        -3,
+        1,
+        3604,
+        21
+      ],
+      "pairs": 6480,
+      "choice": 0
+    },
+    {
+      "category": "defense",
+      "index": 20,
+      "input": "62847820eeab0bef75533831c917fdb38885bf8830abb01b8e3095b0d81aa141",
+      "answers": [
+        8
+      ],
+      "key": [
+        1,
+        -4,
+        6895,
+        50
+      ],
+      "pairs": 6480,
+      "choice": 20
+    },
+    {
+      "category": "defense",
+      "index": 25,
+      "input": "366886e26a8ee01b792e3d0864695ace0b213416dd99e7b8816b6af916e1881b",
+      "answers": [
+        26
+      ],
+      "key": [
+        -3,
+        1,
+        1386,
+        8
+      ],
+      "pairs": 6480,
+      "choice": 26
+    },
+    {
+      "category": "defense",
+      "index": 30,
+      "input": "a9094ff98f75e8f9a554aa75c1819d736196c9e443ae237dff39fe2fdab40fed",
+      "answers": [
+        16,
+        27,
+        30
+      ],
+      "key": [
+        0,
+        -3,
+        2954,
+        18
+      ],
+      "pairs": 6480,
+      "choice": 27
+    },
+    {
+      "category": "defense",
+      "index": 35,
+      "input": "0211a958a1b4663b190cdd95a4a503b7ac820d658bbcbdd460ff92449e3614a1",
+      "answers": [
+        32
+      ],
+      "key": [
+        -2,
+        1,
+        2102,
+        13
+      ],
+      "pairs": 6480,
+      "choice": 32
+    },
+    {
+      "category": "defense",
+      "index": 40,
+      "input": "041e2abc466607f78d5deb4b0c89bcec78ad9a7c6ca70bbd6c18ce64c8aef375",
+      "answers": [
+        32
+      ],
+      "key": [
+        1,
+        -3,
+        5702,
+        38
+      ],
+      "pairs": 6480,
+      "choice": 32
+    },
+    {
+      "category": "defense",
+      "index": 45,
+      "input": "0304280fdfc57c4a110dad74e6904cc8c194cec2f0b4674f175497f6b4b13825",
+      "answers": [
+        27
+      ],
+      "key": [
+        -3,
+        1,
+        4094,
+        26
+      ],
+      "pairs": 6480,
+      "choice": 27
+    },
+    {
+      "category": "defense",
+      "index": 50,
+      "input": "285002793215fa2d76bc896efb44f82f7f9a73f738eab593d8a1202dc6f592d1",
+      "answers": [
+        0
+      ],
+      "key": [
+        1,
+        -3,
+        3866,
+        20
+      ],
+      "pairs": 6480,
+      "choice": 32
+    },
+    {
+      "category": "defense",
+      "index": 55,
+      "input": "ab765edc5a9af8c065b419bf9855e3aa6c5f44527940c00e5b1993266a04c1b2",
+      "answers": [
+        26
+      ],
+      "key": [
+        -2,
+        0,
+        1864,
+        11
+      ],
+      "pairs": 6480,
+      "choice": 11
+    },
+    {
+      "category": "defense",
+      "index": 60,
+      "input": "16523cb9d55591c12dc1c9641d658f98bedd7a663b16356293a558c2daadead4",
+      "answers": [
+        31
+      ],
+      "key": [
+        1,
+        -3,
+        2303,
+        12
+      ],
+      "pairs": 6480,
+      "choice": 31
+    },
+    {
+      "category": "defense",
+      "index": 65,
+      "input": "a4e63ca8fb4b0cc7297c11969d71f002f5efe188225aa992a975888555786e6a",
+      "answers": [
+        31
+      ],
+      "key": [
+        -3,
+        0,
+        7709,
+        56
+      ],
+      "pairs": 6480,
+      "choice": 31
+    },
+    {
+      "category": "defense",
+      "index": 70,
+      "input": "63ae79a6d18928aefc7917e6452ceb0530f289ab017c9f27b0e4ca226c704d48",
+      "answers": [
+        8
+      ],
+      "key": [
+        1,
+        -3,
+        6387,
+        46
+      ],
+      "pairs": 6480,
+      "choice": 8
+    },
+    {
+      "category": "defense",
+      "index": 75,
+      "input": "7de9ffcf173eb2868afe0bb14879b0cd3e172a231abeaa5afd300d28b256dba7",
+      "answers": [
+        26,
+        27
+      ],
+      "key": [
+        -2,
+        1,
+        1842,
+        11
+      ],
+      "pairs": 6480,
+      "choice": 27
+    },
+    {
+      "category": "defense",
+      "index": 80,
+      "input": "693f581681f5e2c5e2f5cfdde194099fe9adb11eea043a9c07734b471745e965",
+      "answers": [
+        27
+      ],
+      "key": [
+        0,
+        -3,
+        5806,
+        42
+      ],
+      "pairs": 6480,
+      "choice": 27
+    },
+    {
+      "category": "defense",
+      "index": 85,
+      "input": "ba5f2f77ba08baadca998944cac0b4b799f05f8cc404668731dbdf37a611421f",
+      "answers": [
+        30
+      ],
+      "key": [
+        -3,
+        1,
+        3491,
+        16
+      ],
+      "pairs": 6480,
+      "choice": 30
+    },
+    {
+      "category": "defense",
+      "index": 90,
+      "input": "801e8c213b1a88e5975dce6baac165f8de67d39c6aa2783aee61584d5e46748b",
+      "answers": [
+        11
+      ],
+      "key": [
+        1,
+        -3,
+        3208,
+        20
+      ],
+      "pairs": 6480,
+      "choice": 11
+    },
+    {
+      "category": "defense",
+      "index": 95,
+      "input": "10907d18b42f7b7cf0e343d0e459f24455433e34d337dcb39f5f98f3256830c7",
+      "answers": [
+        17,
+        27
+      ],
+      "key": [
+        -2,
+        1,
+        1921,
+        10
+      ],
+      "pairs": 6480,
+      "choice": 27
+    }
+  ]
+}

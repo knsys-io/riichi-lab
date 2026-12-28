@@ -44,6 +44,20 @@ for(const [j,bank] of H.banks.entries()){
   });
 }
 const comparisons=H.baselines(questions);
+// Publish aggregates only. The historical reference is never rerun on refresh.
+const finalRecord=require('./engine-3.2-final.json');
+results.audit={
+  validation,development:filtered,classes,strict,
+  paired:Object.fromEntries(comparisons.map(([v,b])=>[v,H.paired(b,outcomes)])),
+  engine32:{
+    phase2:{source:1009,development:430,mjg:147,epsilon:555},
+    phase3:{source:1011,development:432,mjg:149,epsilon:555},
+    phase4:{halfFit:{source:985,validation:130,development:419,mjg:147,changed:69},
+      boundedActivations:0,adopted:false},
+    reserved:{...finalRecord.summary,protocol:finalRecord.protocol,
+      note:'Retired synthetic holdout. Exact ties accepted. Two-draw and river policy agreement, not match win rate or expert labels.'}
+  }
+};
 console.log('Reserved validation',validation);
 console.log('Deduplicated development',filtered);
 console.log('Source disagreement classes',classes,'strict subsets',strict);
