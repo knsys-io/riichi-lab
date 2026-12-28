@@ -1581,3 +1581,89 @@ test('patch verification names nonpassing counts',()=>{
 test('patch missing aggregate explains which step to rerun',()=>{
   assert.throws(()=>checkTests(),/aggregate.*node --test/);
 });
+
+test('hanchan manual count stays concealed before the new standings panel',()=>{
+  const {run}=stepHarness();
+  run("g.physical=true;go('play')");
+  assert.doesNotMatch(run('page.innerHTML'),/match-outlook|Opponent tendencies/);
+  run("click('reveal')");
+  assert.match(run('page.innerHTML'),/Opponent tendencies/);
+  assert.doesNotMatch(run('page.innerHTML'),/Next dealer|Scheduled hands/);
+});
+function betweenFixture(){
+  const run=portableHarness().open(()=>0);
+  run("saved.step=true;const g=saved.match=Match.create(8,()=>.42);g.round=6;g.rules={};g.players[3].riichi=true;Replay.capture(g);Match.finish(g);g.result.repeat=false;g.scores=[22900,27100,25000,25000];Replay.capture(g);go('play')");
+  return run;
+}
+test('hanchan South and all-last panel states the threshold and dealer',()=>{
+  const run=betweenFixture();
+  assert.match(run('page.innerHTML'),/All-last/);
+  assert.match(run('page.innerHTML'),/South 4/);
+  assert.match(run('page.innerHTML'),/Next dealer &middot; Sora/);
+  assert.match(run('page.innerHTML'),/2,100/);
+  run("g.round=4;Play.open()");
+  assert.match(run('page.innerHTML'),/South 2/);
+  assert.doesNotMatch(run('page.innerHTML'),/All-last/);
+});
+test('hanchan tendencies accumulate by player and exclude concealed kans',()=>{
+  const run=betweenFixture();
+  run("Match.next(g,()=>.42);g.players[1].hand=M.parse('456m789s12p22z');g.players[1].riichi=true;g.players[1].melds=[[2,2,2,2]];g.players[1].concealedKans=[0];g.players[2].hand=M.parse('123s234p567s1z');g.players[2].melds=[[4,4,4]];Replay.capture(g);Match.finish(g);Replay.capture(g);Play.open()");
+  const html=run('page.innerHTML');
+  assert.match(html,/2 hands observed/);
+  assert.match(html,/Sora<\/b>[^<]*1 riichi/);
+  assert.match(html,/Aki<\/b>[^<]*1 riichi[^<]*0 open/);
+  assert.match(html,/Ren<\/b>[^<]*0 riichi[^<]*1 open/);
+  assert.equal(run("Play.open();page.innerHTML"),html);
+});
+test('hanchan missing recordings fall back to current hand and singles keep old results',()=>{
+  const run=betweenFixture();
+  run("saved.films=[];g.history.unshift({...g.history[0],film:'missing'});Play.open()");
+  assert.match(run('page.innerHTML'),/1 hand observed/);
+  run("g.length=1;g.result.end=true;g.result.details=true;Play.open()");
+  assert.doesNotMatch(run('page.innerHTML'),/match-outlook|Opponent tendencies/);
+});
+function paceFixture(){
+  const timers=[];
+  const run=portableHarness().open((fn,ms)=>{timers.push({fn,ms});return timers.length;});
+  run("saved.pace=530;saved.step=false;const g=saved.match=Match.create(8,()=>.42);g.turn=1;g.difficulty=0;go('play')");
+  return {run,timers};
+}
+test('hanchan quick turns opt in and out without changing saves',()=>{
+  const {run,timers}=paceFixture();
+  const before=run('JSON.stringify(saved)');
+  assert.equal(timers.at(-1).ms,530);
+  run("click('quick')");assert.ok(timers.at(-1).ms<530);
+  run("click('quick')");assert.equal(timers.at(-1).ms,530);
+  assert.equal(run('JSON.stringify(saved)'),before);
+});
+test('hanchan pressure and interruptions restore the normal delay',()=>{
+  const {run,timers}=paceFixture();
+  run("click('quick')");
+  for(const key of ['pending','called','rob','replacement']){
+    run("g."+key+"=true;Play.open()");assert.equal(timers.at(-1).ms,530);
+    run("g."+key+"=false");
+  }
+  run("g.players[2].riichi=true;Play.open()");assert.equal(timers.at(-1).ms,530);
+  run("g.players[2].riichi=false;g.wall.length=16;Play.open()");assert.equal(timers.at(-1).ms,530);
+});
+test('hanchan quick turns never advance a player reaction or a manual step',()=>{
+  const {run,timers}=paceFixture();
+  run("click('quick')");
+  const n=timers.length;
+  run("g.phase='react';g.last={from:1,tile:0};g.players[1].river=[0];g.players[0].hand=M.parse('11m123p456s789s22z');Play.open()");
+  assert.match(run('page.innerHTML'),/play-pass/);
+  assert.equal(timers.length,n);
+  run("saved.step=true;g.phase='turn';Play.open()");
+  assert.equal(timers.length,n);
+});
+test('hanchan stale timers and reference overlay cannot advance play',()=>{
+  const {run,timers}=paceFixture();
+  const stale=timers.at(-1).fn;
+  run("click('quick')");
+  const active=timers.at(-1).fn;
+  stale();assert.equal(run('g.phase'),'turn');
+  run("shortcut('R')");active();
+  assert.equal(run('g.phase'),'turn');
+  run("shortcut('R');go('home')");timers.at(-1).fn();
+  assert.equal(run('g.phase'),'turn');
+});

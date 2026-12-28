@@ -165,3 +165,22 @@ dialog.shapes{max-width:min(720px,96vw)}
   .payment-line{grid-template-columns:minmax(0,1fr);gap:1px;padding:7px 0;border-top:1px solid var(--line)}
   .payment-line strong{text-align:left}
 }
+
+/* Between hands */
+.match-outlook{min-width:0;overflow-wrap:anywhere}
+.match-outlook .place-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:baseline;gap:5px 12px;padding:12px 8px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+.place-row strong{white-space:nowrap;text-align:right}
+.place-row small{grid-column:1/-1;line-height:1.5}
+.place-row span,.match-outlook .gap-note{font-size:13px;color:var(--muted)}
+.match-outlook .own-place,.match-outlook .rotation{background:var(--pale);border-radius:10px}
+.match-outlook .rotation{padding:12px 16px;margin:14px 0}
+.match-outlook .rotation h3,.match-outlook .rotation p{margin:4px 0 8px}
+.match-outlook summary{cursor:pointer;font-weight:700;color:var(--green)}
+.match-outlook details{margin:16px 0}
+.game-title [data-action="play-quick"][aria-pressed="true"]{text-decoration:underline;text-underline-offset:4px}
+@media(max-width:600px){
+  .match-outlook .place-row{grid-template-columns:minmax(0,1fr) auto;gap:3px 8px}
+  .place-row strong{grid-column:1/-1;text-align:left}
+  .match-outlook .rotation{padding:10px 12px}
+  .match-outlook details{scroll-margin-block:80px}
+}

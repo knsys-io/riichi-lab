@@ -173,6 +173,37 @@ const Report=(()=>{
     target.querySelector('summary,button')?.focus({preventScroll:true});
     target.scrollIntoView({block:'nearest'});
   }
-  return {training,cuts,ranked,priority,band,filters,analyze,panel,jump,concept,concepts,history,severity,good};
+  function standings(g){
+    const game=typeof module==='undefined'?Match:require('./match');
+    const prior=game.order({...g,scores:g.start});
+    const priority=game.order({...g,scores:[0,0,0,0]});
+    const pot=1000*(g.sticks||0);
+    return game.order(g).map((i,index)=>{
+      const gap=g.scores[i]-g.scores[0];
+      // The opening seat decides ties. A direct payment changes both
+      // scores, while any sticks already on the table change only ours.
+      const required=gap+Number(priority.indexOf(i)<priority.indexOf(0));
+      const units=amount=>Math.max(0,100*Math.ceil(amount/100));
+      return {i,place:index+1,change:prior.indexOf(i)-index,points:g.scores[i]-g.start[i],
+        gap,gain:units(required),direct:units((required-pot)/2)};
+    });
+  }
+  function tendencies(g,previous){
+    const bots=[1,2,3].map(i=>({i,riichi:0,open:0,wins:0}));
+    let hands=0;
+    g.history.forEach((h,index)=>{
+      const players=index===g.history.length-1?g.players:previous(h.film);
+      if(!players)return;
+      hands++;
+      for(const row of bots){
+        const p=players[row.i];
+        if(p.riichi)row.riichi++;
+        if(p.melds.length>(p.concealedKans?.length||0))row.open++;
+        if((h.winners||[h.winner]).includes(row.i))row.wins++;
+      }
+    });
+    return {hands,bots};
+  }
+  return {standings,tendencies,training,cuts,ranked,priority,band,filters,analyze,panel,jump,concept,concepts,history,severity,good};
 })();
 if(typeof module!=='undefined')module.exports=Report;

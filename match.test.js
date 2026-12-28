@@ -701,3 +701,78 @@ test('Variant toggles never multiply counted yakuman',()=>{
   const s=variant('111222333m456p55s',{riichi:true,indicators:parse('999m4s3p')});
   assert.ok(s.han>=13);assert.equal(s.yakuman,0);assert.equal(s.payment.base,8000);
 });
+
+const standings=require('./report').standings;
+function tableResult(round=0,length=8,repeat=false){
+  const g=G.create(length,random(93));
+  g.round=round;g.phase='result';
+  g.result={repeat,end:false,winner:repeat?G.dealer(g):0};
+  return g;
+}
+test('hanchan movement uses hand-start standings including riichi costs',()=>{
+  const g=tableResult();
+  g.start=[24500,25000,25500,25000];g.result.before=[23500,25000,25500,25000];
+  g.scores=[27100,22400,25500,25000];
+  const rows=standings(g);
+  assert.deepEqual(rows.map(r=>r.i),G.order(g));
+  assert.deepEqual(rows.map(r=>r.change),[3,-1,0,-2]);
+  assert.equal(rows[0].points,2600);
+});
+test('hanchan earlier initial seat can overtake on a tie',()=>{
+  const g=tableResult(5);g.scores=[22900,27100,25000,25000];
+  const r=standings(g)[0];
+  assert.equal(r.gain,4200);assert.equal(r.direct,2100);
+});
+test('hanchan later initial seat must strictly exceed its rival',()=>{
+  const g=tableResult();g.firstDealer=1;g.scores=[22900,27100,25000,25000];
+  const r=standings(g)[0];
+  assert.equal(r.gain,4300);assert.equal(r.direct,2200);
+  g.scores.fill(25000);
+  assert.equal(standings(g)[0].gain,100);
+});
+test('hanchan direct threshold rounds up and counts carried pot once',()=>{
+  const g=tableResult();g.scores=[22000,26300,25000,25700];g.sticks=1;
+  const snapshot=structuredClone(g),r=standings(g)[0];
+  assert.equal(r.gain,4300);assert.equal(r.direct,1700);
+  g.sticks=5;assert.equal(standings(g)[0].direct,0);
+  g.sticks=1;assert.deepEqual(g,snapshot);
+});
+test('hanchan repeat keeps dealer and increments honba without consuming a round',()=>{
+  const g=tableResult(6,8,true);g.honba=2;
+  const info=G.nextHand(g);
+  assert.equal(info.title,'South 3');assert.equal(info.remaining,2);
+  assert.equal(info.dealer,2);assert.equal(info.honba,3);
+  G.next(g,random(14));
+  assert.equal(G.title(g),info.title);assert.equal(g.honba,info.honba);
+});
+test('hanchan nonrepeat draw carries honba into South 1',()=>{
+  const g=tableResult(3);g.result.winner=null;g.honba=1;
+  const info=G.nextHand(g);
+  assert.equal(info.title,'South 1');assert.equal(info.honba,2);
+  assert.equal(info.remaining,4);assert.equal(info.dealer,0);
+});
+test('hanchan all-last respects East only and East-South schedules',()=>{
+  for(const [round,length,allLast] of [[2,4,true],[2,8,false],[6,8,true],[4,8,false]]){
+    const g=tableResult(round,length);g.honba=3;
+    assert.equal(G.nextHand(g).allLast,allLast);
+    assert.equal(G.nextHand(g).honba,0);
+  }
+});
+test('hanchan West extension counts only remaining extension slots',()=>{
+  const g=tableResult(7);g.rules={west:true};
+  const info=G.nextHand(g);
+  assert.equal(info.title,'West 1');assert.equal(info.remaining,4);assert.ok(info.extension);
+  g.round=10;assert.ok(G.nextHand(g).allLast);
+});
+test('hanchan finished hands never promise another rotation',()=>{
+  const g=tableResult(7);g.result.end=true;
+  assert.equal(G.nextHand(g),null);
+  g.result.bankrupt=[1];assert.equal(G.nextHand(g),null);
+  assert.equal(G.nextHand(G.create(8,random(3))),null);
+});
+test('hanchan repeats on all-last preserve the final scheduled slot',()=>{
+  const g=tableResult(7,8,true);
+  assert.ok(G.nextHand(g).allLast);assert.equal(G.nextHand(g).remaining,1);
+  g.result.winner=null;g.result.aborted='Four winds';
+  assert.equal(G.nextHand(g).title,'South 4');
+});

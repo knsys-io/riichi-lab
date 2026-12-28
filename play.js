@@ -116,6 +116,62 @@ const Play=(()=>{
       ${rest.length?'<details><summary>Other moves and trade-offs ('+rest.length+')</summary>'+rest.map(e=>
         '<details class="move-review" data-move="'+e.id+'"><summary>'+e.label+' · '+e.n.level+'</summary>'+answer(e)+Replay.reviewActions(e)+'</details>').join('')+'</details>':''}</div>`;
   }
+  function matchOutlook(g){
+    const names=G.roster(g),rows=Report.standings(g),next=G.nextHand(g);
+    const me=rows.find(r=>r.i===0);
+    const film=g.replayId==null?null:saved.films?.find(f=>f.id===g.replayId);
+    const tapes=new Map((film?.hands||[]).map(t=>[t.id,t]));
+    const observed=Report.tendencies(g,id=>{
+      const t=tapes.get(id);
+      if(!id||t?.frames?.at(-1)?.[1]!=='result')return null;
+      return Replay.restore(t,t.frames.length-1).players;
+    });
+    const movement=r=>r.change>0?'Up '+r.change:r.change<0?'Down '+(-r.change):'Held';
+    const scores=rows.map(r=>{
+      const i=r.i;
+      const target=next&&r.place<me.place?'<small>Gain '+number(r.gain)+' if '+names[i]+' stays put. '+
+        (r.direct?'Direct ron threshold '+number(r.direct):'The pot covers this gap on a win')+'.</small>':'';
+      return '<div class="place-row'+(i===0?' own-place':'')+'"><b>'+r.place+'. '+names[i]+
+        (g.result.bankrupt?.includes(i)?' &middot; Bankrupt':'')+'</b><span>'+movement(r)+'</span><strong>'+
+        number(g.scores[i])+' ('+(r.points>=0?'+':'')+number(r.points)+')</strong>'+target+'</div>';
+    }).join('');
+    let plan='';
+    if(next){
+      const below=rows[me.place];
+      const stage=next.extension?'West extension':next.round>=4?'South round':'East round';
+      const pace='Scheduled hands remaining &middot; '+next.remaining+' including '+next.title+'. Repeats can add hands.'+
+        (next.extension?' Reaching 30,000 can end the West extension early.':'');
+      const west=g.length===8&&g.rules?.west&&next.round===7?' If nobody reaches 30,000 when the dealer moves, play continues into West.':'';
+      let advice='';
+      if(next.allLast||next.extension||next.round>=4){
+        if(me.place===1)advice=(below.gap===0?'You hold first on the seat tiebreak.':'You lead '+names[below.i]+' by '+number(-below.gap)+'.')+
+          ' A direct hit can cost you the lead. Check safe tiles before pushing.';
+        else{
+          const target=rows[me.place-2];
+          advice='To pass '+names[target.i]+', aim for a gain of '+number(target.gain)+' if their score holds. ';
+          if(me.place===4)advice+='If you fold, moving up depends on how the others finish.';
+          else if(below.gap===0)advice+='Only the seat tiebreak keeps you ahead of '+names[below.i]+'.';
+          else advice+='You have a '+number(-below.gap)+' point cushion over '+names[below.i]+'.';
+        }
+        if(next.dealer===0)advice+=' As dealer, finishing ready on a draw normally keeps your turn.';
+      }
+      plan='<div class="rotation"><h3>'+next.title+(next.allLast?' &middot; All-last':' &middot; '+stage)+'</h3>'+
+        '<p>'+(next.repeat?'Dealer continues':'Next dealer')+' &middot; '+names[next.dealer]+' &middot; '+next.honba+' honba</p>'+
+        '<p>'+pace+west+'</p>'+(advice?'<p>'+advice+'</p>':'')+'</div>';
+    }
+    return '<div class="match-outlook">'+scores+
+      (next&&me.place>1?'<p class="gap-note">A direct hit closes the gap by twice the payment, including honba. '+(g.sticks?'The direct target already counts the '+number(g.sticks*1000)+' point pot once. ':'')+'Round up to a legal payment. Initial seats break ties.</p>':'')+
+      plan+'<details><summary>Opponent tendencies</summary><p>'+observed.hands+' hand'+(observed.hands===1?'':'s')+' observed out of '+g.history.length+'. Counts are per hand this match.</p>'+
+      observed.bots.map(r=>'<p><b>'+names[r.i]+'</b> &middot; '+r.riichi+' riichi &middot; '+r.open+' open hands &middot; wins '+r.wins+'</p>').join('')+'</details></div>';
+  }
+  let quick=false,epoch=0;
+  const canSpeed=g=>g.length>1&&!saved.step&&!g.physical&&!g.blind;
+  function turnDelay(g){
+    const delay=saved.pace||530;
+    const quiet=quick&&canSpeed(g)&&!g.pending&&!g.rob&&!g.called&&!g.replacement&&
+      g.wall.length>16&&g.players.every(p=>!p.riichi&&p.melds.length<2);
+    return quiet?Math.min(160,delay):delay;
+  }
   function result(g){
     const r=g.result,s=r.nagashi?null:r.score,who=G.roster(g)[r.winner],p=g.players[r.winner];
     const winning=s?(r.tsumo?p.hand.at(-1):g.last.tile):null;
@@ -181,8 +237,8 @@ const Play=(()=>{
       <p>${r.leftover?'Final deposits go to the leader.':r.end?'No deposits remain.':'Deposits carry forward. Add one honba.'}</p></section>`;
     page.innerHTML=Stage.reveal(g)+`<div class="title"><h1>${G.title(g)} · ${next}</h1>${action('lesson','Real table guide','text-btn')}</div>
       ${House.statement(g)}${Settlement.render(Settlement.summary(g,G.dealer(g)),G.roster(g))}<div class="columns">${breakdown}<div><section class="panel block"><h2>${r.end?'Final standings':'Scores this hand'}</h2>
-      ${G.order(g).map((i,j)=>line((j+1)+'. '+G.roster(g)[i]+(r.bankrupt?.includes(i)?' · Bankrupt':''),number(g.scores[i])+' ('+(g.scores[i]>=g.start[i]?'+':'')+number(g.scores[i]-g.start[i])+')')).join('')}
-      <p>${r.bankrupt?.length?'Bankruptcy (Tobi) ended the match. Below zero after all payments · '+r.bankrupt.map(i=>G.roster(g)[i]).join(', '):r.aborted?'No hand payments.':r.repeat?'East won or finished ready, so the dealer repeats and honba increases.':r.end?g.length===1?'Single round complete.':'The final dealer rotation is complete.':'East did not win or finish ready. Move the dealer marker to the right.'}</p>
+      ${g.length>1?matchOutlook(g):G.order(g).map((i,j)=>line((j+1)+'. '+G.roster(g)[i]+(r.bankrupt?.includes(i)?' · Bankrupt':''),number(g.scores[i])+' ('+(g.scores[i]>=g.start[i]?'+':'')+number(g.scores[i]-g.start[i])+')')).join('')}
+      <p>${r.bankrupt?.length?'Bankruptcy (Tobi) ended the match. Below zero after all payments · '+r.bankrupt.map(i=>G.roster(g)[i]).join(', '):r.aborted?'No hand payments.':r.repeat?'East won or finished ready, so the dealer repeats and honba increases.':r.end?g.length===1?'Single round complete.':'The match has ended under the selected round rules.':'East did not win or finish ready. Move the dealer marker to the right.'}</p>
       ${g.league?.outcome?'<h3>'+g.league.outcome+'</h3>':''}
       ${r.end?'<h3>Match review · '+g.history.flatMap(h=>h.notes||[]).filter(n=>n.level==='Blunder').length+' flagged blunders</h3>':''}
       ${Blind.feedback(g)}${Replay.resultLinks(g)}${Dojo.feed(g)}
@@ -229,6 +285,7 @@ const Play=(()=>{
       <small>Risk is an estimate. The coach sees only public tiles and your hand.</small>`;
   }
   function paint(){
+    const generation=++epoch;
     clearTimeout(timer);
     const g=saved.match;
     if(view!=='play')return;
@@ -266,7 +323,7 @@ const Play=(()=>{
     if(own&&(p.locked||p.temporary))help+='<p>Furiten blocks ron. You can still win by tsumo.</p>';
     if(own&&g.called)help+='<p>Kuikae prevents an immediate swap. The called rank and any forbidden opposite end are disabled.</p>';
     page.innerHTML=`<div class="title game-title"><h1>${G.title(g)} <small>· ${g.length===1?'Single round · You are '+wind(g,0):g.length===4?'East only':'East–South'} · ${G.levels[g.difficulty??2]} · Red fives ${g.aka?'on':'off'}</small></h1>
-      <div>${Dojo.tools()}${action('lesson','Table guide','text-btn')}${action('history','History','text-btn')}${action('exit','Restart','text-btn')}</div></div>
+      <div>${canSpeed(g)?'<button class="text-btn" data-action="play-quick" aria-pressed="'+quick+'" title="Shorter delays on quiet automatic turns until reload">Quick turns '+(quick?'on':'off')+'</button>':''}${Dojo.tools()}${action('lesson','Table guide','text-btn')}${action('history','History','text-btn')}${action('exit','Restart','text-btn')}</div></div>
       <div class="match-layout live-table"><section class="mat">
       ${Felt.board(g,active,{live:true})}
       <div class="my-rack">${hand.map((t,i)=>`<button aria-label="${M.name(t)}${own&&!g.called&&i===hand.length-1?', drawn tile':''}" aria-pressed="${selected===i}" data-action="play-tile${t}" class="${selected===i?'lift':''} ${own&&!g.called&&i===hand.length-1?'draw-gap':''}" ${!own||!options.some(a=>a.tile===t)||p.riichi&&i!==hand.length-1?'disabled':''}>${tile(t)}</button>`).join('')}</div>
@@ -282,13 +339,14 @@ const Play=(()=>{
     Blind.start(g,own,pause,options,handle);
     const feed=page.querySelector?.('.read-feed');
     if(feed)feed.ontoggle=()=>{if(feed.isConnected)saved.feedOpen=feed.open;};
+    // Shorten only the wait. Every transition still visits paint and checks player choices.
     if(!own&&!pause&&!saved.step){
       const advance=()=>{
-        if(view!=='play'||saved.match!==g)return;
+        if(generation!==epoch||view!=='play'||saved.match!==g||saved.step)return;
         if(modal.open||lookupPanel.open){timer=setTimeout(advance,saved.pace||530);return;}
         step();
       };
-      timer=setTimeout(advance,saved.pace||530);
+      timer=setTimeout(advance,turnDelay(g));
     }
   }
   function commit(){
@@ -316,6 +374,10 @@ const Play=(()=>{
     const g=saved.match;
     Felt.unlock();
     if(a==='physical'||a==='unsorted'){saved[a]=!saved[a];persist();return paint();}
+    if(a==='quick'){
+      if(g&&canSpeed(g)&&!g.result){quick=!quick;paint();}
+      return;
+    }
     if(a.startsWith('expired')){chosen=Number(a.slice(7));a='discard';}
     if(g?.blind){
       a=Blind.resolve(a,g,chosen,choices,options);

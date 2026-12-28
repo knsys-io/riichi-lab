@@ -437,10 +437,22 @@ const Match=((m,sc,decision)=>{
     g.history.push({bankrupt,round:title(g),honba:g.honba,winner,winners,aborted,nagashi,tsumo,scores:g.scores.slice(),notes:g.notes||[]});
     g.phase='result';
   }
+  // Project only the rotation already decided by finish(). Repeats can
+  // add hands and a West extension can end before its fourth slot.
+  function nextHand(g){
+    if(g.phase!=='result'||g.result.end||g.length===1)return null;
+    const repeat=g.result.repeat,round=g.round+Number(!repeat);
+    const upcoming={round,firstDealer:g.firstDealer};
+    const extension=round>=g.length;
+    const remaining=(extension?12:g.length)-round;
+    return {round,title:title(upcoming),dealer:dealer(upcoming),repeat,extension,remaining,
+      allLast:remaining===1,honba:repeat||g.result.winner===null?g.honba+1:0};
+  }
   function next(g,random=Math.random){
-    if(g.phase!=='result'||g.result.end)return;
-    g.honba=g.result.repeat||g.result.winner===null?g.honba+1:0;
-    if(!g.result.repeat)g.round++;
+    const upcoming=nextHand(g);
+    if(!upcoming)return;
+    g.honba=upcoming.honba;
+    g.round=upcoming.round;
     deal(g,random);
   }
   const profiles=[
@@ -623,6 +635,6 @@ const Match=((m,sc,decision)=>{
     }
     discard(g,r.tile,declare,rows);
   }
-  return {renhouEligibility,firstTurnYakuman,nine,abort,names,roster,winds,levels,styles,profiles,readTable,botPlan,styleOf,styleRank,create,practice,deal,order,dealer,title,seat,indicators,publicState,analyze,waits,win,discard,canRiichiAnkan,kanOptions,kan,reactions,callAdvice,resolve,finish,next,bot,reviewMove};
+  return {renhouEligibility,firstTurnYakuman,nine,abort,names,roster,winds,levels,styles,profiles,readTable,botPlan,styleOf,styleRank,create,practice,deal,order,dealer,title,seat,indicators,publicState,analyze,waits,win,discard,canRiichiAnkan,kanOptions,kan,reactions,callAdvice,resolve,finish,nextHand,next,bot,reviewMove};
 })(typeof module==='undefined'?Mahjong:require('./engine'),typeof module==='undefined'?Scoring:require('./score'),typeof module==='undefined'?Decision:require('./decision'));
 if(typeof module!=='undefined')module.exports=Match;
