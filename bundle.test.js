@@ -1318,3 +1318,77 @@ test('quiz review schedules once without promotion credit',()=>{
   assert.equal(run('statsFor("rules").total'),0);
   assert.equal(run('saved.missed[0].stage'),1);
 });
+
+function scoringCase(group,index){
+  const run=portableHarness().open();
+  return JSON.parse(run("JSON.stringify(Dojo.scoringCase('"+group+"',"+index+"))"));
+}
+test('dojo Renhou off rejects a yakuless ron',()=>assert.deepEqual(scoringCase('ren',0).answers,[0]));
+test('dojo Renhou floor pays mangan without ordinary han',()=>assert.deepEqual(scoringCase('ren',1).answers,[8000]));
+test('dojo Renhou excludes dealer and interrupted claims',()=>{
+  for(const i of [2,3])assert.deepEqual(scoringCase('ren',i).answers,[0]);
+});
+test('dojo furiten overrides opening yakuman',()=>assert.deepEqual(scoringCase('ren',4).answers,[0]));
+test('dojo higher flush beats floor and Kokushi stacks',()=>{
+  assert.ok(scoringCase('ren',5).answers[0]>8000);
+  assert.deepEqual(scoringCase('ren',6).answers,[64000]);
+  assert.deepEqual(scoringCase('ren',7).answers,[32000]);
+});
+test('dojo thirteen-sided and single Kokushi differ',()=>{
+  assert.deepEqual(scoringCase('units',0).answers,[2]);
+  assert.deepEqual(scoringCase('units',1).answers,[1]);
+});
+test('dojo Suuankou pair wait and pure Nine Gates',()=>{
+  for(const i of [2,3])assert.deepEqual(scoringCase('units',i).answers,[2]);
+});
+test('dojo big winds stacks with all honors',()=>assert.deepEqual(scoringCase('units',4).answers,[3]));
+test('dojo Tenhou suppresses all three wait upgrades',()=>{
+  for(const i of [5,6,7])assert.deepEqual(scoringCase('units',i).answers,[2]);
+});
+test('dojo responsible and third-party dragon ron',()=>{
+  assert.deepEqual(scoringCase('pao',0).answers,[0,32000,0,32000]);
+  assert.deepEqual(scoringCase('pao',1).answers,[0,16000,16000,32000]);
+});
+test('dojo dragon tsumo charges one seat',()=>assert.deepEqual(scoringCase('pao',2).answers,[0,32000,0,32000]));
+test('dojo mixed winds ron separates counters and deposits',()=>assert.deepEqual(scoringCase('pao',3).answers,[0,32000,64600,97600]));
+test('dojo mixed tsumo conserves charges and pot',()=>{
+  const q=scoringCase('pao',4);
+  assert.deepEqual(q.answers,[16000,72600,8000,97600]);
+  assert.deepEqual(q,scoringCase('pao',4));
+});
+test('dojo context distinguishes identical hands without changing legacy keys',()=>{
+  const run=portableHarness().open();
+  assert.equal(run("Practice.key({topic:'score'})"),JSON.stringify(['score',null,null,null,null,null,null,null]));
+  assert.equal(run("Practice.key({topic:'score',context:{rules:{renhou:1}}})!==Practice.key({topic:'score',context:{rules:{renhou:2}}})"),true);
+  assert.equal(run("Practice.key(Dojo.scoringCase('ren',0))!==Practice.key(Dojo.scoringCase('ren',1))"),true);
+  assert.equal(run("Practice.key(Dojo.scoringCase('pao',0))!==Practice.key(Dojo.scoringCase('pao',1))"),true);
+});
+test('dojo conceals transfers in all markup and reveal gives no credit',()=>{
+  const run=portableHarness().open();
+  run("Dojo.handle('home')");
+  for(const a of ['win','furiten','manners','read','suit','fold','ren','units','pao'])assert.ok(run('page.innerHTML').includes('dojo-'+a));
+  for(const [group,size] of [['ren',8],['units',8],['pao',5]]){
+    for(let index=0;index<size;index++){
+      const markup=run("Dojo.handle('"+group+"_"+index+"');page.innerHTML");
+      const why=run("Dojo.scoringCase('"+group+"',"+index+").why");
+      assert.ok(!markup.includes(why));
+      assert.doesNotMatch(markup,/payment-steps|Why this fails|data-answer|\b(?:8,?000|32,?000|64,?600|97,?600)\b/);
+    }
+  }
+  run("Dojo.handle('pao_3')");
+  assert.doesNotMatch(run('page.innerHTML'),/32,?000|64,?600|97,?600|Why this fails|payment-steps|liable portion/);
+  const before=run('JSON.stringify(saved)');
+  run("Dojo.handle('revealScore');Dojo.handle('submitScore')");
+  assert.match(run('page.innerHTML'),/payment-steps/);
+  assert.equal(run('JSON.stringify(saved)'),before);
+});
+test('dojo invalid input gets no credit and wrong submission explains once',()=>{
+  const run=portableHarness().open();
+  run("Dojo.handle('ren_1');Dojo.handle('submitScore')");
+  assert.doesNotMatch(run('page.innerHTML'),/\b8,?000\b|Why this fails/);
+  run("$('dojo-field0').value='0';Dojo.handle('submitScore');Dojo.handle('submitScore')");
+  assert.match(run('page.innerHTML'),/Why this fails/);
+  assert.equal(run('saved.dojo.score.join()'),'false');
+  run("click('ren_1','dojo');$('dojo-field0').value='8,000';click('submitScore','dojo')");
+  assert.equal(run('saved.dojo.score.join()'),'false,true');
+});

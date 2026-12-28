@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-NaacHsr2aMTaLyA87EdRd8PQXCOmZG5PCOytu5XXbtA='; frame-src 'self' file:; connect-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-GS8tq3N3aSpSh5MZ3t1tpCvr/2tf698BdTM3wxe5XQU='; frame-src 'self' file:; connect-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
   <title>Riichi Lab · Training</title>
   <style>*{box-sizing:border-box}
 :root{--ink:#192e2b;--muted:#60736f;--green:#096b58;--line:#e1e7e3;--pale:#e6f5ee;font:15px/1.45 "Segoe UI",system-ui,sans-serif;color:var(--ink);background:#f5f7f5}
@@ -3297,7 +3297,9 @@ const Practice = ((drills)=>{
   const intervals=[1,3,7,14];
   // Use the visible problem, ignoring option order, feedback and review metadata.
   function key(q){
-    return JSON.stringify([q.topic,q.prompt,q.note,q.hand,q.win,q.rivers,q.indicator,q.rack?q.choices:null]);
+    const parts=[q.topic,q.prompt,q.note,q.hand,q.win,q.rivers,q.indicator,q.rack?q.choices:null];
+    if(q.context)parts.push(q.context);
+    return JSON.stringify(parts);
   }
   function level(data,topic){
     if(data.difficulty!=='Auto')return Math.max(0,levels.indexOf(data.difficulty));
@@ -3358,7 +3360,7 @@ const Practice = ((drills)=>{
     used.add(id);
     return best;
   }
-  return {key,levels,level,due,record,fresh,nextDay};
+  return {key,remember,levels,level,due,record,fresh,nextDay};
 })(typeof module==='undefined'?Drills:require('./drills'));
 if(typeof module!=='undefined')module.exports=Practice;
 
@@ -8391,13 +8393,161 @@ const Dojo=(()=>{
   function entry(){
     return '<section class="dojo-entry panel block"><div><div class="eyebrow">道場 · Table practice</div><h2>From the rack to the river</h2><p>Declare a win, read an opponent or practice folding.</p></div><div class="film-tools">'+act('home','Table drills','primary')+btn('sense-home','Shape trainer','text-btn')+btn('mistake-home','Mistake lab','text-btn')+act('read','Read opponents')+act('plan','Weekly plan')+'</div></section>';
   }
+  const advanced={ren:['Renhou',8],units:['Double yakuman',8],pao:['Pao payments',5]};
+  const orphans='19m19p19s1234567z1m';
+  const variants=[
+    [orphans,'All thirteen terminals and honors were present before the win. Every orphan could pair.'],
+    ['119m19p19s123456z7z','The pair was already present. Only the missing red dragon completed the hand.'],
+    ['222555m777p999s11z','Four concealed triplets were complete. The winning tile formed the pair.'],
+    ['11123456789995p','The original 1112345678999 shape accepts every rank in its suit.'],
+    ['55z','Four wind triplets count twice here. All honors adds a separate unit.']
+  ];
+  // Isolated fixtures use the same legality checks and settlement as Play.
+  function scoringCase(group,index){
+    const g=Match.create(4,()=>0.37,false);
+    const first=group==='units'&&index>=5;
+    const winner=first||group==='ren'&&index===2?0:group==='ren'&&[3,4].includes(index)?2:1;
+    const p=g.players[winner],rules=g.rules={};
+    let from=0,tsumo=false,tiles,context,why,labels,prompt;
+    g.dead[4]=M.parse('4p')[0];
+    function openSets(code,sources){
+      p.melds=M.parse(code).map(t=>[t,t,t]);
+      p.sources=sources.map(from=>({from}));
+    }
+    if(group==='ren'){
+      rules.renhou=index===0?0:index>=6||index===4?2:1;
+      tiles=index===6?orphans:index===5?'1245678922233s3s':'123456m789p12s44z3s';
+      from=[2,3,4].includes(index)?1:0;
+      if(index===4)g.players[0].river=[20];
+      if(index===2)p.river=[8];
+      if(index===3){
+        g.players[1].melds=[M.parse('555m')];
+        g.players[0].river=[4];
+        g.players[0].taken=[0];
+      }
+      p.temporary=index===4;
+      context='Renhou '+['off','mangan','yakuman'][rules.renhou]+'. Double variants off. '+
+        (index===2?'East already discarded. South makes the next discard.':
+         index===3?'South called pon on East before this discard. West has not drawn.':
+         index===4?'Before drawing, West passed a legal ron on an earlier discard and is temporarily furiten.':
+         'East makes the opening discard. South has not drawn.');
+      why=[
+        'Renhou is off. This hand has no other yaku, so it cannot claim ron.',
+        'South has not drawn and nobody called. The mangan floor allows ron even without another yaku.',
+        'The dealer cannot claim Renhou. This hand has no other yaku.',
+        'The pon interrupted the opening sequence. Without Renhou this hand lacks a yaku.',
+        'Temporary furiten blocks ron until the next draw, even with a yakuman.',
+        'Mangan sets a minimum. The closed flush already scores higher, so keep its ordinary payment.',
+        'Yakuman Renhou stacks with Kokushi. The double wait upgrade is off.',
+        'An uninterrupted opening ron before the first draw qualifies for the yakuman setting.'
+      ][index];
+      prompt='How many points does the discarder pay? Enter 0 if ron is illegal.';
+      labels=['Ron payment'];
+    }else if(group==='units'){
+      const variant=first?[0,2,3][index-5]:index;
+      [tiles,why]=variants[variant];
+      if(variant===4)openSets('1234z',[3,2,3,2]);
+      Object.assign(rules,{doubleKokushi:true,doubleSuuankou:true,doubleChuuren:true,doubleDaisuushii:true,firstTurn:first});
+      tsumo=first;
+      context='All four double variants on. Renhou and pao off. '+
+        (first?'First-turn yakuman on. East wins on the initial deal. The last tile is shown separately for display only.':'Ordinary turn after the opening circuit.');
+      if(first)why='Tenhou adds one unit. The initial deal has no established wait, so the apparent wait cannot upgrade the hand.';
+      prompt='How many yakuman units apply in total?';
+      labels=['Yakuman units'];
+    }else{
+      const mixed=index>=3;
+      rules.pao=true;
+      rules.doubleDaisuushii=mixed;
+      tsumo=index===2||index===4;
+      from=index===0?2:3;
+      if(mixed){
+        openSets('1234z',[3,2,3,2]);
+        tiles='55z';
+        g.honba=2;g.sticks=1;g.scores[0]-=1000;
+      }else{
+        openSets('567z',[3,0,2]);
+        tiles='123m55p';
+      }
+      context='Pao on. Double big four winds '+(mixed?'on':'off')+'. Open sets appear in call order. '+g.honba+' honba, '+g.sticks+' riichi sticks.';
+      why=(mixed?'West supplied the fourth wind. Only the double big winds portion has liability. All honors settles normally. ':
+        'West supplied the third dragon. ')+(tsumo?'West covers the liable portion and any honba.':
+        from===2?'West also discarded the winning tile, so there is no split.':
+        'West and North split only the liable portion. North pays any ron honba.')+
+        (mixed?' The riichi deposit comes from the table, not another player.':'');
+      labels=['East pays','West pays','North pays','South receives'];
+      prompt='Enter each payment and the total received, including counters and deposits. Enter 0 for non-payers.';
+    }
+    const hand=M.parse(tiles),win=hand.pop();
+    p.hand=tsumo?hand.concat(win):hand;
+    g.turn=tsumo?winner:from;
+    g.phase=tsumo?'turn':'react';
+    if(!tsumo){
+      g.last={from,tile:win};
+      g.players[from].river.push(win);
+    }
+    const s=Match.win(g,winner,tsumo);
+    let answers=[0],summary;
+    if(s?.valid&&!s.blocked){
+      Match.finish(g,winner,tsumo);
+      summary=Settlement.summary(g,0);
+      const a=summary.awards[0];
+      answers=group==='pao'?[a.charges[0],a.charges[2],a.charges[3],a.total]:[group==='units'?a.units:a.total];
+    }
+    const note=Match.winds[winner]+' seat, East round. '+(tsumo?'Tsumo.':'Ron from '+Match.winds[from]+'.')+' '+context;
+    return {topic:'score',prompt,note,hand,win,indicator:Match.indicators(g),context:{rules,melds:p.melds,sources:p.sources},labels,answers,why,summary};
+  }
+  function scoreExercise(group,index){
+    const [name,count]=advanced[group];
+    if(index===undefined){
+      const history=saved.history.score||[];
+      let oldest=Infinity;
+      for(let i=0;i<count;i++){
+        const age=history.indexOf(Practice.key(scoringCase(group,i)));
+        if(age<oldest){oldest=age;index=i;}
+        if(age<0)break;
+      }
+    }
+    const q=scoringCase(group,index);
+    current={group,index,q};
+    go('home',false);
+    const groups=q.context.melds.map((m,i)=>'<div>Pon from '+Match.winds[q.context.sources[i].from]+strip(m)+'</div>').join('');
+    page.innerHTML='<div class="title"><h1>'+name+' &middot; '+(index+1)+' / '+count+'</h1>'+act('home','All table drills')+'</div>'+
+      '<section class="panel block session" data-no-hints><p>'+q.note+'</p><div class="film-tools">'+groups+'</div>'+
+      '<p>Concealed tiles</p>'+strip(q.hand)+'<div class="film-tools"><div>Winning tile'+strip([q.win])+'</div><div>Dora indicator'+strip(q.indicator)+'</div></div>'+
+      '<h2>'+q.prompt+'</h2><div class="film-tools">'+q.labels.map((l,i)=>'<label>'+l+'<input id="dojo-field'+i+'" inputmode="numeric" autocomplete="off" size="9"></label>').join('')+'</div>'+
+      '<p id="dojo-error" role="alert"></p><div class="film-tools">'+act('submitScore','Check answer','primary')+act('revealScore','Reveal without credit')+'</div></section>';
+  }
+  function finishScore(reveal){
+    if(!current?.q||current.done)return;
+    const {q,group,index}=current;
+    const values=reveal?[]:q.labels.map((_,i)=>String($('dojo-field'+i).value??'').trim());
+    if(values.some(v=>!/^([0-9]{1,7}|[0-9]{1,3}(,[0-9]{3}){1,2})$/.test(v))){
+      $('dojo-error').textContent='Fill every field with a whole number. Use 0 where appropriate.';
+      return;
+    }
+    current.done=true;
+    const picks=values.map(v=>Number(v.replaceAll(',','')));
+    const ok=!reveal&&q.answers.every((v,i)=>picks[i]===v);
+    if(!reveal){
+      Practice.remember(saved,q.topic,Practice.key(q));
+      record('score',ok);
+    }
+    const rows=q.labels.map((l,i)=>'<p>'+l+' &middot; <strong>'+number(q.answers[i])+'</strong>'+
+      (!reveal&&picks[i]!==q.answers[i]?' (you entered '+number(picks[i])+')':'')+'</p>').join('');
+    const next=(index+1)%advanced[group][1];
+    page.innerHTML='<section class="panel block"><h2>'+(reveal?'Revealed without credit':ok?'Correct':'Why this fails')+'</h2>'+
+      '<p>'+q.note+'</p>'+strip(q.hand.concat(q.win))+q.context.melds.map(strip).join('')+rows+'<p>'+q.why+'</p>'+
+      Settlement.render(q.summary,Match.winds)+'<div class="film-tools">'+act(group+'_'+next,next?'Next exercise':'Practice again','primary')+act('home','All table drills')+'</div></section>';
+  }
   let current;
   function home(){
+    current=null;
     go('home',false);
     page.innerHTML='<div class="title"><h1>Table drills</h1>'+btn('go-home','Back to training','text-btn')+'</div>'+[0,3].map(i=>'<h2>'+(i?'Opponent reading':'Physical table')+'</h2><div class="drill-grid">'+Object.keys(modes).slice(i,i+3).map(m=>{
       const log=saved.dojo?.[m]||[];
       return '<section class="panel block"><div class="eyebrow">'+(log.length?log.filter(Boolean).length+' / '+log.length+' recent':'New drill')+'</div><h2>'+modes[m]+'</h2><p>'+({win:'Choose ron, tsumo or no win.',furiten:'Check every wait and missed declaration.',manners:'Calls, turn order and handling tiles.',read:'Infer possible yaku from exposed groups.',suit:'Spot the suit an opponent may be collecting.',fold:'Find a safe discard against late threats.'})[m]+'</p>'+act(m,'Practice '+icon('arrow'),'primary')+'</section>';
-    }).join('')+'</div>').join('')+'<p>For manual scoring after a win, enable Physical table in Play.</p>'+btn('go-play','Play & learn','text-btn');
+    }).join('')+'</div>').join('')+'<section class="panel block"><h2>Advanced scoring</h2><p>Use the rules shown in each exercise. Your table settings stay unchanged.</p><div class="film-tools">'+
+      Object.entries(advanced).map(([key,[name,count]])=>act(key,name+' ('+count+')','primary')).join('')+'</div></section><p>For manual scoring after a win, enable Physical table in Play.</p>'+btn('go-play','Play & learn','text-btn');
   }
   function generate(mode){
     if(mode==='manners'){const [title,...rest]=pick(manners);return [title,'',...rest];}
@@ -8411,12 +8561,19 @@ const Dojo=(()=>{
     page.innerHTML='<div class="title"><h1>'+modes[mode]+'</h1>'+act('home','All table drills')+'</div><section class="panel block session"><h2>'+prompt+'</h2>'+body+'<div id="dojo-answers" class="film-tools">'+current.choices.map((v,i)=>act('pick'+i,v,'primary')).join('')+'</div><div id="dojo-feedback" aria-live="polite"></div></section>';
   }
   function handle(a){
+    if(a==='submitScore'||a==='revealScore')return finishScore(a==='revealScore');
+    const [group,index]=a.split('_');
+    if(Object.hasOwn(advanced,group)){
+      if(index===undefined)return scoreExercise(group);
+      if(Number.isInteger(+index)&&+index>=0&&+index<advanced[group][1])return scoreExercise(group,+index);
+      return;
+    }
     if(a==='full')return full();
     if(a==='home')return home();
     if(a==='plan'){progressTab='plan';return go('stats');}
     if(a.startsWith('ladder'))return launch(a.slice(6));
     if(Object.hasOwn(modes,a))return exercise(a);
-    if(!current||current.done||!a.startsWith('pick'))return;
+    if(!current||current.q||current.done||!a.startsWith('pick'))return;
     const {answer,mode,choices,why}=current,choice=choices[Number(a.slice(4))],ok=choice===answer;
     current.done=true;
     record(mode,ok);
@@ -8552,7 +8709,7 @@ const Dojo=(()=>{
     return '<button class="text-btn" data-action="go-learn">Reference</button><button id="focus-toggle" aria-pressed="'+focused+'" data-action="dojo-full" class="text-btn">'+(focused?'Exit fullscreen':'Fullscreen')+'</button>';
   }
 
-  return {handle,entry,invalid,settings,checks,count,events,record,tools,exitFocus,ladder,plan,track,settle,generate,observe,infer,feed};
+  return {scoringCase,handle,entry,invalid,settings,checks,count,events,record,tools,exitFocus,ladder,plan,track,settle,generate,observe,infer,feed};
 })();
 
 ;

@@ -3,7 +3,9 @@ const Practice = ((drills)=>{
   const intervals=[1,3,7,14];
   // Use the visible problem, ignoring option order, feedback and review metadata.
   function key(q){
-    return JSON.stringify([q.topic,q.prompt,q.note,q.hand,q.win,q.rivers,q.indicator,q.rack?q.choices:null]);
+    const parts=[q.topic,q.prompt,q.note,q.hand,q.win,q.rivers,q.indicator,q.rack?q.choices:null];
+    if(q.context)parts.push(q.context);
+    return JSON.stringify(parts);
   }
   function level(data,topic){
     if(data.difficulty!=='Auto')return Math.max(0,levels.indexOf(data.difficulty));
@@ -64,6 +66,6 @@ const Practice = ((drills)=>{
     used.add(id);
     return best;
   }
-  return {key,levels,level,due,record,fresh,nextDay};
+  return {key,remember,levels,level,due,record,fresh,nextDay};
 })(typeof module==='undefined'?Drills:require('./drills'));
 if(typeof module!=='undefined')module.exports=Practice;
