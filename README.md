@@ -52,6 +52,41 @@ The [frozen protocol](EVALUATION.md) was committed at dbd7c2e before comparing t
 
 The coach matched 47 of 58 unique-best cases and 39 of 42 cases with several equally best cuts. This measures agreement with a synthetic two-draw policy using the same shanten and scoring primitives, with separate discard selection and no fitted weights. Defense uses known river safety and placement. Value uses gross self-draw points within the horizon, which can tie at zero. These results do not measure expert consensus, game win rate or improvement over a previous engine. See the [immutable result record](engine-3.2-final.json). Routine checks read the record. Use new independent positions for future evaluations.
 
+### Offline defensive benchmark (Engine 3.2)
+
+Run `node defense-benchmark.js` for development only. The command prints JSON to stdout and never updates [the baseline](defense-baselines.json). Use `node defense-benchmark.js reserved` only for a planned evaluation after freezing the policy. The explicit `all` option includes both splits. The initial 3.2 baseline includes the reserved results, so those aggregates have been seen. Keep future tuning on development positions. Routine tests check the reserved input hash and recorded totals without ranking those positions again.
+
+**Sample.** A seeded generator (0xd3f170) draws from a red-five wall and rejects complete hands, hands beyond three shanten and canonical duplicates from the puzzle banks. It uses no WWYD answers or archived final evaluation cases. Every fifth board in each group is reserved. Each group has 40 development and 10 reserved positions.
+
+| Group | What varies |
+|---|---|
+| multi | Two or three simultaneous riichi threats with a common safe discard |
+| flush | Two exposed sequences in one suit and off-suit discards. Called tiles appear once in visibility counts. |
+| river | An opponent's own discard or a tile passed after riichi, alongside a suji candidate |
+| scarcity | A four-copy wall or one to four visible copies of an honor |
+| placement | Late South final-hand boards with the player leading or in fourth place |
+| conflict | Safe alternatives against different riichi opponents with no common genbutsu |
+
+The 25 placement boards each appear twice with scores swapped. Both variants stay in one split. This gives 275 distinct canonical hands across 300 decisions. The snapshot generator enforces physical tile limits and orders the latest declarations West, North, East. It does not simulate full game histories or verify hidden opponents' tenpai.
+
+**Reference.** The benchmark runs the existing Balanced and Defense rankings over the same legal cuts. A separate public-information rule ignores engine danger scores, coach ratings and fitted weights. It considers opponents in riichi or with two visible calls. A river tile or one that passed after that opponent's riichi has zero exposure to them. For other tiles, with u unseen copies, count u single-tile and u(u-1)/2 pair supports. Add the product of unseen companion copies for each possible sequence, excluding two-sided waits whose other end is already safe. Sum across threats with a 1.5 dealer multiplier and a 0.5 multiplier for numbered tiles outside the suspected flush. These are relative exposure units, not probabilities. The proxy omits special waits, concealed hand structure and actual hand value.
+
+**Measures.** The four screens can overlap. The benchmark shares the engine's shanten, acceptance, furiten and visible bonus accounting. It does not establish expert agreement or deal-in rates.
+
+- **Safety violations** count cuts without known safety against every active threat when a common safe cut exists. This includes deliberate pushes. Only positions offering common safety enter the denominator.
+- **Avoidable danger** counts positions with a strictly less exposed cut at equal shanten, at least as many improving copies, no more discarded bonuses and no worse furiten status. `excessUnits` sums the exposure differences to the least exposed such peer.
+- **Defensive agreement** accepts all minimum-exposure ties. In fourth on the final hand, restrict the comparison to minimum-shanten cuts with live improving copies when available.
+- **Unnecessary folds** flag a shanten loss when a minimum-shanten cut with live improving copies is equally safe or safer, or when chasing from fourth in the final hand. This is a structural screen, not proof that folding was wrong.
+
+| Split and strategy | Safety violations | Avoidable danger | Agreement | Unnecessary folds |
+|---|---:|---:|---:|---:|
+| Development Balanced | 73/200 | 10/240 | 169/240 | 0/240 |
+| Development Defense | 21/200 | 9/240 | 216/240 | 46/240 |
+| Reserved Balanced | 13/50 | 2/60 | 44/60 | 0/60 |
+| Reserved Defense | 5/50 | 1/60 | 50/60 | 14/60 |
+
+The JSON also records per-group totals, placement-pair changes, and SHA-256 fingerprints of the ordered inputs and outcomes. The earlier 500-position benchmark and its retired final slice remain separate.
+
 ### Ranking details
 
 In quiet positions with at least 12 draws left, Balanced compares live candidates at the same positive shanten within 1.5 coach units of the lead. It checks whether a cut loses improving tiles without gaining others and compares unrounded counts of ordered draws. The adjustment is capped at 1.5 units and accounts for any existing acceptance penalty. Defense, placement, scoring potential and wait quality can outweigh extra draws.
