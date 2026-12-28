@@ -474,6 +474,87 @@ const Decision=((m,sc)=>{
     }
     for(const r of group)r.plan.rating-=r.plan.finalistPenalty;
   }
+  // The search already rewards raw increases in acceptance. Here each physical
+  // non-advancing draw counts once, only if its retained shape has live outs.
+  function shapeUpgrades(hand,r){
+    const c=m.counts(hand),f=r.plan.future;
+    const u={wide:0,triple:0,overlap:0,pair:0,copies:0,quality:0};
+    for(const path of f.paths){
+      if(path.hit||path.outs<=r.ukeire)continue;
+      const x=m.base(path.draw),cut=m.base(path.cut),n=f.pool[path.draw];
+      if(!n||x===cut)continue;
+      const live=new Set(path.improvers.map(m.base));
+      c[cut]--;c[x]++;
+      const pair=c[x]===2&&live.has(x);
+      let wide=0,triple=false;
+      if(x<27){
+        const start=x-x%9;
+        // A two-sided fragment needs both endpoints. A five-tile run
+        // needs both ends and its middle rank for a three-sided upgrade.
+        for(const length of [2,5]){
+          for(let i=Math.max(start+1,x-length+1);i<=Math.min(x,start+8-length);i++){
+            if(!live.has(i-1)||!live.has(i+length))continue;
+            if(length===2){if(c[i]&&c[i+1])wide++;}
+            else if(live.has(i+2)&&c.slice(i,i+5).every(Boolean))triple=true;
+          }
+        }
+      }
+      c[x]--;c[cut]++;
+      if(triple)u.triple+=n;
+      if(wide>1)u.overlap+=n;
+      if(wide)u.wide+=n;
+      if(pair)u.pair+=n;
+      if(pair||wide||triple)u.copies+=n;
+      // Give the strongest use of a draw credit once. An isolated pair
+      // offers less flexibility than a sequence with two live endpoints.
+      u.quality+=n*(triple?1.5:wide>1?1.25:wide?1:pair?.5:0);
+    }
+    return u;
+  }
+  function routeTrim(p,target,u){
+    const {before,after}=p.inventory;
+    if(before.blocks!==6||after.blocks!==5||after.sets<before.sets||
+       !after.pairs||!u.triple)return false;
+    const routes=p.goals.filter(g=>g.steps<=target+1&&g.name!=='Seven pairs');
+    return routes.some(g=>g.steps<=target)&&new Set(routes.map(g=>g.name)).size>=2;
+  }
+  function preservesPairs(lead,candidate,target){
+    const a=lead.inventory.after.pairs,b=candidate.inventory.after.pairs;
+    // If neither line has a head, don't trade away live pair-forming draws.
+    if(!b)return !a&&candidate.flexibility.pair>=lead.flexibility.pair;
+    // Keeping surplus pairs can crowd out runs in a standard hand.
+    return b<=2||b<=a||candidate.goals.some(g=>g.name==='Seven pairs'&&g.steps<=target);
+  }
+  function compareShapes(hand,rows,t,target){
+    if(target<=0||t.remaining<12||t.pressure||t.protect||t.chase)return;
+    const top=m.rank(rows,'Balanced',false).slice(0,3),lead=top[0],p=lead?.plan;
+    const group=top.filter(r=>r.shanten===target&&r.plan.future&&r.plan.inventory&&
+      r.plan.blocks?.regular&&!r.furiten&&!r.plan.dead&&!r.plan.reshape&&p.rating-r.plan.rating<=1);
+    if(group.length<2||group[0]!==lead||!group.slice(1).some(r=>r.plan.finalistPenalty>0))return;
+    for(const r of group){
+      const u=shapeUpgrades(remove(hand,r.tile),r);
+      u.trim=routeTrim(r.plan,target,u);
+      u.bonus=0;
+      r.plan.flexibility=u;
+    }
+    const base=p.flexibility,f=p.future;
+    for(const r of group.slice(1)){
+      const q=r.plan,u=q.flexibility,g=q.future;
+      if(!q.finalistPenalty||!preservesPairs(p,q,target)||q.kept!==p.kept||q.lost>p.lost||q.cost>p.cost||r.danger>lead.danger||
+         g.points<f.points||g.after+1<f.after||g.advancePairs<.9*f.advancePairs||
+         g.twicePairs<.85*f.twicePairs)continue;
+      // A strict loss of first draws needs a concrete route-preserving trim.
+      if(r.ukeire<lead.ukeire&&!backfire(r,lead).gain&&!u.trim)continue;
+      const extra=Math.max(0,u.quality-base.quality);
+      // Shape is already priced in the base rating. Only offset an existing
+      // two-draw tie-break, never pay twice or erase a dora/defense penalty.
+      const trim=u.trim&&!base.trim&&u.triple>base.triple?u.triple/4:0;
+      const credit=extra>=2?extra/20:0;
+      u.bonus=Math.min(1,q.finalistPenalty,Math.max(credit,trim));
+      q.finalistPenalty-=u.bonus;
+      q.rating+=u.bonus;
+    }
+  }
   function evaluate(s,rows=m.analyze(s),{immediate=false}={}){
     if(!rows.length)return rows;
     const t=table(s),left=m.visibility(s).map(n=>4-n),best=Math.min(...rows.map(r=>r.shanten));
@@ -533,6 +614,7 @@ const Decision=((m,sc)=>{
       if(finalists.length)thirdDraw(s,finalists.filter(r=>finalists[0].plan.rating-r.plan.rating<=3).slice(0,4));
     }
     compareFinalists(ordered,t,target);
+    compareShapes(s.hand,ordered,t,target);
     for(const r of rows){
       const p=r.plan;
       p.valueRating=5*p.kept+Math.log2(1+(p.wait?.points||p.future?.points||0)/1000)*7+
@@ -557,6 +639,10 @@ const Decision=((m,sc)=>{
     if(a.dead!==b.dead)facts.push((a.dead?x:y)+' has no live improvement or ordinary win.');
     if(a.reshape&&best.shanten>other.shanten)
       facts.push(x+' rebuilds a thin wait for an average of '+a.future.after+' winning copies after improving.');
+    if(a.flexibility?.bonus>0){
+      const u=a.flexibility;
+      facts.push(x+' recovered '+margin(u.bonus)+' coach units from the two-draw penalty for '+(u.trim?'keeping multiple routes and a live three-sided upgrade while reducing six blocks to five.':u.copies+' copies that improve shape without reducing shanten.'));
+    }
     if(a.kept!==b.kept)facts.push('Dora kept · '+pair(a.kept,b.kept)+'.');
     if(a.wait&&b.wait){
       if(a.wait.points!==b.wait.points)facts.push('Average winning payment · '+pair(points(a.wait.points),points(b.wait.points))+' points.');
@@ -609,6 +695,6 @@ const Decision=((m,sc)=>{
   function compare(best,other){
     return comparison(best,other)?.text||'';
   }
-  return {patterns,confidence,evaluate,compareFinalists,comparison,compare,backfire,orderedBackfire,secondLoss,signals,inventory,valueReason,table};
+  return {patterns,confidence,evaluate,shapeUpgrades,routeTrim,preservesPairs,compareFinalists,comparison,compare,backfire,orderedBackfire,secondLoss,signals,inventory,valueReason,table};
 })(typeof module==='undefined'?Mahjong:require('./engine'),typeof module==='undefined'?Scoring:require('./score'));
 if(typeof module!=='undefined')module.exports=Decision;

@@ -363,3 +363,76 @@ test('Follow-up safeguard never refunds more than the existing exchange penalty'
   const [a,b]=waitCuts();a.plan.exposure=.5;
   assert.equal(adjusted([a,b]),0);assert.equal(a.plan.rating,20);
 });
+
+function upgradeFixture(held,draw,improvers,opts={}){
+  const tile=P(draw)[0],pool=Array(37).fill(0);
+  pool[tile]=3;
+  const path={draw:tile,cut:33,hit:false,outs:14,improvers:P(improvers),...opts};
+  const r={shanten:2,ukeire:8,draws:[],plan:{future:{pool,paths:[path]},goals:[]}};
+  return D.shapeUpgrades(P(held+'7z'),r);
+}
+test('Shape upgrade counts a new live ryanmen, excluding dead ends and suit boundaries',()=>{
+  assert.equal(upgradeFixture('4m','5m','36m').wide,3);
+  assert.equal(upgradeFixture('4m','5m','3m').wide,0);
+  assert.equal(upgradeFixture('9m','1p','8m2p').wide,0);
+});
+test('Shape upgrade counts a sanmenchan once across overlapping runs',()=>{
+  const u=upgradeFixture('5678p','4p','369p');
+  assert.equal(u.triple,3);assert.equal(u.copies,3);
+  assert.equal(upgradeFixture('5678p','4p','39p').triple,0);
+});
+test('Shape upgrade recognizes a new pair and distinguishes an existing triplet',()=>{
+  assert.equal(upgradeFixture('4s','4s','4s').pair,3);
+  assert.equal(upgradeFixture('44s','4s','4s').pair,0);
+});
+test('Shape upgrade distinguishes overlapping new two-sided continuations',()=>{
+  const u=upgradeFixture('35m','4m','2356m');
+  assert.equal(u.overlap,3);assert.equal(u.copies,3);
+});
+test('Shape upgrade ignores immediate improvements, neutral draws and discarded draws',()=>{
+  for(const options of [{hit:true},{outs:8},{cut:4}]){
+    assert.equal(upgradeFixture('4m','5m','36m',options).copies,0);
+  }
+});
+test('Shape upgrade normalizes red shape ranks but weights physical copies separately',()=>{
+  assert.equal(upgradeFixture('4m','0m','36m').wide,3);
+  assert.equal(upgradeFixture('0m','4m','36m').wide,3);
+});
+test('Shape flexibility is limited to the first three close same-shanten cuts',()=>{
+  const rows=ranked(west(r25));
+  const contenders=rows.filter(r=>r.plan.flexibility);
+  assert.ok(contenders.length>0&&contenders.length<=3);
+  assert.ok(contenders.every(r=>r.shanten===rows[0].shanten));
+});
+test('Shape flexibility stays off for late play, pressure and placement',()=>{
+  const s=west(r25);
+  for(const ctx of [{remaining:11},{opponents:[{riichi:true,river:[]},...s.opponents.slice(1)]},
+    {final:true,scores:[35000,25000,20000,20000]},{final:true,scores:[20000,35000,25000,20000]}]){
+    assert.ok(D.evaluate({...s,...ctx}).every(r=>!r.plan.flexibility));
+  }
+});
+test('Shape reduction requires a set-preserving trim, multiple routes and a live upgrade',()=>{
+  const p={inventory:{before:{blocks:6,sets:1},after:{blocks:5,sets:1,pairs:2}},
+    goals:[{name:'Tanyao',steps:2},{name:'Sanshoku doujun',steps:3}]};
+  assert.ok(D.routeTrim(p,2,{triple:4}));
+  assert.ok(!D.routeTrim(p,2,{triple:0}));
+  assert.ok(!D.routeTrim({...p,goals:p.goals.slice(0,1)},2,{triple:4}));
+  assert.ok(!D.routeTrim({...p,goals:p.goals.map(g=>({...g,steps:4}))},2,{triple:4}));
+  p.inventory.after.sets=0;assert.ok(!D.routeTrim(p,2,{triple:4}));
+  p.inventory.after.sets=1;p.inventory.before.blocks=5;assert.ok(!D.routeTrim(p,2,{triple:4}));
+});
+
+test('Shape comparison protects pair access in a hand without a head',()=>{
+  const line=(pairs,pair)=>({inventory:{after:{pairs}},flexibility:{pair},goals:[]});
+  assert.ok(!D.preservesPairs(line(0,9),line(0,6),1));
+  assert.ok(D.preservesPairs(line(0,9),line(0,9),1));
+  assert.ok(D.preservesPairs(line(0,9),line(1,0),1));
+});
+test('Shape comparison avoids excess pairs outside an active seven-pairs route',()=>{
+  const line=pairs=>({inventory:{after:{pairs}},flexibility:{pair:0},goals:[]});
+  const crowded=line(3);
+  assert.ok(!D.preservesPairs(line(2),crowded,2));
+  crowded.goals=[{name:'Seven pairs',steps:2}];
+  assert.ok(D.preservesPairs(line(2),crowded,2));
+  assert.ok(D.preservesPairs(crowded,line(2),2));
+});

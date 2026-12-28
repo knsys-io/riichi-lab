@@ -148,3 +148,43 @@ test('Development exchanged-draw probe preserves the wider follow-up wait',()=>{
   assert.equal(best,ref);assert.equal(best.plan.finalistPenalty,0);
   assert.ok(rows.some(r=>H.classify(r,best)==='exchanged'&&r.plan.future.after+1<best.plan.future.after));
 });
+
+test('Development six-block trim earns bounded credit for a live three-sided upgrade',()=>{
+  const {ref,rows}=probe('2026-09-29');
+  assert.equal(ref.plan.inventory.before.blocks,6);
+  assert.equal(ref.plan.inventory.after.blocks,5);
+  assert.ok(ref.plan.flexibility.trim&&ref.plan.flexibility.triple>0);
+  assert.ok(ref.plan.flexibility.bonus>0&&ref.plan.flexibility.bonus<=1);
+  assert.ok(rows.filter(r=>r.plan.flexibility).length<=3);
+});
+test('Development overlapping-block comparison credits productive non-improving copies',()=>{
+  const {ref,rows}=probe('2026-07-09');
+  assert.ok(ref.plan.flexibility.copies>0);
+  assert.ok(ref.plan.flexibility.bonus>0);
+  assert.ok(rows.every(r=>(r.plan.flexibility?.bonus||0)<=1));
+});
+test('Development shape comparison preserves both Phase 2 gains and red-five safety',()=>{
+  for(const id of ['301-54','nanikiru-3538']){
+    const {best,ref}=probe(id);assert.equal(best,ref);
+  }
+  const {best,ref}=probe('nanikiru-2007');
+  assert.ok(best.danger<ref.danger);assert.ok(!ref.plan.flexibility?.bonus);
+});
+
+test('Development shape credit can only restore an existing tie-break',()=>{
+  for(const id of ['2026-07-09','2026-09-29']){
+    const {rows}=probe(id);
+    for(const r of rows){
+      const p=r.plan,u=p.flexibility;
+      if(!u?.bonus)continue;
+      const baseline=structuredClone(rows);
+      for(const b of baseline){
+        b.plan.rating+=b.plan.finalistPenalty+(b.plan.flexibility?.bonus||0);
+        b.plan.finalistPenalty=0;
+      }
+      D.compareFinalists(baseline,{remaining:40},r.shanten);
+      const original=baseline.find(b=>b.tile===r.tile).plan.finalistPenalty;
+      assert.ok(p.finalistPenalty>=0&&Math.abs(original-p.finalistPenalty-u.bonus)<1e-9);
+    }
+  }
+});
