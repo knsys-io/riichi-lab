@@ -122,3 +122,29 @@ test('defense samples isolate riichi pressure and both placement objectives',()=
   assert.ok(threats.every(t=>t.pressure===1));assert.ok(threats.some(t=>t.protect)&&threats.some(t=>t.chase));
   for(const x of sample)if(x.category!=='defense')assert.equal(D.table(x.state).pressure,0);
 });
+
+// Audit examples are source-bank development probes, never the seeded final slice.
+function probe(id){
+  const q=H.banks.flat().find(x=>x.id===id);
+  const s={hand:M.parse(q.h),indicators:M.parse(q.ind),seat:27+'ESWN'.indexOf(q.seat),
+    round:q.round==='South 4'?28:27,remaining:70-4*(q.turn-1)-'ESWN'.indexOf(q.seat)-1,
+    allowComplete:true,own:[],melds:[],extra:[],opponents:[0,1,2].map(()=>({river:[]}))};
+  const rows=M.rank(D.evaluate(s),'Balanced',false);
+  return {best:rows[0],ref:rows.find(r=>r.tile===M.parse(q.answer)[0]),rows};
+}
+test('Development dora probe releases a bonus for higher payment and broader acceptance',()=>{
+  const {best,ref,rows}=probe('301-54');
+  assert.equal(best,ref);assert.equal(best.bonus,1);
+  assert.ok(rows.some(r=>r.plan.finalistPenalty>0&&r.plan.finalistPenalty<=1&&
+    H.classify(r,ref)==='strictSubset'&&r.plan.future.points<=ref.plan.future.points));
+});
+test('Development red-five probe retains value when releasing it adds danger',()=>{
+  const {best,ref}=probe('nanikiru-2007');
+  assert.ok(M.red(ref.tile));assert.ok(ref.danger>best.danger);
+  assert.equal(best.plan.finalistPenalty,0);
+});
+test('Development exchanged-draw probe preserves the wider follow-up wait',()=>{
+  const {best,ref,rows}=probe('nanikiru-3538');
+  assert.equal(best,ref);assert.equal(best.plan.finalistPenalty,0);
+  assert.ok(rows.some(r=>H.classify(r,best)==='exchanged'&&r.plan.future.after+1<best.plan.future.after));
+});

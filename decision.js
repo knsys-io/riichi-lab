@@ -441,13 +441,30 @@ const Decision=((m,sc)=>{
       const p=r.plan,f=p.future;
       for(const alt of group){
         const q=alt.plan,g=q.future;
-        if(alt===r||alt.ukeire<r.ukeire||q.kept<p.kept||q.lost>p.lost||q.cost>p.cost||g.points<f.points||
+        if(alt===r||alt.ukeire<r.ukeire||q.cost>p.cost||
            g.advancePairs<f.advancePairs||g.twicePairs<=f.twicePairs)continue;
+        const diff=backfire(r,alt);
+        const subset=alt.ukeire>r.ukeire&&!diff.gain;
+        if(q.kept<p.kept){
+          // Only a single bonus may be released. Require measured winning lines,
+          // no additional honor loss or danger, and a substantial speed gain.
+          if(!subset||p.kept-q.kept!==1||q.lost-p.lost>3.5||alt.danger>r.danger||
+             !f.points||g.points<.95*f.points||g.after+1<f.after||
+             alt.ukeire<1.25*r.ukeire||g.advancePairs<1.1*f.advancePairs||
+             g.twicePairs<1.2*f.twicePairs)continue;
+          const loss=Math.min(1,.4*diff.loss);
+          p.finalistPenalty=Math.max(p.finalistPenalty,loss-p.exposure);
+          continue;
+        }
+        if(q.lost>p.lost||g.points<f.points)continue;
         // Keep a live scoring route before payments can be estimated.
         // Extra first draws alone cannot replace a substantially wider wait.
         if(!g.points&&routeHan(q)<routeHan(p))continue;
         if(g.after+1<f.after&&g.points<=f.points)continue;
-        const subset=alt.ukeire>r.ukeire&&!backfire(r,alt).gain;
+        // For exchanged draws, waive only the existing (at most .75) tie-break
+        // if the wider continuation is comparably valuable and nearly as fast.
+        if(diff.loss&&diff.gain&&f.after>=g.after+1&&f.points>=.95*g.points&&
+           g.twicePairs<=1.05*f.twicePairs)continue;
         // A strict subset loses whole first draws. For competing shapes,
         // scale the tie-break by additional second outs per improving copy.
         const extra=(g.twicePairs-f.twicePairs)/alt.ukeire;
@@ -592,6 +609,6 @@ const Decision=((m,sc)=>{
   function compare(best,other){
     return comparison(best,other)?.text||'';
   }
-  return {patterns,confidence,evaluate,comparison,compare,backfire,orderedBackfire,secondLoss,signals,inventory,valueReason,table};
+  return {patterns,confidence,evaluate,compareFinalists,comparison,compare,backfire,orderedBackfire,secondLoss,signals,inventory,valueReason,table};
 })(typeof module==='undefined'?Mahjong:require('./engine'),typeof module==='undefined'?Scoring:require('./score'));
 if(typeof module!=='undefined')module.exports=Decision;

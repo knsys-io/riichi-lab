@@ -282,3 +282,84 @@ test('call preview respects the claimed tile, kuikae and open yaku without mutat
   assert.equal(JSON.stringify(g),snapshot);
 });
 
+
+// Same-shanten finalist fixtures expose the effect of a single comparison.
+function closeCuts(){
+  const make=(n,points)=>({shanten:1,ukeire:n,danger:30,bonus:0,
+    draws:Array.from({length:n},(_,tile)=>({tile,left:1})),
+    plan:{rating:20,finalistPenalty:0,exposure:0,goals:[],kept:1,lost:0,cost:0,
+      future:{points,advancePairs:n*100,twicePairs:n*6,after:6}}});
+  const a=make(12,8000),b=make(16,8000);
+  b.plan.rating=19.7;b.bonus=1;b.plan.kept=0;b.plan.lost=3.5;
+  return [a,b];
+}
+function adjusted([a,b],context={},extra=[]){
+  D.compareFinalists([a,b,...extra],{remaining:30,...context},1);
+  return a.plan.finalistPenalty;
+}
+test('Value safeguard accepts comparable or higher payment with a one-unit cap',()=>{
+  for(const points of [7700,8000,9000]){
+    const [a,b]=closeCuts();b.plan.future.points=points;
+    const loss=adjusted([a,b]);
+    assert.ok(loss>0&&loss<=1);assert.ok(b.plan.rating>a.plan.rating);
+  }
+});
+test('Value safeguard requires measured payments and meaningful progression',()=>{
+  for(const patch of [{points:0},{points:7400},{advancePairs:1201},{twicePairs:73},{after:4}]){
+    const [a,b]=closeCuts();Object.assign(b.plan.future,patch);
+    assert.equal(adjusted([a,b]),0);
+  }
+});
+test('Value safeguard rejects extra danger, extra cost and lost honor value',()=>{
+  for(const k of ['danger','cost','lost']){
+    const [a,b]=closeCuts();
+    if(k==='danger')b.danger++;else b.plan[k]++;
+    assert.equal(adjusted([a,b]),0);
+  }
+});
+test('Value safeguard stays within the same live shanten and close score group',()=>{
+  for(const key of ['shanten','dead','furiten','reshape','far']){
+    const [a,b]=closeCuts();
+    if(key==='shanten')b.shanten++;
+    else if(key==='furiten')b.furiten=true;
+    else if(key==='far')b.plan.rating-=2;
+    else b.plan[key]=1;
+    assert.equal(adjusted([a,b]),0);
+  }
+});
+test('Value safeguard skips placement, pressure and late turns',()=>{
+  for(const ctx of [{pressure:.1},{protect:true},{chase:true},{remaining:11}])
+    assert.equal(adjusted(closeCuts(),ctx),0);
+});
+test('Value safeguard charges only the uncovered loss across repeated alternatives',()=>{
+  const [a,b]=closeCuts();a.plan.exposure=.7;
+  const penalty=adjusted([a,b],{},[structuredClone(b)]);
+  assert.ok(penalty>0&&penalty<=.301);assert.equal(a.plan.rating,20-penalty);
+  const [x,y]=closeCuts();x.plan.exposure=1;assert.equal(adjusted([x,y]),0);
+});
+test('Value safeguard never trades two bonus tiles or exchanged draws',()=>{
+  const [a,b]=closeCuts();b.bonus=2;b.plan.kept=-1;b.plan.lost=7;
+  assert.equal(adjusted([a,b]),0);
+  const pair=closeCuts();pair[1].draws[0].tile=20;
+  assert.equal(adjusted(pair),0);
+});
+function waitCuts(){
+  const [a,b]=closeCuts();b.bonus=0;b.plan.kept=1;b.plan.lost=0;
+  b.draws[0].tile=20;a.plan.future.after=7.5;
+  b.plan.future.twicePairs=75;b.plan.future.points=8010;
+  return [a,b];
+}
+test('Follow-up safeguard protects a materially wider wait on a near tie',()=>{
+  const [a,b]=waitCuts();
+  assert.equal(adjusted([a,b]),0);assert.equal(a.plan.rating,20);
+});
+test('Follow-up safeguard keeps the existing penalty for a clear progression or payment lead',()=>{
+  for(const patch of [{twicePairs:95},{points:9800},{after:7.1}]){
+    const [a,b]=waitCuts();Object.assign(b.plan.future,patch);
+    const loss=adjusted([a,b]);assert.ok(loss>0&&loss<=.75);
+  }
+});
+test('Follow-up safeguard never refunds more than the existing exchange penalty',()=>{
+  const [a,b]=waitCuts();a.plan.exposure=.5;
+  assert.equal(adjusted([a,b]),0);assert.equal(a.plan.rating,20);
+});
