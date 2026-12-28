@@ -130,7 +130,7 @@ function probe(id){
     round:q.round==='South 4'?28:27,remaining:70-4*(q.turn-1)-'ESWN'.indexOf(q.seat)-1,
     allowComplete:true,own:[],melds:[],extra:[],opponents:[0,1,2].map(()=>({river:[]}))};
   const rows=M.rank(D.evaluate(s),'Balanced',false);
-  return {best:rows[0],ref:rows.find(r=>r.tile===M.parse(q.answer)[0]),rows};
+  return {s,best:rows[0],ref:rows.find(r=>r.tile===M.parse(q.answer)[0]),rows};
 }
 test('Development dora probe releases a bonus for higher payment and broader acceptance',()=>{
   const {best,ref,rows}=probe('301-54');
@@ -187,4 +187,26 @@ test('Development shape credit can only restore an existing tie-break',()=>{
       assert.ok(p.finalistPenalty>=0&&Math.abs(original-p.finalistPenalty-u.bonus)<1e-9);
     }
   }
+});
+const Audit=require('./ablation');
+for(const id of ['301-54','nanikiru-3538','2026-07-09','2026-09-29']){
+  test('Calibration audit preserves recovered recommendation '+id,()=>{
+    const {s,rows,best,ref}=probe(id);
+    assert.equal(best,ref);
+    assert.equal(Audit.compare(s,rows).bounded.tile,ref.tile);
+  });
+}
+test('Calibration audit isolates river-only, late, threat and final placement contexts',()=>{
+  const {s,rows}=probe('2026-07-09');
+  for(const patch of [{remaining:10},{own:[0]},{opponents:[{river:[0]},{river:[]},{river:[]}]},
+    {opponents:[{river:[],riichi:true},{river:[]},{river:[]}]},
+    {final:true,scores:[30000,25000,24000,21000]},{final:true,scores:[21000,25000,24000,30000]}]){
+    const result=Audit.compare({...s,...patch},rows);
+    assert.equal(result.half,result.baseline);assert.equal(result.bounded,result.baseline);
+  }
+});
+test('Calibration audit checks separate seeded threat and placement samples',()=>{
+  const report=Audit.threats(5);
+  assert.equal(report.hands,4);assert.equal(report.checked,12);
+  assert.equal(report.changed,0);assert.ok(report.safe>0);
 });

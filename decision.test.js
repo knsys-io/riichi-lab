@@ -436,3 +436,96 @@ test('Shape comparison avoids excess pairs outside an active seven-pairs route',
   assert.ok(D.preservesPairs(line(2),crowded,2));
   assert.ok(D.preservesPairs(crowded,line(2),2));
 });
+
+const Audit=require('./ablation');
+function threatState(){
+  const s=west(r25);
+  s.opponents[0]={seat:27,river:[s.hand[0]],riichi:true};
+  return s;
+}
+test('Defense isolation keeps genbutsu specific to the threatening river',()=>{
+  const s=threatState(),tile=s.hand[0];
+  const before=D.evaluate(s).find(r=>r.tile===tile);
+  assert.equal(before.risks[0].value,0);
+  assert.ok(before.risks[1].value>0);
+  s.opponents[1].river=s.opponents[0].river;s.opponents[0].river=[];
+  const after=D.evaluate(s).find(r=>r.tile===tile);
+  assert.equal(after.risks[1].value,0);assert.ok(after.plan.cost>before.plan.cost);
+  assert.deepEqual(after.draws,before.draws);
+});
+test('Defense isolation respects passed tiles without making them safe against everyone',()=>{
+  const s=threatState(),tile=s.hand[1];
+  s.opponents[0].passed=[tile];s.opponents[1].riichi=true;
+  const r=D.evaluate(s).find(x=>x.tile===tile);
+  assert.equal(r.risks[0].value,0);assert.ok(r.risks[1].value>0&&r.plan.cost>0);
+});
+test('Defense isolation leaves offensive finalist stages off against riichi',()=>{
+  const rows=D.evaluate(threatState());
+  assert.ok(rows.every(r=>!r.plan.adjustment&&!r.plan.finalistPenalty&&!r.plan.flexibility));
+});
+test('Defense isolation respects a visible flush without riichi',()=>{
+  const s=west(r25);
+  s.opponents[0].melds=[P('123p'),P('789p')];
+  const rows=D.evaluate(s);
+  assert.equal(D.table(s).opponents[0].flush,1);
+  assert.ok(rows.every(r=>!r.plan.flexibility&&!r.plan.finalistPenalty));
+  assert.ok(rows.some(r=>r.risks[0].reason.includes('possible flush')));
+});
+test('Placement protection increases risk cost for a narrow lead versus last place',()=>{
+  const s={...threatState(),final:true};
+  const lead=D.evaluate({...s,scores:[27000,26000,24000,22000]});
+  const chase=D.evaluate({...s,scores:[22000,26000,24000,27000]});
+  const i=lead.findIndex(r=>r.plan.cost>0);
+  assert.ok(lead[i].plan.protect&&chase[i].plan.lastPlace);
+  assert.equal(lead[i].danger,chase[i].danger);
+  assert.ok(lead[i].plan.cost>chase[i].plan.cost);
+});
+test('Placement tie order switches protect and chase without changing river evidence',()=>{
+  const s={...threatState(),final:true,scores:[26000,26000,24000,23000]};
+  assert.ok(D.table(s).protect);
+  assert.ok(D.table({...s,tieOrder:[1,0,2,3]}).chase);
+});
+function reversal(){
+  const [a,b]=closeCuts();
+  a.tile=0;b.tile=1;a.plan.adjustment=3;b.plan.adjustment=0;
+  b.plan.kept=1;b.plan.lost=0;b.bonus=0;
+  return [a,b];
+}
+test('Calibration audit halves only the fitted edge and caps relief at one',()=>{
+  const [a,b]=reversal();
+  assert.equal(Audit.relief(a,b),1);
+  a.plan.adjustment=.8;assert.equal(Audit.relief(a,b),.4);
+  a.plan.adjustment=.1;assert.equal(Audit.relief(a,b),0);
+});
+test('Calibration audit requires supporting progression or a material payment gain',()=>{
+  const [a,b]=reversal();
+  b.ukeire=a.ukeire;assert.equal(Audit.relief(a,b),0);
+  b.plan.future.points=10000;assert.ok(Audit.relief(a,b)>0);
+  b.plan.future.twicePairs=0;assert.equal(Audit.relief(a,b),0);
+});
+test('Calibration audit protects competing evidence and live same-shanten eligibility',()=>{
+  for(const key of ['danger','kept','shanten','furiten','dead','reshape','payment','wait','cost']){
+    const [a,b]=reversal();
+    if(key==='danger'||key==='shanten')b[key]++;
+    if(key==='furiten')b.furiten=true;
+    if(key==='kept')a.plan.kept++;
+    if(key==='payment')b.plan.future.points=7000;
+    if(key==='wait')a.plan.future.after=9;
+    if(['dead','reshape','cost'].includes(key))b.plan[key]=1;
+    assert.equal(Audit.relief(a,b),0,key);
+  }
+});
+test('Calibration audit preserves original evaluations and ranking order',()=>{
+  const rows=reversal(),before=structuredClone(rows);
+  const result=Audit.compare(west(r25),rows);
+  assert.equal(result.half.tile,rows[1].tile);
+  assert.equal(result.bounded.tile,rows[1].tile);
+  const defended=threatState();
+  for(const s of [defended,{...west(r25),final:true,scores:[30000,25000,24000,21000]}]){
+    const frozen=Audit.compare(s,rows);
+    assert.equal(frozen.bounded,frozen.baseline);
+    assert.equal(frozen.half,frozen.baseline);
+  }
+  assert.equal(result.baseline.tile,rows[0].tile);
+  assert.deepEqual(rows,before);
+});
