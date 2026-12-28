@@ -105,7 +105,7 @@ const Backup=(()=>{
     if(action!=='confirm'||!pending||!modal.open||!modal.querySelector('[data-action="backup-confirm"]'))return;
     try{localStorage.setItem(saveKey,pending);}
     catch{return show('Restore failed','<p>Browser storage is unavailable or full. Your current progress is unchanged.</p>');}
-    pending=null;window.location.reload();
+    Dojo.clearDraft();pending=null;window.location.reload();
   }
   return {encode,decode,choose,handle};
 })();

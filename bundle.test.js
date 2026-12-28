@@ -8,7 +8,7 @@ function portableHarness(){
   const script=html.split('<script>')[1].split('</script>')[0];
   assert.ok(html.includes('sha256-'+crypto.createHash('sha256').update(script).digest('base64')));
   assert.doesNotMatch(html,/<script [^>]*src=|<link rel="stylesheet"|url\((?:hills|summit).svg\)/);
-  const store=new Map();
+  const store=new Map(),tab=new Map();
   function open(schedule=setTimeout){
     const el={};
     const element=id=>el[id]??={classList:{toggle(){}},dataset:{},showModal(){this.open=true},close(){this.open=false},focus(){},setAttribute(){},addEventListener(){}};
@@ -19,6 +19,7 @@ function portableHarness(){
       click:(a,mode='play')=>clicks.forEach(fn=>fn({preventDefault(){},target:{closest:()=>({dataset:{action:mode?mode+'-'+a:a}})}})),
       toggleTheme:()=>clicks.forEach(fn=>fn({preventDefault(){},target:{closest:()=>({dataset:{action:'theme'}})}})),
       window:{scrollTo(){}},document:{documentElement:{classList:{toggle(k,v){this[k]=v}}},body:element('body'),getElementById:element,addEventListener(k,f){if(k==='click')clicks.push(f);if(k==='change')changes.push(f);if(k==='keydown')keys.push(f)},querySelector:()=>null},
+      sessionStorage:{getItem:k=>tab.get(k),setItem:(k,v)=>tab.set(k,v),removeItem:k=>tab.delete(k)},
       localStorage:{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)},structuredClone,performance,clearTimeout,setTimeout:schedule
     });
     vm.runInContext(script,ctx);
@@ -1391,4 +1392,108 @@ test('dojo invalid input gets no credit and wrong submission explains once',()=>
   assert.equal(run('saved.dojo.score.join()'),'false');
   run("click('ren_1','dojo');$('dojo-field0').value='8,000';click('submitScore','dojo')");
   assert.equal(run('saved.dojo.score.join()'),'false,true');
+});
+
+function scoreDraft(run){
+  run("click('pao_3','dojo');$('dojo-field1').value='123';$('dojo-field1').oninput()");
+}
+test('polish refresh restores the active scoring prompt and partial input',()=>{
+  const {open}=portableHarness();
+  scoreDraft(open());
+  const run=open();
+  assert.match(run('page.innerHTML'),/Resume scoring/);
+  run("click('continueScore','dojo')");
+  assert.equal(run("$('dojo-field1').value"),'123');
+  assert.equal(run("$('dojo-field0').value"),'');
+  assert.doesNotMatch(run('page.innerHTML'),/payment-steps|97,?600|Why this fails/);
+});
+test('polish scoring draft is isolated when switching players',()=>{
+  const {open}=portableHarness(),run=open();
+  scoreDraft(run);
+  run("window.location={reload(){}};Profiles.handle('open');$('player-name').value='Second';Profiles.handle('add')");
+  const other=open();
+  assert.equal(other('Dojo.resumeCard()'),'');
+  other("window.location={reload(){}};Dojo.handle('ren_0');Profiles.handle('switch0')");
+  assert.match(open()('Dojo.resumeCard()'),/Pao payments/);
+});
+test('polish backup round trip preserves scoring history without draft answers',()=>{
+  const run=portableHarness().open();
+  run("Dojo.handle('ren_1');$('dojo-field0').value='8000';Dojo.handle('submitScore')");
+  const before=run('Backup.encode(saved)');
+  scoreDraft(run);
+  assert.deepEqual(JSON.parse(run('Backup.encode(saved)')).data,JSON.parse(before).data);
+  assert.equal(run("Backup.decode(Backup.encode(saved)).data.dojo.score.join()"),'true');
+});
+test('polish confirmed restore clears stale exercise draft',async()=>{
+  const {open}=portableHarness(),run=open();
+  scoreDraft(run);
+  run("window.location={reload(){}};modal.querySelector=()=>true");
+  await run("Backup.choose({files:[{text:async()=>Backup.encode(saved)}]})");
+  assert.match(run('modal.innerHTML'),/Restore your backup/);
+  run("Backup.handle('confirm')");
+  assert.equal(open()('Dojo.resumeCard()'),'');
+});
+test('polish wipe removes draft from current tab',()=>{
+  const {open}=portableHarness(),run=open();
+  scoreDraft(run);
+  run("window.location={reload(){}};click('open','wipe');click('confirm','wipe')");
+  assert.equal(open()('Dojo.resumeCard()'),'');
+});
+test('polish repeated reference toggles preserve unanswered fields and hide breakdown',()=>{
+  const run=portableHarness().open();
+  scoreDraft(run);
+  run('const questionMarkup=page.innerHTML');
+  for(let i=0;i<2;i++){
+    assert.equal(run("shortcut('R');lookupPanel.open"),true);
+    assert.equal(run("shortcut('R');lookupPanel.open"),false);
+    assert.equal(run("page.innerHTML===questionMarkup&&$('dojo-field1').value==='123'"),true);
+    assert.doesNotMatch(run('page.innerHTML'),/payment-steps|Why this fails/);
+  }
+});
+test('polish invalid attempts remain hidden and reveal clears without credit',()=>{
+  const {open}=portableHarness(),run=open();
+  scoreDraft(run);
+  run("Dojo.handle('submitScore');Dojo.handle('submitScore')");
+  assert.doesNotMatch(run('page.innerHTML'),/97,?600|payment-steps|Why this fails/);
+  run("Dojo.handle('revealScore');Dojo.handle('submitScore')");
+  assert.equal(run('saved.dojo?.score?.length||0'),0);
+  assert.equal(open()('Dojo.resumeCard()'),'');
+});
+test('polish repeated grading after refresh records only one answer',()=>{
+  const {open}=portableHarness();
+  scoreDraft(open());
+  const run=open();
+  run("Dojo.handle('continueScore');[0,32000,64600,97600].forEach((n,i)=>$('dojo-field'+i).value=String(n));Dojo.handle('submitScore');Dojo.handle('submitScore');Dojo.handle('revealScore')");
+  assert.equal(open()('saved.dojo.score.join()'),'true');
+  assert.equal(run('Dojo.resumeCard()'),'');
+});
+test('polish paused quiz coexists with scoring recovery',()=>{
+  const {open}=portableHarness(),run=open();
+  run("start('rules')");
+  const deck=run('JSON.stringify(session.deck)');
+  scoreDraft(run);
+  const next=open();
+  next("click('resume','')");
+  assert.equal(next('JSON.stringify(session.deck)'),deck);
+  assert.match(next('Dojo.resumeCard()'),/Pao/);
+});
+test('polish personal session survives backup import and refresh',async()=>{
+  const {open}=portableHarness(),run=open();
+  run("start('personal');session.picks=session.deck[0].answers;grade();window.location={reload(){}};modal.querySelector=()=>true");
+  const state=run('JSON.stringify(saved.personal)');
+  await run("Backup.choose({files:[{text:async()=>Backup.encode(saved)}]})");
+  run("Backup.handle('confirm')");
+  assert.equal(open()("start('personal');JSON.stringify(session)"),state);
+});
+test('polish invalid draft group or index is ignored',()=>{
+  const {open}=portableHarness(),run=open();
+  for(const group of ['constructor','ren']){
+    run("sessionStorage.setItem(saveKey+':score-draft',JSON.stringify({group:'"+group+"',index:90,values:['']}))");
+    assert.equal(open()('Dojo.resumeCard()'),'');
+  }
+});
+test('polish storage failure leaves manual scoring usable',()=>{
+  const run=portableHarness().open();
+  run("sessionStorage.setItem=()=>{throw Error('blocked')};Dojo.handle('units_0');$('dojo-field0').value='2';Dojo.handle('submitScore')");
+  assert.equal(run('saved.dojo.score.join()'),'true');
 });

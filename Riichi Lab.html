@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-GS8tq3N3aSpSh5MZ3t1tpCvr/2tf698BdTM3wxe5XQU='; frame-src 'self' file:; connect-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-/OfMwmsHjZjqD+bUrgkkw7VP4m0hU2RJdQ0GB8MIk8c='; frame-src 'self' file:; connect-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
   <title>Riichi Lab · Training</title>
   <style>*{box-sizing:border-box}
 :root{--ink:#192e2b;--muted:#60736f;--green:#096b58;--line:#e1e7e3;--pale:#e6f5ee;font:15px/1.45 "Segoe UI",system-ui,sans-serif;color:var(--ink);background:#f5f7f5}
@@ -1206,6 +1206,62 @@ button.nameplate:hover:not(:disabled),button.nameplate:focus-visible{background:
 .match-layout~.payment-steps{margin-top:20px;scroll-margin-block:90px}
 @media(max-width:600px){
   .match-layout~.payment-steps{margin-bottom:calc(90px + env(safe-area-inset-bottom));width:100%}
+}
+
+/* Daily practice and manual scoring */
+#page .review-banner,#page .score-resume{flex-wrap:wrap;border-inline-start:4px solid var(--green)}
+.review-banner>div:first-child{flex:1 1 280px;min-width:0}
+.review-banner strong{font-size:18px}
+.review-banner p{line-height:1.5;overflow-wrap:anywhere}
+.score-task,.score-heading,.yaku-pick label{min-width:0;overflow-wrap:anywhere}
+.score-task>.strip{justify-content:flex-start;margin:10px 0 16px}
+.score-task .film-tools>div{min-width:80px}
+.score-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:14px;margin-block:16px}
+.score-fields label{display:grid;gap:6px;font-weight:600}
+.score-fields input{box-sizing:border-box;width:100%;min-width:0;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--paper);color:var(--ink);font:inherit;font-variant-numeric:tabular-nums}
+.score-fields input:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+.score-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;gap:4px 12px;padding:10px 0;border-bottom:1px solid var(--line)}
+.score-row strong,.score-row small,.payment-line strong{font-variant-numeric:tabular-nums;white-space:nowrap}
+.score-row small{grid-column:1/-1;text-align:right}
+.score-actions{padding-top:10px}
+#dojo-error:empty{display:none}
+@media(max-width:600px){
+  #page .review-banner,#page .score-resume,.score-heading{flex-direction:column;align-items:stretch;gap:10px}
+  #page .review-banner>div:first-child{flex:auto}
+  .review-banner .film-tools,.score-task .score-actions{display:grid;grid-template-columns:minmax(0,1fr);width:100%;gap:6px}
+  .review-banner button,.score-actions button,.score-resume button{min-height:44px;white-space:normal}
+  #page .score-task{padding:14px;margin-bottom:22px}
+  .score-task h2,.score-task h3{font-size:18px;line-height:1.35}
+  .score-task p{margin-block:8px;line-height:1.45}
+  .score-fields{grid-template-columns:repeat(2,minmax(0,1fr));font-size:14px;gap:10px}
+  .score-fields label:only-child{grid-column:1/-1}
+  .score-fields input{font-size:16px;scroll-margin-block:90px 200px}
+  .score-actions{scroll-margin-bottom:calc(84px + env(safe-area-inset-bottom))}
+  .payment-steps .payment-line{grid-template-columns:minmax(0,1fr);gap:3px}
+  .payment-steps .payment-line strong{font-size:16px}
+  .yaku-pick label>*{min-width:0;white-space:normal;overflow-wrap:anywhere}
+  html:not(.table-focus) body:has(.score-task){padding-bottom:0}
+  /* Keep the entire exercise scrollport above the fixed tab bar. */
+  html:not(.table-focus) #page:has(.score-task){box-sizing:border-box;max-height:calc(100dvh - 144px - env(safe-area-inset-bottom));overflow-y:auto;scroll-padding-bottom:14px}
+}
+
+.score-tiles{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:14px;margin:14px 0}
+.score-tiles .strip,.score-melds .strip{justify-content:start;margin-top:4px}
+@media(max-width:600px){
+  #page .score-heading{flex-direction:row;flex-wrap:wrap;align-items:center;gap:4px;margin-bottom:8px}
+  .score-heading h1{font-size:20px}
+  .score-heading button{font-size:13px}
+  .score-task .score-melds{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;font-size:12px;line-height:1.3;margin:8px 0}
+  .score-task .score-melds:empty{display:none}
+  .score-task .score-melds>div{min-width:0}
+  .score-tiles{grid-template-columns:1fr 1fr;gap:8px;font-size:13px;margin:10px 0}
+  .score-tiles:not(.short-hand)>div:first-child{grid-column:1/-1}
+  .score-tiles.short-hand{grid-template-columns:1.25fr 1fr 1fr}
+  .score-tiles .tile{max-width:32px}
+  .score-task .score-actions{grid-template-columns:repeat(2,minmax(0,1fr));padding:0;margin:10px 0 0}
+  .score-task .score-actions button{padding:6px;line-height:1.3}
+  .score-task h2{margin:12px 0 8px;font-size:16px}
+  .score-fields{margin:10px 0}
 }
 </style>
   <style>
@@ -8039,7 +8095,7 @@ const Backup=(()=>{
     if(action!=='confirm'||!pending||!modal.open||!modal.querySelector('[data-action="backup-confirm"]'))return;
     try{localStorage.setItem(saveKey,pending);}
     catch{return show('Restore failed','<p>Browser storage is unavailable or full. Your current progress is unchanged.</p>');}
-    pending=null;window.location.reload();
+    Dojo.clearDraft();pending=null;window.location.reload();
   }
   return {encode,decode,choose,handle};
 })();
@@ -8496,7 +8552,26 @@ const Dojo=(()=>{
     const note=Match.winds[winner]+' seat, East round. '+(tsumo?'Tsumo.':'Ron from '+Match.winds[from]+'.')+' '+context;
     return {topic:'score',prompt,note,hand,win,indicator:Match.indicators(g),context:{rules,melds:p.melds,sources:p.sources},labels,answers,why,summary};
   }
-  function scoreExercise(group,index){
+  // A per-tab draft holds only the prompt coordinates and player input.
+  const draftKey=()=>saveKey+':score-draft';
+  function clearDraft(){
+    try{sessionStorage.removeItem(draftKey());}catch{}
+  }
+  function draft(){
+    try{
+      const d=JSON.parse(sessionStorage.getItem(draftKey()));
+      if(d&&typeof d.group==='string'&&Object.hasOwn(advanced,d.group)&&
+        Number.isInteger(d.index)&&d.index>=0&&d.index<advanced[d.group][1]&&
+        Array.isArray(d.values)&&d.values.length===(d.group==='pao'?4:1)&&
+        d.values.every(v=>typeof v==='string'&&v.length<=12))return d;
+    }catch{}
+    return null;
+  }
+  function resumeCard(){
+    const d=draft();
+    return d?'<section class="panel resume score-resume"><strong>'+advanced[d.group][0]+' &middot; Exercise '+(d.index+1)+'</strong>'+act('continueScore','Resume scoring','primary')+'</section>':'';
+  }
+  function scoreExercise(group,index,values=[]){
     const [name,count]=advanced[group];
     if(index===undefined){
       const history=saved.history.score||[];
@@ -8511,11 +8586,22 @@ const Dojo=(()=>{
     current={group,index,q};
     go('home',false);
     const groups=q.context.melds.map((m,i)=>'<div>Pon from '+Match.winds[q.context.sources[i].from]+strip(m)+'</div>').join('');
-    page.innerHTML='<div class="title"><h1>'+name+' &middot; '+(index+1)+' / '+count+'</h1>'+act('home','All table drills')+'</div>'+
-      '<section class="panel block session" data-no-hints><p>'+q.note+'</p><div class="film-tools">'+groups+'</div>'+
-      '<p>Concealed tiles</p>'+strip(q.hand)+'<div class="film-tools"><div>Winning tile'+strip([q.win])+'</div><div>Dora indicator'+strip(q.indicator)+'</div></div>'+
-      '<h2>'+q.prompt+'</h2><div class="film-tools">'+q.labels.map((l,i)=>'<label>'+l+'<input id="dojo-field'+i+'" inputmode="numeric" autocomplete="off" size="9"></label>').join('')+'</div>'+
-      '<p id="dojo-error" role="alert"></p><div class="film-tools">'+act('submitScore','Check answer','primary')+act('revealScore','Reveal without credit')+'</div></section>';
+    page.innerHTML='<div class="title score-heading"><h1>'+name+' &middot; '+(index+1)+' / '+count+'</h1>'+act('home','All table drills')+'</div>'+
+      '<section class="panel block session score-task" data-no-hints><p>'+q.note+'</p><div class="film-tools score-melds">'+groups+'</div>'+
+      '<div class="score-tiles'+(q.hand.length<=4?' short-hand':'')+'"><div>Concealed tiles'+strip(q.hand)+'</div><div>Winning tile'+strip([q.win])+'</div><div>Dora indicator'+strip(q.indicator)+'</div></div>'+
+      '<h2>'+q.prompt+'</h2><div class="score-fields">'+q.labels.map((l,i)=>'<label>'+l+'<input id="dojo-field'+i+'" maxlength="12" inputmode="numeric" autocomplete="off" size="9"></label>').join('')+'</div>'+
+      '<p id="dojo-error" role="alert"></p><div class="film-tools score-actions">'+act('submitScore','Check answer','primary')+act('revealScore','Reveal without credit')+'</div></section>';
+    page.scrollTop=0;
+    const fields=q.labels.map((_,i)=>$('dojo-field'+i));
+    function saveDraft(){
+      if(current?.q!==q||current.done)return;
+      try{sessionStorage.setItem(draftKey(),JSON.stringify({group,index,values:fields.map(f=>f.value)}));}catch{}
+    }
+    fields.forEach((field,i)=>{
+      field.value=values[i]??'';
+      field.oninput=saveDraft;
+    });
+    saveDraft();
   }
   function finishScore(reveal){
     if(!current?.q||current.done)return;
@@ -8526,24 +8612,26 @@ const Dojo=(()=>{
       return;
     }
     current.done=true;
+    clearDraft();
     const picks=values.map(v=>Number(v.replaceAll(',','')));
     const ok=!reveal&&q.answers.every((v,i)=>picks[i]===v);
     if(!reveal){
       Practice.remember(saved,q.topic,Practice.key(q));
       record('score',ok);
     }
-    const rows=q.labels.map((l,i)=>'<p>'+l+' &middot; <strong>'+number(q.answers[i])+'</strong>'+
-      (!reveal&&picks[i]!==q.answers[i]?' (you entered '+number(picks[i])+')':'')+'</p>').join('');
+    const rows=q.labels.map((l,i)=>'<p class="score-row"><span>'+l+'</span><strong>'+number(q.answers[i])+'</strong>'+
+      (!reveal&&picks[i]!==q.answers[i]?'<small>You entered '+number(picks[i])+'</small>':'')+'</p>').join('');
     const next=(index+1)%advanced[group][1];
-    page.innerHTML='<section class="panel block"><h2>'+(reveal?'Revealed without credit':ok?'Correct':'Why this fails')+'</h2>'+
+    page.innerHTML='<section class="panel block session score-task score-result"><h2>'+(reveal?'Revealed without credit':ok?'Correct':'Why this fails')+'</h2>'+
       '<p>'+q.note+'</p>'+strip(q.hand.concat(q.win))+q.context.melds.map(strip).join('')+rows+'<p>'+q.why+'</p>'+
-      Settlement.render(q.summary,Match.winds)+'<div class="film-tools">'+act(group+'_'+next,next?'Next exercise':'Practice again','primary')+act('home','All table drills')+'</div></section>';
+      Settlement.render(q.summary,Match.winds)+'<div class="film-tools score-actions">'+act(group+'_'+next,next?'Next exercise':'Practice again','primary')+act('home','All table drills')+'</div></section>';
+    page.scrollTop=0;
   }
   let current;
   function home(){
     current=null;
     go('home',false);
-    page.innerHTML='<div class="title"><h1>Table drills</h1>'+btn('go-home','Back to training','text-btn')+'</div>'+[0,3].map(i=>'<h2>'+(i?'Opponent reading':'Physical table')+'</h2><div class="drill-grid">'+Object.keys(modes).slice(i,i+3).map(m=>{
+    page.innerHTML='<div class="title"><h1>Table drills</h1>'+btn('go-home','Back to training','text-btn')+'</div>'+resumeCard()+[0,3].map(i=>'<h2>'+(i?'Opponent reading':'Physical table')+'</h2><div class="drill-grid">'+Object.keys(modes).slice(i,i+3).map(m=>{
       const log=saved.dojo?.[m]||[];
       return '<section class="panel block"><div class="eyebrow">'+(log.length?log.filter(Boolean).length+' / '+log.length+' recent':'New drill')+'</div><h2>'+modes[m]+'</h2><p>'+({win:'Choose ron, tsumo or no win.',furiten:'Check every wait and missed declaration.',manners:'Calls, turn order and handling tiles.',read:'Infer possible yaku from exposed groups.',suit:'Spot the suit an opponent may be collecting.',fold:'Find a safe discard against late threats.'})[m]+'</p>'+act(m,'Practice '+icon('arrow'),'primary')+'</section>';
     }).join('')+'</div>').join('')+'<section class="panel block"><h2>Advanced scoring</h2><p>Use the rules shown in each exercise. Your table settings stay unchanged.</p><div class="film-tools">'+
@@ -8561,6 +8649,11 @@ const Dojo=(()=>{
     page.innerHTML='<div class="title"><h1>'+modes[mode]+'</h1>'+act('home','All table drills')+'</div><section class="panel block session"><h2>'+prompt+'</h2>'+body+'<div id="dojo-answers" class="film-tools">'+current.choices.map((v,i)=>act('pick'+i,v,'primary')).join('')+'</div><div id="dojo-feedback" aria-live="polite"></div></section>';
   }
   function handle(a){
+    if(a==='continueScore'){
+      const d=draft();
+      if(d)return scoreExercise(d.group,d.index,d.values);
+      return home();
+    }
     if(a==='submitScore'||a==='revealScore')return finishScore(a==='revealScore');
     const [group,index]=a.split('_');
     if(Object.hasOwn(advanced,group)){
@@ -8709,7 +8802,7 @@ const Dojo=(()=>{
     return '<button class="text-btn" data-action="go-learn">Reference</button><button id="focus-toggle" aria-pressed="'+focused+'" data-action="dojo-full" class="text-btn">'+(focused?'Exit fullscreen':'Fullscreen')+'</button>';
   }
 
-  return {scoringCase,handle,entry,invalid,settings,checks,count,events,record,tools,exitFocus,ladder,plan,track,settle,generate,observe,infer,feed};
+  return {clearDraft,resumeCard,scoringCase,handle,entry,invalid,settings,checks,count,events,record,tools,exitFocus,ladder,plan,track,settle,generate,observe,infer,feed};
 })();
 
 ;
@@ -9336,7 +9429,7 @@ const Desk=(()=>{
     ${mode('bars','Hand analyzer','Compare discard options','go-lab')}
     </div>
     <div class="desk-links">${btn('defense-sim','Push or fold','text-btn')}${btn('dojo-read','Read opponents','text-btn')}${btn('progress-matches','Matches &amp; replays','text-btn')}${btn('start-mix','Mixed drill','text-btn')}</div>
-    ${Replay.daily()}${due?'':reviews()}
+    ${Dojo.resumeCard()}${Replay.daily()}${due?'':reviews()}
     <div class="section-title" id="drills"><h2 tabindex="-1" id="drill-heading">Skill drills</h2><div class="difficulty">${selectBox('difficulty','Difficulty',['Auto',...Practice.levels],saved.difficulty)}</div></div>
     <div class="drill-grid">${cards}</div>`;
   }
@@ -9830,7 +9923,7 @@ document.addEventListener('click',e=>{
         <div class="wipe-actions"><button data-action="close" autofocus>Cancel</button>
         <button class="wipe-button" data-action="wipe-confirm">Permanently wipe data</button></div>`);
       if(arg!=='confirm'||!modal.open||!modal.innerHTML.includes('data-action="wipe-confirm"'))return;
-      try{localStorage.removeItem(saveKey);}
+      try{localStorage.removeItem(saveKey);Dojo.clearDraft();}
       catch{return show('Could not wipe data','<p>Browser storage is unavailable. Allow site storage and try again.</p>');}
       modal.close();
       window.location.reload();
@@ -9883,9 +9976,10 @@ function shortcuts(){
   ].map(([k,label])=>'<kbd>'+k+'</kbd><span>'+label+'</span>').join('')+'</div><p>Shortcuts pause while typing or using a dialog. Discards still need confirmation.</p>');
 }
 document.addEventListener('keydown',e=>{
-  if(e.repeat||e.isComposing||e.defaultPrevented||e.altKey||e.ctrlKey||e.metaKey||
-    e.target.closest('input,textarea,select,[contenteditable]'))return;
+  if(e.repeat||e.isComposing||e.defaultPrevented||e.altKey||e.ctrlKey||e.metaKey)return;
   const referenceShortcut=e.shiftKey&&e.key.toLowerCase()==='r';
+  if(e.target.closest('input,textarea,select,[contenteditable]')&&
+    !(referenceShortcut&&e.target.closest('.score-fields')))return;
   if(modal.open&&!(referenceShortcut&&pendingForecast))return;
   if(referenceShortcut){e.preventDefault();return quickReference();}
   if(lookupPanel.open)return;

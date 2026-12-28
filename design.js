@@ -35,7 +35,7 @@ const Desk=(()=>{
     ${mode('bars','Hand analyzer','Compare discard options','go-lab')}
     </div>
     <div class="desk-links">${btn('defense-sim','Push or fold','text-btn')}${btn('dojo-read','Read opponents','text-btn')}${btn('progress-matches','Matches &amp; replays','text-btn')}${btn('start-mix','Mixed drill','text-btn')}</div>
-    ${Replay.daily()}${due?'':reviews()}
+    ${Dojo.resumeCard()}${Replay.daily()}${due?'':reviews()}
     <div class="section-title" id="drills"><h2 tabindex="-1" id="drill-heading">Skill drills</h2><div class="difficulty">${selectBox('difficulty','Difficulty',['Auto',...Practice.levels],saved.difficulty)}</div></div>
     <div class="drill-grid">${cards}</div>`;
   }

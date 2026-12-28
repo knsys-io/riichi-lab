@@ -118,3 +118,59 @@
 @media(max-width:600px){
   .match-layout~.payment-steps{margin-bottom:calc(90px + env(safe-area-inset-bottom));width:100%}
 }
+
+/* Daily practice and manual scoring */
+#page .review-banner,#page .score-resume{flex-wrap:wrap;border-inline-start:4px solid var(--green)}
+.review-banner>div:first-child{flex:1 1 280px;min-width:0}
+.review-banner strong{font-size:18px}
+.review-banner p{line-height:1.5;overflow-wrap:anywhere}
+.score-task,.score-heading,.yaku-pick label{min-width:0;overflow-wrap:anywhere}
+.score-task>.strip{justify-content:flex-start;margin:10px 0 16px}
+.score-task .film-tools>div{min-width:80px}
+.score-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:14px;margin-block:16px}
+.score-fields label{display:grid;gap:6px;font-weight:600}
+.score-fields input{box-sizing:border-box;width:100%;min-width:0;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--paper);color:var(--ink);font:inherit;font-variant-numeric:tabular-nums}
+.score-fields input:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+.score-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;gap:4px 12px;padding:10px 0;border-bottom:1px solid var(--line)}
+.score-row strong,.score-row small,.payment-line strong{font-variant-numeric:tabular-nums;white-space:nowrap}
+.score-row small{grid-column:1/-1;text-align:right}
+.score-actions{padding-top:10px}
+#dojo-error:empty{display:none}
+@media(max-width:600px){
+  #page .review-banner,#page .score-resume,.score-heading{flex-direction:column;align-items:stretch;gap:10px}
+  #page .review-banner>div:first-child{flex:auto}
+  .review-banner .film-tools,.score-task .score-actions{display:grid;grid-template-columns:minmax(0,1fr);width:100%;gap:6px}
+  .review-banner button,.score-actions button,.score-resume button{min-height:44px;white-space:normal}
+  #page .score-task{padding:14px;margin-bottom:22px}
+  .score-task h2,.score-task h3{font-size:18px;line-height:1.35}
+  .score-task p{margin-block:8px;line-height:1.45}
+  .score-fields{grid-template-columns:repeat(2,minmax(0,1fr));font-size:14px;gap:10px}
+  .score-fields label:only-child{grid-column:1/-1}
+  .score-fields input{font-size:16px;scroll-margin-block:90px 200px}
+  .score-actions{scroll-margin-bottom:calc(84px + env(safe-area-inset-bottom))}
+  .payment-steps .payment-line{grid-template-columns:minmax(0,1fr);gap:3px}
+  .payment-steps .payment-line strong{font-size:16px}
+  .yaku-pick label>*{min-width:0;white-space:normal;overflow-wrap:anywhere}
+  html:not(.table-focus) body:has(.score-task){padding-bottom:0}
+  /* Keep the entire exercise scrollport above the fixed tab bar. */
+  html:not(.table-focus) #page:has(.score-task){box-sizing:border-box;max-height:calc(100dvh - 144px - env(safe-area-inset-bottom));overflow-y:auto;scroll-padding-bottom:14px}
+}
+
+.score-tiles{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:14px;margin:14px 0}
+.score-tiles .strip,.score-melds .strip{justify-content:start;margin-top:4px}
+@media(max-width:600px){
+  #page .score-heading{flex-direction:row;flex-wrap:wrap;align-items:center;gap:4px;margin-bottom:8px}
+  .score-heading h1{font-size:20px}
+  .score-heading button{font-size:13px}
+  .score-task .score-melds{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;font-size:12px;line-height:1.3;margin:8px 0}
+  .score-task .score-melds:empty{display:none}
+  .score-task .score-melds>div{min-width:0}
+  .score-tiles{grid-template-columns:1fr 1fr;gap:8px;font-size:13px;margin:10px 0}
+  .score-tiles:not(.short-hand)>div:first-child{grid-column:1/-1}
+  .score-tiles.short-hand{grid-template-columns:1.25fr 1fr 1fr}
+  .score-tiles .tile{max-width:32px}
+  .score-task .score-actions{grid-template-columns:repeat(2,minmax(0,1fr));padding:0;margin:10px 0 0}
+  .score-task .score-actions button{padding:6px;line-height:1.3}
+  .score-task h2{margin:12px 0 8px;font-size:16px}
+  .score-fields{margin:10px 0}
+}

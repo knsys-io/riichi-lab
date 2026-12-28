@@ -437,7 +437,7 @@ document.addEventListener('click',e=>{
         <div class="wipe-actions"><button data-action="close" autofocus>Cancel</button>
         <button class="wipe-button" data-action="wipe-confirm">Permanently wipe data</button></div>`);
       if(arg!=='confirm'||!modal.open||!modal.innerHTML.includes('data-action="wipe-confirm"'))return;
-      try{localStorage.removeItem(saveKey);}
+      try{localStorage.removeItem(saveKey);Dojo.clearDraft();}
       catch{return show('Could not wipe data','<p>Browser storage is unavailable. Allow site storage and try again.</p>');}
       modal.close();
       window.location.reload();
@@ -490,9 +490,10 @@ function shortcuts(){
   ].map(([k,label])=>'<kbd>'+k+'</kbd><span>'+label+'</span>').join('')+'</div><p>Shortcuts pause while typing or using a dialog. Discards still need confirmation.</p>');
 }
 document.addEventListener('keydown',e=>{
-  if(e.repeat||e.isComposing||e.defaultPrevented||e.altKey||e.ctrlKey||e.metaKey||
-    e.target.closest('input,textarea,select,[contenteditable]'))return;
+  if(e.repeat||e.isComposing||e.defaultPrevented||e.altKey||e.ctrlKey||e.metaKey)return;
   const referenceShortcut=e.shiftKey&&e.key.toLowerCase()==='r';
+  if(e.target.closest('input,textarea,select,[contenteditable]')&&
+    !(referenceShortcut&&e.target.closest('.score-fields')))return;
   if(modal.open&&!(referenceShortcut&&pendingForecast))return;
   if(referenceShortcut){e.preventDefault();return quickReference();}
   if(lookupPanel.open)return;
