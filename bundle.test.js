@@ -1294,3 +1294,27 @@ test('Release tree gate accepts ignored artifacts and rejects untracked and stag
   git('add','change.txt');
   assert.throws(()=>checkTree(dir),/dirty/);
 });
+
+test('training card orders overdue reviews before fresh questions',()=>{
+  const run=portableHarness().open();
+  run("saved.redo=[{due:'2000-01-02',n:{level:'Shape'}}];saved.missed=[{due:'2000-01-01'}]");
+  const html=run("Replay.daily()");
+  assert.match(html,/Today's training/);
+  assert.ok(html.indexOf('start-review')>=0&&html.indexOf('start-review')<html.indexOf('film-daily'));
+  assert.ok(html.indexOf('film-daily')<html.indexOf('start-personal'));
+});
+test('personal deck survives changed recommendations',()=>{
+  const run=portableHarness().open();
+  run("saved.results=[{errors:['Risky push']}];start('personal')");
+  assert.match(run("Replay.daily()"),/Push or fold/);
+  const deck=run('JSON.stringify(session.deck)');
+  run("saved.results=[{errors:['Shape']}];start('personal')");
+  assert.equal(run('JSON.stringify(session.deck)'),deck);
+});
+test('quiz review schedules once without promotion credit',()=>{
+  const run=portableHarness().open();
+  run("start('rules');saved.missed=[session.deck[0]];start('review');session.picks=session.deck[0].answers;grade();grade()");
+  assert.equal(run('session.results[0].promotion'),undefined);
+  assert.equal(run('statsFor("rules").total'),0);
+  assert.equal(run('saved.missed[0].stage'),1);
+});

@@ -58,6 +58,41 @@ const Report=(()=>{
     return [['all','All mistakes'],['critical','Critical'],...Object.entries(concepts)
       .filter(([key])=>topics.has(key)).map(([key,[name]])=>[key,name])];
   }
+  // Results count hands. Queue entries only tell us whether a mastered
+  // concept has become active again, never how often it occurred.
+  function training(data,limit=30){
+    const topics={win:['rules','waits'],defense:['defense'],shanten:['shanten','efficiency'],waits:['waits','rules'],call:['yaku','rules'],reach:['rules','waits'],value:['dora','yaku','score'],shape:['efficiency','waits'],speed:['efficiency','shanten']};
+    const active=new Set((data.redo||[]).map(q=>concept(q.n)));
+    const hands=new Map(),counts=new Map();
+    for(const h of data.results||[])hands.set(h.recordId??h,h);
+    const recent=[...hands.values()].slice(-limit);
+    recent.forEach((h,index)=>{
+      const errors=h.errors||[];
+      const keys=h.concepts?.length?h.concepts:errors.map(level=>concept({level}));
+      if(!keys.length && !h.concepts){
+        for(const [field,k] of [['pressure','defense'],['efficient','speed'],['reach','reach'],['calls','call']]){
+          const [right,total]=h[field]||[];
+          if(right<total)keys.push(k);
+        }
+      }
+      keys.forEach((k,i)=>{
+        if(!Object.hasOwn(topics,k)||(data.conceptPractice?.[k]?.mastered&&!active.has(k)))return;
+        const row=counts.get(k)||{k,hands:0,peak:0,last:-1};
+        if(row.last!==index)row.hands++;
+        row.last=index;
+        row.peak=Math.max(row.peak,k==='win'?120:severity({level:errors[i]}));
+        counts.set(k,row);
+      });
+    });
+    const ranked=[...counts.values()].sort((a,b)=>b.hands-a.hands||b.peak-a.peak||b.last-a.last);
+    const top=ranked.slice(0,3),seen={};
+    const deck=top.length?[0,1,0,2,1].map(i=>{
+      const k=top[i%top.length].k,choices=topics[k];
+      seen[k]=(seen[k]||0)+1;
+      return choices[(seen[k]-1)%choices.length];
+    }):['efficiency','defense','rules','efficiency','defense'];
+    return {ranked,topics:deck,hands:recent.length};
+  }
   function history(data,limit){
     const list=data.slice(-limit),counts={};
     for(const h of list){
@@ -134,6 +169,6 @@ const Report=(()=>{
     target.querySelector('summary,button')?.focus({preventScroll:true});
     target.scrollIntoView({block:'nearest'});
   }
-  return {cuts,ranked,priority,band,filters,analyze,panel,jump,concept,concepts,history,severity,good};
+  return {training,cuts,ranked,priority,band,filters,analyze,panel,jump,concept,concepts,history,severity,good};
 })();
 if(typeof module!=='undefined')module.exports=Report;

@@ -259,11 +259,13 @@ function grade(){
   const ok=q.multi?s.picks.length===q.answers.length&&q.answers.every(t=>s.picks.includes(t)):q.answers.includes(s.picks[0]);
   s.results.push({ok,picks:s.picks});
   if(ok)s.right++;
-  const st=statsFor(q.topic);
-  st.total++;if(ok)st.right++;
-  saved.stats[q.topic]=st;
-  const skill=Ranks.topics[q.topic];
-  s.results[s.i].promotion=Ranks.record(skill,ok,skill==='score');
+  if(s.kind!=='review'){
+    const st=statsFor(q.topic);
+    st.total++;if(ok)st.right++;
+    saved.stats[q.topic]=st;
+    const skill=Ranks.topics[q.topic];
+    s.results[s.i].promotion=Ranks.record(skill,ok,skill==='score');
+  }
   Practice.record(saved,q,ok,day(),s.kind==='review');
   persist();quiz();
 }

@@ -72,3 +72,37 @@ test('priority chronological view restores original order without mutating histo
   assert.deepEqual(ids(rows,'all','time'),[1,2,3]);
   assert.deepEqual(rows.map(e=>e.id),[1,2,3]);
 });
+
+const plan=(results,extra={})=>Report.training({results,...extra});
+test('distinct hands outrank repeated flags and duplicate records',()=>{
+  const h={recordId:'a',errors:['Risky push','Risky push','Risky push']};
+  assert.equal(plan([h,h,{errors:['Shape']},{errors:['Shape']}]).ranked[0].k,'shape');
+});
+test('severity before recency',()=>assert.equal(plan([{errors:['Risky push']},{errors:['Shape']}]).ranked[0].k,'defense'));
+test('latest equal severity wins deterministically',()=>{
+  const rows=[{errors:['Shape']},{errors:['Dora']}];
+  assert.equal(plan(rows).ranked[0].k,'value');
+  assert.deepEqual(plan(rows),plan(rows));
+});
+test('all nine concepts map to supported decks',()=>{
+  for(const k of Object.keys(Report.concepts)){
+    const p=plan([{concepts:[k],errors:['Blunder']}]);
+    assert.equal(p.ranked[0].k,k);
+    assert.equal(p.topics.length,5);
+    assert.ok(p.topics.every(t=>require('./drills').topics[t]));
+  }
+});
+test('legacy counters and empty profiles',()=>{
+  assert.equal(plan([{pressure:[0,3]}]).topics[0],'defense');
+  assert.equal(new Set(plan([]).topics).size,3);
+});
+test('mastered concepts cool until a new active error',()=>{
+  const rows=[{errors:['Shape','Dora']},{errors:['Shape']}],extra={conceptPractice:{shape:{mastered:1}}};
+  assert.equal(plan(rows,extra).ranked[0].k,'value');
+  assert.equal(plan(rows,{...extra,redo:[{n:{level:'Shape'}}]}).ranked[0].k,'shape');
+});
+test('training respects selected window',()=>{
+  const results=[{errors:['Risky push']},{errors:['Shape']}];
+  assert.equal(Report.training({results},1).ranked[0].k,'shape');
+  assert.equal(results.length,2);
+});

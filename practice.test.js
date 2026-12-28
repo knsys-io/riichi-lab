@@ -63,3 +63,17 @@ test('all levels generate legal hands, exact waits and scoreable questions',()=>
     }
   }
 });
+
+test('duplicate review cannot advance early',()=>{
+  const d=blank(),q={topic:'rules',prompt:'A',level:0};
+  d.missed=[q];
+  for(let i=0;i<2;i++)P.record(d,q,true,'2026-01-01',true);
+  assert.equal(d.missed[0].stage,1);
+  assert.equal(P.level(d,'rules'),0);
+});
+test('graduated questions refresh cooldown',()=>{
+  const d=blank(),q={topic:'rules',prompt:'A',stage:4};
+  d.missed=[q];
+  P.record(d,q,true,'2026-01-01',true);
+  assert.deepEqual(d.history.rules,[P.key(q)]);
+});

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Oz0/HSqHAwifriLlILHbFdmGMOTRQgiMTn+nRDBGGCc='; frame-src 'self' file:; connect-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-NaacHsr2aMTaLyA87EdRd8PQXCOmZG5PCOytu5XXbtA='; frame-src 'self' file:; connect-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
   <title>Riichi Lab · Training</title>
   <style>*{box-sizing:border-box}
 :root{--ink:#192e2b;--muted:#60736f;--green:#096b58;--line:#e1e7e3;--pale:#e6f5ee;font:15px/1.45 "Segoe UI",system-ui,sans-serif;color:var(--ink);background:#f5f7f5}
@@ -3325,13 +3325,21 @@ const Practice = ((drills)=>{
       }
     }
     const old=data.missed.find(item=>key(item)===id);
+    if(review&&(!old||old.due>today))return;
     if(ok&&(!old||!review))return;
     data.missed=data.missed.filter(item=>key(item)!==id);
     const stage=ok?(old.stage||0)+1:0;
     if(stage<=intervals.length){
       data.missed.push({...q,stage,due:stage?nextDay(today,intervals[stage-1]):today});
+    }else{
+      // Keep graduated items at the back of the existing repeat rotation.
+      remember(data,topic,id);
     }
     data.missed=data.missed.slice(-100);
+  }
+  function remember(data,topic,id){
+    const history=data.history[topic]||[];
+    data.history[topic]=history.filter(x=>x!==id).concat(id).slice(-100);
   }
   function fresh(data,topic,random,index,used){
     const history=data.history[topic]??=[];
@@ -3346,7 +3354,7 @@ const Practice = ((drills)=>{
     }
     if(!best)throw Error('No distinct question available.');
     const id=key(best);
-    data.history[topic]=history.filter(x=>x!==id).concat(id).slice(-100);
+    remember(data,topic,id);
     used.add(id);
     return best;
   }
@@ -5478,6 +5486,41 @@ const Report=(()=>{
     return [['all','All mistakes'],['critical','Critical'],...Object.entries(concepts)
       .filter(([key])=>topics.has(key)).map(([key,[name]])=>[key,name])];
   }
+  // Results count hands. Queue entries only tell us whether a mastered
+  // concept has become active again, never how often it occurred.
+  function training(data,limit=30){
+    const topics={win:['rules','waits'],defense:['defense'],shanten:['shanten','efficiency'],waits:['waits','rules'],call:['yaku','rules'],reach:['rules','waits'],value:['dora','yaku','score'],shape:['efficiency','waits'],speed:['efficiency','shanten']};
+    const active=new Set((data.redo||[]).map(q=>concept(q.n)));
+    const hands=new Map(),counts=new Map();
+    for(const h of data.results||[])hands.set(h.recordId??h,h);
+    const recent=[...hands.values()].slice(-limit);
+    recent.forEach((h,index)=>{
+      const errors=h.errors||[];
+      const keys=h.concepts?.length?h.concepts:errors.map(level=>concept({level}));
+      if(!keys.length && !h.concepts){
+        for(const [field,k] of [['pressure','defense'],['efficient','speed'],['reach','reach'],['calls','call']]){
+          const [right,total]=h[field]||[];
+          if(right<total)keys.push(k);
+        }
+      }
+      keys.forEach((k,i)=>{
+        if(!Object.hasOwn(topics,k)||(data.conceptPractice?.[k]?.mastered&&!active.has(k)))return;
+        const row=counts.get(k)||{k,hands:0,peak:0,last:-1};
+        if(row.last!==index)row.hands++;
+        row.last=index;
+        row.peak=Math.max(row.peak,k==='win'?120:severity({level:errors[i]}));
+        counts.set(k,row);
+      });
+    });
+    const ranked=[...counts.values()].sort((a,b)=>b.hands-a.hands||b.peak-a.peak||b.last-a.last);
+    const top=ranked.slice(0,3),seen={};
+    const deck=top.length?[0,1,0,2,1].map(i=>{
+      const k=top[i%top.length].k,choices=topics[k];
+      seen[k]=(seen[k]||0)+1;
+      return choices[(seen[k]-1)%choices.length];
+    }):['efficiency','defense','rules','efficiency','defense'];
+    return {ranked,topics:deck,hands:recent.length};
+  }
   function history(data,limit){
     const list=data.slice(-limit),counts={};
     for(const h of list){
@@ -5554,7 +5597,7 @@ const Report=(()=>{
     target.querySelector('summary,button')?.focus({preventScroll:true});
     target.scrollIntoView({block:'nearest'});
   }
-  return {cuts,ranked,priority,band,filters,analyze,panel,jump,concept,concepts,history,severity,good};
+  return {training,cuts,ranked,priority,band,filters,analyze,panel,jump,concept,concepts,history,severity,good};
 })();
 if(typeof module!=='undefined')module.exports=Report;
 
@@ -5726,28 +5769,20 @@ const Replay=(()=>{
   }
   const due=()=> (saved.redo||[]).filter(q=>q.due<=day()).sort((a,b)=>a.due.localeCompare(b.due)||
     Report.priority(a,b)||b.stage-a.stage);
-  function focusTopics(){
-    const weights={efficiency:1,defense:1,rules:1,waits:0,yaku:0,score:0,dora:0};
-    for(const r of (saved.results||[]).slice(-20)){
-      for(const [key,topic] of [['efficient','efficiency'],['pressure','defense'],['reach','rules']]){
-        const [right,total]=r[key];
-        if(total)weights[topic]+=2*(1-right/total);
-      }
-      for(const level of r.errors){
-        const topic=({'Risky push':'defense',Furiten:'rules','Review call':'yaku','Dead wait':'yaku',
-          Shape:'waits','Riichi choice':'rules','Hand value':'score',Dora:'dora'})[level]||'efficiency';
-        weights[topic]+=2;
-      }
-    }
-    const [a,b,c]=Object.keys(weights).sort((x,y)=>weights[y]-weights[x]);
-    return [a,b,a,c,b];
-  }
+  const focusTopics=()=>Report.training(saved).topics;
   function daily(){
-    const count=due().length;
-    if(!saved.results?.length)return '';
+    const plan=Report.training(saved),top=plan.ranked[0];
     const personal=saved.personal?.day===day()?saved.personal:null;
-    return `<section class="resume panel review-banner"><div>Personal practice · ${count} moves due<p>${personal?.finished?'Daily set complete':('Five questions based on recent matches · '+[...new Set(personal?.deck.map(q=>q.topic)||focusTopics())].map(titleOf).join(', '))}</p></div>
-      <div class="film-tools">${count?button('daily','Retry moves','primary'):''}${personal?.finished?'':btn('start-personal',personal?'Resume daily set':'Start daily set','text-btn')}</div></section>`;
+    const moves=due(),quizzes=dueNow(),actions=[];
+    if(moves.length)actions.push({date:moves[0].due,action:'film-daily',label:'Retry moves ('+moves.length+')'});
+    if(quizzes.length)actions.push({date:quizzes[0].due||'',action:saved.paused?.kind==='review'?'resume':'start-review',label:'Review questions ('+quizzes.length+')'});
+    actions.sort((a,b)=>a.date.localeCompare(b.date));
+    if(!personal?.finished)actions.push({action:'start-personal',label:personal?'Resume daily set':'Start daily set'});
+    const reason=top?Report.concepts[top.k][0]+' in '+top.hands+' of your last '+plan.hands+(plan.hands===1?' hand':' hands'):'Balanced practice';
+    const names=[...new Set(personal?.deck.map(q=>q.topic)||plan.topics)].map(titleOf);
+    const detail=personal?.finished?'Daily set complete':'Five questions &middot; '+names.join(', ');
+    return '<section class="resume panel review-banner"><div><strong>Today\'s training</strong><p>'+reason+'</p><p>'+detail+'</p></div>'+
+      '<div class="film-tools">'+actions.map(({action,label},i)=>btn(action,label,i?'text-btn':'primary')).join('')+'</div></section>';
   }
   function resultLinks(g){
     const id=g.history.at(-1)?.film;
@@ -5764,17 +5799,7 @@ const Replay=(()=>{
       (ids.has(q.id.slice(0,q.id.lastIndexOf('_')))||(!q.recordId&&recent.length===(saved.results||[]).length)));
     return Report.ranked(candidates.reverse(),k).slice(0,5);
   }
-  function focusPlan(){
-    const topics={win:['rules','waits'],defense:['defense'],shanten:['shanten','efficiency'],waits:['waits','rules'],call:['yaku','rules'],reach:['rules','waits'],value:['dora','yaku','score'],shape:['efficiency','waits'],speed:['efficiency','shanten']};
-    const top=Report.history(saved.results||[],horizon).counts.slice(0,3);
-    if(!top.length)return focusTopics();
-    const seen={};
-    return [0,1,0,2,1].map(i=>{
-      const k=top[i%top.length].k,choices=topics[k];
-      seen[k]=(seen[k]||0)+1;
-      return choices[(seen[k]-1)%choices.length];
-    });
-  }
+  const focusPlan=()=>Report.training(saved,horizon).topics;
   function patterns(){
     const all=saved.results||[];
     if(!all.length)return '';
@@ -9154,7 +9179,7 @@ const Desk=(()=>{
     ${mode('bars','Hand analyzer','Compare discard options','go-lab')}
     </div>
     <div class="desk-links">${btn('defense-sim','Push or fold','text-btn')}${btn('dojo-read','Read opponents','text-btn')}${btn('progress-matches','Matches &amp; replays','text-btn')}${btn('start-mix','Mixed drill','text-btn')}</div>
-    ${Replay.daily()}${reviews()}
+    ${Replay.daily()}${due?'':reviews()}
     <div class="section-title" id="drills"><h2 tabindex="-1" id="drill-heading">Skill drills</h2><div class="difficulty">${selectBox('difficulty','Difficulty',['Auto',...Practice.levels],saved.difficulty)}</div></div>
     <div class="drill-grid">${cards}</div>`;
   }
@@ -9470,11 +9495,13 @@ function grade(){
   const ok=q.multi?s.picks.length===q.answers.length&&q.answers.every(t=>s.picks.includes(t)):q.answers.includes(s.picks[0]);
   s.results.push({ok,picks:s.picks});
   if(ok)s.right++;
-  const st=statsFor(q.topic);
-  st.total++;if(ok)st.right++;
-  saved.stats[q.topic]=st;
-  const skill=Ranks.topics[q.topic];
-  s.results[s.i].promotion=Ranks.record(skill,ok,skill==='score');
+  if(s.kind!=='review'){
+    const st=statsFor(q.topic);
+    st.total++;if(ok)st.right++;
+    saved.stats[q.topic]=st;
+    const skill=Ranks.topics[q.topic];
+    s.results[s.i].promotion=Ranks.record(skill,ok,skill==='score');
+  }
   Practice.record(saved,q,ok,day(),s.kind==='review');
   persist();quiz();
 }

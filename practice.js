@@ -31,13 +31,21 @@ const Practice = ((drills)=>{
       }
     }
     const old=data.missed.find(item=>key(item)===id);
+    if(review&&(!old||old.due>today))return;
     if(ok&&(!old||!review))return;
     data.missed=data.missed.filter(item=>key(item)!==id);
     const stage=ok?(old.stage||0)+1:0;
     if(stage<=intervals.length){
       data.missed.push({...q,stage,due:stage?nextDay(today,intervals[stage-1]):today});
+    }else{
+      // Keep graduated items at the back of the existing repeat rotation.
+      remember(data,topic,id);
     }
     data.missed=data.missed.slice(-100);
+  }
+  function remember(data,topic,id){
+    const history=data.history[topic]||[];
+    data.history[topic]=history.filter(x=>x!==id).concat(id).slice(-100);
   }
   function fresh(data,topic,random,index,used){
     const history=data.history[topic]??=[];
@@ -52,7 +60,7 @@ const Practice = ((drills)=>{
     }
     if(!best)throw Error('No distinct question available.');
     const id=key(best);
-    data.history[topic]=history.filter(x=>x!==id).concat(id).slice(-100);
+    remember(data,topic,id);
     used.add(id);
     return best;
   }

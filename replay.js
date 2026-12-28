@@ -80,28 +80,20 @@ const Replay=(()=>{
   }
   const due=()=> (saved.redo||[]).filter(q=>q.due<=day()).sort((a,b)=>a.due.localeCompare(b.due)||
     Report.priority(a,b)||b.stage-a.stage);
-  function focusTopics(){
-    const weights={efficiency:1,defense:1,rules:1,waits:0,yaku:0,score:0,dora:0};
-    for(const r of (saved.results||[]).slice(-20)){
-      for(const [key,topic] of [['efficient','efficiency'],['pressure','defense'],['reach','rules']]){
-        const [right,total]=r[key];
-        if(total)weights[topic]+=2*(1-right/total);
-      }
-      for(const level of r.errors){
-        const topic=({'Risky push':'defense',Furiten:'rules','Review call':'yaku','Dead wait':'yaku',
-          Shape:'waits','Riichi choice':'rules','Hand value':'score',Dora:'dora'})[level]||'efficiency';
-        weights[topic]+=2;
-      }
-    }
-    const [a,b,c]=Object.keys(weights).sort((x,y)=>weights[y]-weights[x]);
-    return [a,b,a,c,b];
-  }
+  const focusTopics=()=>Report.training(saved).topics;
   function daily(){
-    const count=due().length;
-    if(!saved.results?.length)return '';
+    const plan=Report.training(saved),top=plan.ranked[0];
     const personal=saved.personal?.day===day()?saved.personal:null;
-    return `<section class="resume panel review-banner"><div>Personal practice · ${count} moves due<p>${personal?.finished?'Daily set complete':('Five questions based on recent matches · '+[...new Set(personal?.deck.map(q=>q.topic)||focusTopics())].map(titleOf).join(', '))}</p></div>
-      <div class="film-tools">${count?button('daily','Retry moves','primary'):''}${personal?.finished?'':btn('start-personal',personal?'Resume daily set':'Start daily set','text-btn')}</div></section>`;
+    const moves=due(),quizzes=dueNow(),actions=[];
+    if(moves.length)actions.push({date:moves[0].due,action:'film-daily',label:'Retry moves ('+moves.length+')'});
+    if(quizzes.length)actions.push({date:quizzes[0].due||'',action:saved.paused?.kind==='review'?'resume':'start-review',label:'Review questions ('+quizzes.length+')'});
+    actions.sort((a,b)=>a.date.localeCompare(b.date));
+    if(!personal?.finished)actions.push({action:'start-personal',label:personal?'Resume daily set':'Start daily set'});
+    const reason=top?Report.concepts[top.k][0]+' in '+top.hands+' of your last '+plan.hands+(plan.hands===1?' hand':' hands'):'Balanced practice';
+    const names=[...new Set(personal?.deck.map(q=>q.topic)||plan.topics)].map(titleOf);
+    const detail=personal?.finished?'Daily set complete':'Five questions &middot; '+names.join(', ');
+    return '<section class="resume panel review-banner"><div><strong>Today\'s training</strong><p>'+reason+'</p><p>'+detail+'</p></div>'+
+      '<div class="film-tools">'+actions.map(({action,label},i)=>btn(action,label,i?'text-btn':'primary')).join('')+'</div></section>';
   }
   function resultLinks(g){
     const id=g.history.at(-1)?.film;
@@ -118,17 +110,7 @@ const Replay=(()=>{
       (ids.has(q.id.slice(0,q.id.lastIndexOf('_')))||(!q.recordId&&recent.length===(saved.results||[]).length)));
     return Report.ranked(candidates.reverse(),k).slice(0,5);
   }
-  function focusPlan(){
-    const topics={win:['rules','waits'],defense:['defense'],shanten:['shanten','efficiency'],waits:['waits','rules'],call:['yaku','rules'],reach:['rules','waits'],value:['dora','yaku','score'],shape:['efficiency','waits'],speed:['efficiency','shanten']};
-    const top=Report.history(saved.results||[],horizon).counts.slice(0,3);
-    if(!top.length)return focusTopics();
-    const seen={};
-    return [0,1,0,2,1].map(i=>{
-      const k=top[i%top.length].k,choices=topics[k];
-      seen[k]=(seen[k]||0)+1;
-      return choices[(seen[k]-1)%choices.length];
-    });
-  }
+  const focusPlan=()=>Report.training(saved,horizon).topics;
   function patterns(){
     const all=saved.results||[];
     if(!all.length)return '';
