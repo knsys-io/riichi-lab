@@ -13,13 +13,14 @@ const contains=(tiles,t)=>tiles.some(x=>M.base(x)===M.base(t));
 const threats=s=>s.opponents.filter(o=>o.riichi||o.melds.length>=2);
 const safe=(t,o)=>contains(o.river,t)||(o.riichi&&contains(o.passed,t));
 
-function generate(initial=seed){
+function generate(initial=seed,selection='all'){
+  if(!['dev','reserved','all'].includes(selection))throw Error('Use dev, reserved or all');
   if(!Number.isInteger(initial)||initial<0||initial>0xffffffff)throw Error('Expected uint32 seed');
   let rng=initial;
   const rand=n=>Math.floor((rng=(Math.imul(rng,1664525)+1013904223)>>>0)*n/4294967296);
   const seen=knownHands(),cases=[];
   // Allocate individual physical tiles, including called discards exactly once.
-  function build(category,i){
+  function build(category,i,include){
     const wall=M.wall(true);
     function take(type){
       const j=type===undefined?rand(wall.length):wall.findIndex(t=>M.base(t)===type);
@@ -98,27 +99,33 @@ function generate(initial=seed){
     const last=opponents.map(o=>o.river.at(-1));
     opponents.forEach((o,j)=>{if(o.riichi)o.passed=last.slice(j+1);});
     const sticks=opponents.filter(o=>o.riichi).length;
-    const s={hand,own,opponents,seat:28,round:late?28:27,aka:true,melds:[],indicators:[take()],
-      extra:west.melds.flat(),rivers:own.filter((_,j)=>!called.includes(j)).concat(opponents.flatMap(o=>o.river)),
-      remaining:68-4*n+called.length,final:late,sticks,honba:0,
-      scores:[25000,...opponents.map(o=>25000-1000*Number(o.riichi))]};
+    // Advance the shared seed and rejection checks for skipped slots.
+    // Do not assemble, clone or evaluate their positions.
+    const indicator=take();
+    if(category==='scarcity'&&(safe(probe.t,west)||
+       4-wall.filter(t=>M.base(t)===probe.marker).length!==probe.copies))return;
     if(category==='conflict'&&types.some(t=>safe(t,west)&&safe(t,north)))return;
     if(category==='river'&&(safe(probe.t,west)||i%2&&contains(west.river,probe.other)))return;
-    if(category==='scarcity'&&(safe(probe.t,west)||M.visibility(s)[probe.marker]!==probe.copies))return;
     if(open){
       const color=suit(west.melds[0][0]);
       if(!types.some(t=>suit(t)===color)||!types.some(t=>t<27&&suit(t)!==color&&!safe(t,west)))return;
     }
     seen.add(key);
+    if(!include)return true;
+    const s={hand,own,opponents,seat:28,round:late?28:27,aka:true,melds:[],indicators:[indicator],
+      extra:west.melds.flat(),rivers:own.filter((_,j)=>!called.includes(j)).concat(opponents.flatMap(o=>o.river)),
+      remaining:68-4*n+called.length,final:late,sticks,honba:0,
+      scores:[25000,...opponents.map(o=>25000-1000*Number(o.riichi))]};
     return {state:s,probe};
   }
   for(const category of categories){
     const paired=category==='placement';
     for(let i=0;i<(paired?25:50);i++){
+      const split=i%5===0?'reserved':'dev',include=selection==='all'||selection===split;
       let board;
-      for(let tries=0;tries<2000&&!board;tries++)board=build(category,i);
+      for(let tries=0;tries<2000&&!board;tries++)board=build(category,i,include);
       if(!board)throw Error('Could not fill '+category+' '+i);
-      const split=i%5===0?'reserved':'dev';
+      if(!include)continue;
       for(const role of paired?['lead','last']:['normal']){
         const state=structuredClone(board.state);
         if(paired)state.scores=role==='lead'?[27000,24800,22800,24400]:[22800,24800,27000,24400];
@@ -212,8 +219,8 @@ function summarize(cases){
 }
 function benchmark(split='dev'){
   if(!['dev','reserved','all'].includes(split))throw Error('Use dev, reserved or all');
-  const cases=generate();
-  const result={version:1,engine:'3.2',seed};
+  const cases=generate(seed,split);
+  const result={version:1,engine:'3.3-phase1',seed};
   for(const name of ['dev','reserved']){
     if(split===name||split==='all')result[name]=summarize(cases.filter(x=>x.split===name));
   }

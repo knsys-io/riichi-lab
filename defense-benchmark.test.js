@@ -5,7 +5,9 @@ const B=require('./defense-benchmark');
 const M=require('./engine');
 const H=require('./heldout');
 const baseline=require('./defense-baselines.json');
-const positions=B.generate();
+const all=process.env.CHECK_ALL_DEFENSE_INPUTS==='1';
+const inputs=all?'all':'dev';
+const positions=B.generate(B.seed,inputs);
 const group=category=>positions.filter(x=>x.category===category);
 const dev=positions.filter(x=>x.split==='dev');
 const reserved=positions.filter(x=>x.split==='reserved');
@@ -13,19 +15,19 @@ const visibleIn=(x,t)=>x.some(v=>M.base(v)===t);
 const quiet={river:[],passed:[],riichi:true};
 
 test('defensive positions have unique IDs and reproducible seeded inputs',()=>{
-  assert.equal(positions.length,300);
-  assert.equal(new Set(positions.map(p=>p.id)).size,300);
-  assert.equal(B.digest(B.generate()),B.digest(positions));
+  assert.equal(positions.length,all?300:240);
+  assert.equal(new Set(positions.map(p=>p.id)).size,positions.length);
+  assert.equal(B.digest(B.generate(B.seed,inputs)),B.digest(positions));
 });
 test('alternate seeds change the sample and invalid seeds are rejected',()=>{
-  assert.notEqual(B.digest(B.generate(42)),B.digest(positions));
+  assert.notEqual(B.digest(B.generate(42,inputs)),B.digest(positions));
   for(const n of [-1,2**32,0.5,'42'])assert.throws(()=>B.generate(n),/uint32/);
 });
-test('six strata each contain 40 development and 10 reserved boards',()=>{
+test('six strata each contain 40 development boards and isolate reserved inputs',()=>{
   assert.equal(B.categories.length,6);
   for(const k of B.categories){
     assert.equal(dev.filter(p=>p.category===k).length,40);
-    assert.equal(reserved.filter(p=>p.category===k).length,10);
+    assert.equal(reserved.filter(p=>p.category===k).length,all?10:0);
   }
 });
 test('canonical shapes do not cross splits or reuse the puzzle pool',()=>{
@@ -39,7 +41,7 @@ test('canonical shapes do not cross splits or reuse the puzzle pool',()=>{
     }
     seen.set(key,split);
   }
-  assert.equal(seen.size,275);
+  assert.equal(seen.size,all?275:220);
 });
 test('all physical tiles including red fives respect a single wall',()=>{
   let reds=0;
@@ -186,6 +188,7 @@ test('fold screen distinguishes a protected lead from a last-place push',()=>{
 test('baseline pins inputs and totals without reranking reserved cases',()=>{
   assert.equal(baseline.seed,B.seed);
   for(const [split,cases] of [['dev',dev],['reserved',reserved]]){
+    if(!all&&split==='reserved')continue;
     const entry=baseline[split];
     assert.equal(entry.positionsHash,B.digest(cases));
     assert.equal(entry.total.positions,cases.length);
@@ -196,7 +199,29 @@ test('baseline pins inputs and totals without reranking reserved cases',()=>{
     }
   }
 });
-test('default benchmark reproduces only the frozen development results',()=>{
+const current=B.benchmark();
+test('default benchmark runs the frozen development inputs only',()=>{
   assert.throws(()=>B.benchmark('unknown'),/dev/);
-  assert.deepEqual(B.benchmark(),{version:1,engine:'3.2',seed:B.seed,dev:baseline.dev});
+  assert.deepEqual(Object.keys(current),['version','engine','seed','dev']);
+  assert.equal(current.dev.positionsHash,baseline.dev.positionsHash);
+  assert.equal(current.dev.total.positions,240);
+  // Pin every development pick separately from the immutable 3.2 baseline.
+  assert.equal(current.dev.resultsHash,'7e4036905bef47617e89d2079c5553e3582f3961924012a6ee66ac3f13095c1f');
+});
+test('Balanced cuts avoidable flush danger with no additional folds',()=>{
+  const flush=current.dev.categories.flush.Balanced;
+  assert.ok(flush.avoidableDanger<=3);
+  assert.ok(flush.agreement>=24);
+  assert.equal(flush.unnecessaryFolds,0);
+});
+test('Balanced improves overall safety without changing non-flush strata',()=>{
+  const now=current.dev.total.Balanced,old=baseline.dev.total.Balanced;
+  assert.ok(now.safetyViolations<=old.safetyViolations);
+  assert.ok(now.avoidableDanger<=old.avoidableDanger-2);
+  for(const k of B.categories)if(k!=='flush')assert.deepEqual(current.dev.categories[k],baseline.dev.categories[k]);
+  assert.deepEqual(current.dev.placement,baseline.dev.placement);
+});
+test('Defense retains its Engine 3.2 results across all development strata',()=>{
+  for(const k of B.categories)assert.deepEqual(current.dev.categories[k].Defense,baseline.dev.categories[k].Defense);
+  assert.deepEqual(current.dev.total.Defense,baseline.dev.total.Defense);
 });

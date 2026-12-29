@@ -35,6 +35,21 @@ const Decision=((m,sc)=>{
     });
     return tsumo?Number(overtakes(-1)):[0,1,2].filter(overtakes).length/3;
   }
+  // Resolve a close Balanced choice using only the suspected flush player's
+  // own river. A low risk estimate or a passed tile is insufficient.
+  function preferFlushSafety(s,t,rows){
+    if(s.final||t.threats)return;
+    const i=t.opponents.findIndex(o=>o.flush>=0);
+    if(i<0||t.opponents.some((o,j)=>j!==i&&o.flush>=0))return;
+    const river=new Set(s.opponents[i].river.map(m.base));
+    const safe=r=>river.has(m.base(r.tile));
+    const [top,...others]=m.rank(rows,'Balanced');
+    if(!top||safe(top))return;
+    const peer=others.find(r=>safe(r)&&!r.plan.dead&&r.shanten===top.shanten&&
+      r.ukeire>=top.ukeire&&r.bonus<=top.bonus&&Number(r.furiten)<=Number(top.furiten)&&
+      r.plan.rating>top.plan.rating-1);
+    if(peer)peer.plan.rating+=1;
+  }
   function danger(r,t){
     const values=r.risks.map((risk,i)=>{
       const o=t.opponents[i];
@@ -615,6 +630,7 @@ const Decision=((m,sc)=>{
     }
     compareFinalists(ordered,t,target);
     compareShapes(s.hand,ordered,t,target);
+    preferFlushSafety(s,t,ordered);
     for(const r of rows){
       const p=r.plan;
       p.valueRating=5*p.kept+Math.log2(1+(p.wait?.points||p.future?.points||0)/1000)*7+
@@ -695,6 +711,6 @@ const Decision=((m,sc)=>{
   function compare(best,other){
     return comparison(best,other)?.text||'';
   }
-  return {patterns,confidence,evaluate,shapeUpgrades,routeTrim,preservesPairs,compareFinalists,comparison,compare,backfire,orderedBackfire,secondLoss,signals,inventory,valueReason,table};
+  return {patterns,confidence,evaluate,preferFlushSafety,shapeUpgrades,routeTrim,preservesPairs,compareFinalists,comparison,compare,backfire,orderedBackfire,secondLoss,signals,inventory,valueReason,table};
 })(typeof module==='undefined'?Mahjong:require('./engine'),typeof module==='undefined'?Scoring:require('./score'));
 if(typeof module!=='undefined')module.exports=Decision;

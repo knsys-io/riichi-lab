@@ -529,3 +529,42 @@ test('Calibration audit preserves original evaluations and ranking order',()=>{
   assert.equal(result.baseline.tile,rows[0].tile);
   assert.deepEqual(rows,before);
 });
+
+// Synthetic finalists isolate the preference from the general danger estimate.
+function flushTrial(change={},context={},river=[4]){
+  const s=state('123456789m12340p');
+  s.opponents[0]={river,melds:[P('123s'),P('567s')],passed:[4]};
+  if(context.second)s.opponents[1]=s.opponents[0];
+  if(context.riichi)s.opponents[2].riichi=true;
+  s.final=!!context.final;
+  const row=(tile,rating)=>({tile,shanten:1,ukeire:12,bonus:0,furiten:false,plan:{rating,valueRating:5}});
+  const top=row(1,10),peer=row(4,9.2);
+  Object.assign(peer,change);
+  D.preferFlushSafety(s,D.table(s),[peer,top]);
+  return [top.plan.rating,peer.plan.rating];
+}
+test('one open flush gives a confirmed safe equal-speed peer at most one Balanced unit',()=>{
+  assert.deepEqual(flushTrial(),[10,10.2]);
+  assert.deepEqual(flushTrial({ukeire:13}),[10,10.2]);
+});
+test('flush preference never bridges a full unit or rewards a dead wait',()=>{
+  for(const plan of [{rating:9},{rating:9.2,dead:true}])
+    assert.deepEqual(flushTrial({plan}),[10,plan.rating]);
+});
+test('flush preference requires the threatening river, including red-five equivalence',()=>{
+  assert.deepEqual(flushTrial({}, {},[]),[10,9.2]);
+  assert.deepEqual(flushTrial({}, {},[34]),[10,10.2]);
+  assert.deepEqual(flushTrial({}, {},[1,4]),[10,9.2]);
+});
+test('multiple flushes and riichi block the flush preference',()=>{
+  for(const ctx of [{second:true},{riichi:true}])assert.deepEqual(flushTrial({},ctx),[10,9.2]);
+});
+test('final hands bypass the flush preference even without scores',()=>{
+  assert.deepEqual(flushTrial({},{final:true}),[10,9.2]);
+});
+test('flush safety cannot buy worse shanten or fewer improving copies',()=>{
+  for(const patch of [{shanten:2},{ukeire:11}])assert.deepEqual(flushTrial(patch),[10,9.2]);
+});
+test('flush safety cannot buy extra bonus loss or new furiten',()=>{
+  for(const patch of [{bonus:1},{furiten:true}])assert.deepEqual(flushTrial(patch),[10,9.2]);
+});

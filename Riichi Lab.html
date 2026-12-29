@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-u1Y0ffz78sPrKaicqbUm7NQAXrHPjnufOORUOLlATAs='; frame-src 'self' file:; connect-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-1QDmyT5Bndu+jHt4BlsdXK4eBQOfvDCPOsiqoLqLqYs='; frame-src 'self' file:; connect-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
   <title>Riichi Lab · Training</title>
   <style>*{box-sizing:border-box}
 :root{--ink:#192e2b;--muted:#60736f;--green:#096b58;--line:#e1e7e3;--pale:#e6f5ee;font:15px/1.45 "Segoe UI",system-ui,sans-serif;color:var(--ink);background:#f5f7f5}
@@ -2367,6 +2367,21 @@ const Decision=((m,sc)=>{
     });
     return tsumo?Number(overtakes(-1)):[0,1,2].filter(overtakes).length/3;
   }
+  // Resolve a close Balanced choice using only the suspected flush player's
+  // own river. A low risk estimate or a passed tile is insufficient.
+  function preferFlushSafety(s,t,rows){
+    if(s.final||t.threats)return;
+    const i=t.opponents.findIndex(o=>o.flush>=0);
+    if(i<0||t.opponents.some((o,j)=>j!==i&&o.flush>=0))return;
+    const river=new Set(s.opponents[i].river.map(m.base));
+    const safe=r=>river.has(m.base(r.tile));
+    const [top,...others]=m.rank(rows,'Balanced');
+    if(!top||safe(top))return;
+    const peer=others.find(r=>safe(r)&&!r.plan.dead&&r.shanten===top.shanten&&
+      r.ukeire>=top.ukeire&&r.bonus<=top.bonus&&Number(r.furiten)<=Number(top.furiten)&&
+      r.plan.rating>top.plan.rating-1);
+    if(peer)peer.plan.rating+=1;
+  }
   function danger(r,t){
     const values=r.risks.map((risk,i)=>{
       const o=t.opponents[i];
@@ -2947,6 +2962,7 @@ const Decision=((m,sc)=>{
     }
     compareFinalists(ordered,t,target);
     compareShapes(s.hand,ordered,t,target);
+    preferFlushSafety(s,t,ordered);
     for(const r of rows){
       const p=r.plan;
       p.valueRating=5*p.kept+Math.log2(1+(p.wait?.points||p.future?.points||0)/1000)*7+
@@ -3027,7 +3043,7 @@ const Decision=((m,sc)=>{
   function compare(best,other){
     return comparison(best,other)?.text||'';
   }
-  return {patterns,confidence,evaluate,shapeUpgrades,routeTrim,preservesPairs,compareFinalists,comparison,compare,backfire,orderedBackfire,secondLoss,signals,inventory,valueReason,table};
+  return {patterns,confidence,evaluate,preferFlushSafety,shapeUpgrades,routeTrim,preservesPairs,compareFinalists,comparison,compare,backfire,orderedBackfire,secondLoss,signals,inventory,valueReason,table};
 })(typeof module==='undefined'?Mahjong:require('./engine'),typeof module==='undefined'?Scoring:require('./score'));
 if(typeof module!=='undefined')module.exports=Decision;
 
