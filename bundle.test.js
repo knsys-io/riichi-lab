@@ -2243,3 +2243,136 @@ test('coach screen hides unconfirmed hands and warns on sparse samples',()=>{
   assert.match(html,/1 of 10 matches/);assert.match(html,/Limited sample/);
   assert.doesNotMatch(html,/NaN|undefined%|Infinity/);
 });
+
+function releaseCoach(){
+  const h=portableHarness(),run=h.open(()=>0);
+  run(`const coachingRow=(i,place=2)=>({recordId:(8000+i)+'_0',day:day(),place,efficient:[2,3],
+    pressure:[1,1],reach:[1,1],calls:[1,1],win:false,deal:false,errors:['Shape'],concepts:['shape']});
+    const reportNow=()=>Report.trends(saved,10,day());
+    const populate=n=>{saved.results=Array.from({length:n},(_,i)=>coachingRow(i));Ranks.matches(saved);persist()}`);
+  return {...h,run};
+}
+test('v2 release reads a legacy player without match ids or coaching metadata',()=>{
+  const {open,store}=portableHarness();
+  store.set('riichi-lab-v2',JSON.stringify({results:[{errors:['Shape'],efficient:[1,1],pressure:[0,0],reach:[0,0]}]}));
+  const run=open(()=>0);
+  assert.equal(run('Report.trends(saved,10,day()).available'),0);
+  assert.equal(run('Report.history(saved.results,30).hands'),1);
+  assert.equal(run('Backup.decode(Backup.encode(saved)).data.results[0].recordId'),undefined);
+});
+test('v2 release recognizes legacy completed groups without inventing missing skills',()=>{
+  const {run}=releaseCoach();
+  run("populate(10);saved.results.forEach(h=>{delete h.calls;delete h.concepts;delete h.win;delete h.deal});saved.results=Backup.decode(Backup.encode(saved)).data.results");
+  assert.equal(run('reportNow().available'),10);
+  assert.equal(run('reportNow().current.skills.calls.total+reportNow().current.wins.total+reportNow().current.flags.shape.total'),0);
+  assert.equal(run('reportNow().current.skills.efficient.total'),30);
+});
+test('v2 release confirmed full backup restore reproduces prior and current coaching windows',async()=>{
+  const {run,open}=releaseCoach();
+  run("populate(20);const original=JSON.stringify(reportNow()),exported=Backup.encode(saved);modal.querySelector=()=>true;window.location={reload(){}};populate(1)");
+  await run("Backup.choose({files:[{size:exported.length,text:async()=>exported}]})");
+  assert.match(run('modal.innerHTML'),/Restore your backup/);
+  run("Backup.handle('confirm')");
+  assert.equal(open(()=>0)("JSON.stringify(Report.trends(saved,10,day()))"),run('original'));
+});
+test('v2 release backup preserves scheduled real moves with no transient coaching steps',()=>{
+  const {run}=mixedFixture();
+  run("launchMix();answerWith(bestCut);nextMix();const restoredMix=Backup.decode(Backup.encode(saved)).data");
+  assert.equal(run('restoredMix.redo[0].stage'),1);
+  assert.equal(run('restoredMix.redo[0].due'),run('Practice.nextDay(day(),1)'));
+  assert.doesNotMatch(run('JSON.stringify(restoredMix)'),/selectedWindow|mixedStep|Train my mistakes|decision-outcome|replayMatches/);
+  assert.equal(run('restoredMix.paused'),undefined);
+});
+test('v2 release switching profiles isolates coaching windows and practice suggestions',()=>{
+  const {run,open,store}=releaseCoach();
+  store.set('riichi-lab-players-v1',JSON.stringify({active:0,players:[{id:0,name:'A'},{id:1,name:'B'}]}));
+  run("populate(25);click('coach','progress');click('window25','mentor');window.location={reload(){}};Profiles.handle('switch1')");
+  const other=open(()=>0);
+  assert.equal(other("Report.trends(saved,10,day()).next[0]"),'go-play');
+  assert.equal(other("Report.habits(saved).habits.length"),0);
+  other("window.location={reload(){}};Profiles.handle('switch0')");
+  const again=open(()=>0);
+  assert.equal(again("Report.trends(saved,25,day()).current.matches"),25);
+  assert.equal(again("Report.habits(saved).habits[0].category"),'shape');
+});
+test('v2 release rotating the seventh replay preserves prior results and independent retry snapshots',()=>{
+  const {run}=retryFixture();
+  run(`for(let i=0;i<6;i++){
+    const fresh=Match.create(1,()=>.42);fresh.replayId=100+i;Replay.capture(fresh);
+    Match.finish(fresh);Replay.capture(fresh);
+  }`);
+  assert.equal(run('saved.films.length'),6);
+  assert.equal(run('saved.films.some(f=>f.id===reviewGame.replayId)'),false);
+  assert.equal(run('saved.results.length'),7);
+  assert.equal(run('Report.trends(saved,10,day()).available'),6);
+  run("retryNow();Replay.handle('answer')");
+  assert.match(run('page.innerHTML'),/ORIGINAL_EXPLANATION/);
+  assert.equal(run('item.stage'),0);
+});
+for(const id of ['','0'])test('v2 release excludes imported '+(id?'challenge':'ranked')+' practice mistakes after reload',async()=>{
+  const {run,choose,confirm,open}=transferFixture();
+  run("incoming.league={id:'"+id+"',name:'Original'}");
+  await choose();confirm();
+  const next=open(()=>0);
+  next(`const g=saved.match;
+    g.notes.push({frame:0,level:'Blunder',move:'Discard',tile:g.players[0].hand[0]});
+    Match.finish(g);g.result.end=true;Replay.capture(g);Dojo.settle(g);Ranks.matches(saved);persist()`);
+  assert.equal(next('saved.films[0].hands[0].notes.length'),1);
+  const reload=open(()=>0);
+  assert.equal(reload('Report.trends(saved,10,day()).available'),0);
+  assert.equal(reload('saved.mastery.hands+(saved.redo?.length||0)+(saved.results?.length||0)'),0);
+  assert.equal(reload('Report.habits(saved).habits.length'),0);
+  assert.doesNotMatch(reload('Replay.daily()'),/mixed-start/);
+});
+test('v2 release incomplete hands never fill a completed comparison window',()=>{
+  const {run}=releaseCoach();
+  run("populate(19);saved.results.push(coachingRow(19,null));persist()");
+  assert.equal(run('reportNow().available'),19);
+  assert.equal(run('reportNow().prior'),null);
+  run('saved.results.at(-1).place=3');
+  assert.equal(run('reportNow().prior.matches'),10);
+});
+test('v2 release abandoning an unfinished match keeps its hand records separate from trends',()=>{
+  const {run,open}=releaseCoach();
+  run(`populate(3);const g=saved.match=Match.create(4,()=>.42);Replay.capture(g);Match.finish(g);
+    Replay.capture(g);Match.next(g,()=>.42);Replay.capture(g);persist();go('home');click('abandon');click('confirmAbandon')`);
+  const reload=open(()=>0);
+  assert.equal(reload('saved.match'),null);
+  assert.equal(reload('saved.results.length'),4);
+  assert.equal(reload('Report.trends(saved,10,day()).available'),3);
+});
+test('v2 release empty history offers a first hand without fake rates or rankings',()=>{
+  const {run}=releaseCoach();
+  run("click('coach','progress')");
+  assert.equal(run('reportNow().strongest'),null);
+  assert.equal(run('reportNow().next[0]'),'go-play');
+  assert.match(run('page.innerHTML'),/0 of 10 matches/);
+  assert.doesNotMatch(run('Mentor.panel()'),/NaN|undefined%|Infinity|<strong>0%/);
+});
+test('v2 release sparse profiles keep counts and withhold unsupported differences',()=>{
+  const {run}=releaseCoach();
+  run('populate(2)');
+  assert.equal(run('reportNow().current.skills.efficient.total'),6);
+  assert.equal(run('reportNow().current.skills.efficient.percent'),null);
+  assert.equal(run('reportNow().current.skills.efficient.delta'),null);
+  assert.equal(run('reportNow().observations.habits.length'),0);
+});
+test('v2 release browsing windows and weekly history writes no profile or storage keys',()=>{
+  const {run,store}=releaseCoach();
+  run('populate(50);const beforeView=JSON.stringify(saved)');
+  const before=new Map(store);
+  run("click('coach','progress');for(const a of ['window25','window50','older','newer','window10'])Mentor.handle(a)");
+  assert.deepEqual(store,before);
+  assert.equal(run('JSON.stringify(saved)===beforeView'),true);
+  assert.equal(run("JSON.stringify(Backup.decode(Backup.encode(saved)).data)===beforeView"),true);
+});
+test('v2 release abandoned mixed lineup does not persist across a reload',()=>{
+  const {run,open,store}=mixedFixture();
+  const before=new Map(store);
+  run("launchMix();Replay.handle('answer');nextMix();Mistakes.handle('reveal');nextMix();go('home')");
+  assert.deepEqual(store,before);
+  const again=open(()=>0);
+  assert.equal(again('saved.redo[0].stage'),0);
+  assert.equal(again('session'),undefined);
+  assert.doesNotMatch(again('page.innerHTML'),/mixed-next|mixed-reveal/);
+});

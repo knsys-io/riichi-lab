@@ -12,13 +12,30 @@ Edited and puzzle hands start from an artificial equal-score table. Missing indi
 
 Under **Progress → Matches & replays → Decision report**, select **Estimate all flagged moves** for a 64-deal comparison per recorded decision, or open a specific move for more trials. Point costs across several moves in a hand overlap. Red marks critical mistakes and amber marks other review decisions. The post-match assignment selects up to five outstanding mistakes across distinct concepts before filling the remaining places by severity.
 
-## Shape trainer and personal coach
+## Shape trainer and table style
 
 Open **Training → Shape trainer** to recognize a block, find all winning ranks, practice efficiency or try the timed sprint. The shape overlay can show several possible uses of the same tile. **Review weak shapes** draws from recent recognition misses and alternatives retained in the replay retry queue. If there are no matches, the trainer mixes all patterns.
 
-**Progress → Coach** compares calendar weeks and identifies recurring issues in the last 30 hands. The report runs locally from your graded decisions and saved match history. Select a suggested exercise or retry specific mistakes. The call and late-pressure breakdown begins with new games.
-
 **Play → Table style** offers four illustrated opponent portraits and optional Japanese announcements. Speech requires a local Japanese voice supported by the browser. Visual call captions work without speech. Reduce motion disables the dealing, stick, call and tile animations.
+
+## Personal Coaching Intelligence (v2.0)
+
+Open **Progress → Personal Coach** and choose **10, 25 or 50 matches**. Each completed match counts once, including a single-round game. Repeated hands stay with their match. Once two full windows are available, the coach compares them without overlap. For example, after 50 matches the 25-match view compares matches 26–50 with matches 1–25. Weekly activity, recent hand practice and the 10/30/100-hand replay charts remain separate.
+
+### Reading the report
+
+- **Skill accuracy** counts graded opportunities for efficiency, push or fold, calls and riichi. One move can test several skills. Each chart runs from oldest to newest, with gaps for ungraded matches. Rates need at least 10 observations. A tie can leave strongest or weakest skill unassigned.
+- **Decision accuracy** counts each graded move once in retained replays. The coverage count shows how many matches contributed. The archive holds up to six matches and may rotate sooner if storage is limited. Win and deal-in rates come from recorded hand results. In a review, reveal the original decision to see its grade alongside the outcome. A reasonable trade-off keeps credit even after a loss.
+- **Decision habits** require at least three affected hands across two completed matches. Severity determines the display order. Confidence reflects repetition. The coach lists isolated critical flags separately. A falling share of hands with a given flag appears as improvement. Missing evidence can leave a category ungraded.
+- **Coverage** excludes unfinished matches, identifiable partial histories and hands with ambiguous multiple wins from match trends. Abandoning a table keeps previously recorded hands available for hand-based review. Older records without match IDs cannot establish a completed match. Once detailed replays rotate out, some older records no longer identify partial imports or multiple winners. Imported ranked and challenge matches remain practice only.
+
+### Train my mistakes
+
+When a saved retry is available, choose **Train my mistakes** in Training or **Progress → Mistake lab**. A session combines up to five distinct exercises drawn from recorded decisions, a one-tile variation when available, related due questions and fresh drills. The dashboard recommends resuming an unfinished personal set first.
+
+A reveal gives no mastery credit. Early retries leave the schedule unchanged. Recorded positions use 1, 3, 7 and 30 days. Generated questions use 1, 3, 7 and 14 days. Variations track their own results. Completed answers update the existing player records. Navigating away or reloading drops the unfinished lineup and preserves your daily and paused decks.
+
+Reports and charts are calculated locally for the active profile. No new coaching fields or separate coaching database are saved. Use **Progress → Saved data → Export save** to transfer the underlying history and scheduled retries. A match-only JSON file transfers the table alone.
 
 ## Decision Engine 3.3 and table play
 
@@ -171,7 +188,7 @@ In **Analyzer**, select a discard and choose **Explore hand shapes**. Switch bet
 
 Choose **Training → Advanced WWYD** to make a decision without hints at a simulated four-player table. Use **Train with coach** for an adaptive focus, or **Choose skill** for efficiency, defense, hand value, calls, riichi or South 4 placement practice. Scoring practice opens a fu or payment drill. Table scenarios use generated starting scores and real turns played by the offline bots. No live game connection is used.
 
-Select a discard, then commit with **Discard** or **Riichi**. On a call, choose an action or pass. Review the comparison, then choose **Similar situation** for another hand testing the same skill. The coach accepts discards within 1.5 rating points of its top choice when furiten, live status and the declaration decision agree. Its estimates are heuristic. **Progress → Coach** shows sample sizes and recent flags alongside each skill.
+Select a discard, then commit with **Discard** or **Riichi**. On a call, choose an action or pass. Review the comparison, then choose **Similar situation** for another hand testing the same skill. The coach accepts discards within 1.5 rating points of its top choice when furiten, live status and the declaration decision agree. Its estimates are heuristic. **Progress → Personal Coach** shows sample sizes and recent flags alongside each skill.
 
 Open **Training → Discard puzzles → Play WWYD** to choose from 152 indexed *Tile Efficiency* problems, 115 trainer exercises adapted from *Riichi Book I*, or unlimited generated hands. The first collection uses the book’s discard recommendations. The other two grade discards by shanten and then immediate ukeire. For waits and improving draws, select every matching rank. Shuffle prioritizes unsolved problems, and **Retry missed** revisits mistakes in the current book. Keep the `books` folder beside the HTML file for the source links.
 
@@ -324,9 +341,12 @@ In **Analyzer** only, practice draws come from unseen tiles without replacement.
 
 With Node.js installed, run `node build.js` after editing the source, then `node --test` in this folder. No dependencies are required.
 
-### Mobile QA checklist (390×844)
+### Mobile QA checklist (390×844 and 320×640)
 
-In Chrome, check the portable file at 390×844 CSS pixels in both light and dark themes.
+In Chrome, check the portable file at 390×844 and 320×640 CSS pixels in both light and dark themes.
+
+- In Personal Coach, switch between all three match windows with empty and populated history. Check chart widths, labels, weekly controls and the recommended action.
+- Start Train my mistakes. Check the original decision, answer comparison, variation, quiz and finish controls. Scroll each action clear of the bottom navigation and check for clipped labels or horizontal page scrolling.
 
 - Check the training cards, resume actions and Table drills for horizontal overflow.
 - Save during a bot turn. Check the four Continue match actions, long player names, import preview and replacement warning. Verify that each action clears the fixed navigation when scrolled into view.
