@@ -1738,3 +1738,160 @@ test('compact summaries are profile specific and survive ordinary backup round t
   run("window.location={reload(){}};Profiles.handle('open');$('player-name').value='Second';Profiles.handle('add')");
   assert.equal(open()('Report.summary(saved,day()).questions'),0);
 });
+
+function exitTable(setup=''){
+  const h=portableHarness(),timers=[];
+  const schedule=(fn,ms)=>{timers.push({fn,ms});return timers.length;};
+  const run=h.open(schedule);
+  run("saved.step=false;const g=saved.match=Match.create(1,()=>.42,true,0);"+setup+";go('play')");
+  return {...h,run,timers,schedule};
+}
+const tableJSON='JSON.stringify(saved.match)';
+test('save exit writes the committed match immediately and returns home',()=>{
+  const {run,store}=exitTable();
+  const before=run(tableJSON);
+  assert.match(run('page.innerHTML'),/play-saveExit/);
+  run("click('saveExit')");
+  assert.equal(run('view'),'home');
+  assert.equal(JSON.stringify(JSON.parse(store.get('riichi-lab-v2')).match),before);
+  assert.equal(run(tableJSON),before);
+});
+test('save exit invalidates queued automatic turns even after returning',()=>{
+  const {run,timers}=exitTable(),stale=timers.at(-1).fn,before=run(tableJSON);
+  run("click('saveExit')");stale();
+  run("click('resume')");stale();
+  assert.equal(run(tableJSON),before);
+  assert.equal(run('view'),'play');
+  assert.match(run('page.innerHTML'),/Continue turns/);
+});
+test('resumed automation only starts on explicit request with the saved seed',()=>{
+  const {run,timers}=exitTable();
+  run("click('saveExit');click('resume')");
+  const count=timers.length;
+  run("const expected=structuredClone(g);Match.bot(expected,()=> (expected.botSeed=(Math.imul(expected.botSeed,1664525)+1013904223)>>>0)/4294967296);click('continueTurns')");
+  assert.equal(timers.length,count+1);
+  timers.at(-1).fn();
+  assert.equal(run("JSON.stringify(g.last)===JSON.stringify(expected.last)&&g.botSeed===expected.botSeed"),true);
+});
+test('reloaded bot turn waits on direct Play navigation without changing the step preference',()=>{
+  const {run,open,timers,schedule}=exitTable();
+  run("click('saveExit')");
+  const again=open(schedule),n=timers.length;
+  again("go('play');Play.open()");
+  assert.equal(timers.length,n);
+  assert.equal(again('saved.step'),false);
+  assert.equal(again(tableJSON),run(tableJSON));
+});
+test('manual step survives exit and resumes at exactly the original action',()=>{
+  const {run}=exitTable('saved.step=true');
+  const before=run(tableJSON);
+  run("click('saveExit');click('resume')");
+  assert.equal(run(tableJSON),before);
+  assert.match(run('page.innerHTML'),/Next action/);
+  run("click('step')");
+  assert.equal(run('g.phase'),'react');
+});
+test('resume leaves a pending riichi discard unpaid until resolution',()=>{
+  const {run}=exitTable(`
+    Object.assign(g,Match.create(4,()=>.42,false));
+    const supply=M.wall(false);
+    g.players[0].hand=M.parse('123456789m123p1s2z');
+    for(const t of g.players[0].hand)supply.splice(supply.indexOf(t),1);
+    for(const p of g.players.slice(1))p.hand=supply.splice(0,13);
+    g.dead=supply.splice(0,14);g.wall=supply;
+    Match.discard(g,g.players[0].hand.at(-1),true);
+  `);
+  assert.equal(run('Backup.validMatch(g)'),true);
+  const before=run(tableJSON);
+  run("click('saveExit');click('resume')");
+  assert.equal(run(tableJSON),before);
+  assert.equal(run('g.sticks'),0);
+});
+test('concealed robbery resumes with the original human choice and no extra replay frame',()=>{
+  const {run,open}=pendingRobbery();
+  const before=run(tableJSON);
+  run("click('saveExit')");
+  const again=open(()=>0);
+  again("click('resume')");
+  assert.equal(again(tableJSON),before);
+  assert.match(again('page.innerHTML'),/play-call0/);
+  again("click('call0')");
+  assert.equal(again('saved.match.result.winner'),0);
+});
+test('save exit suspends stale blind ticks without counting a missed decision',()=>{
+  const {run,timers}=exitTable("g.blind=g.physical=true;g.limit=5;Match.discard(g,g.players[g.turn].hand.at(-1))");
+  const tick=timers.find(t=>t.ms===100).fn;
+  run("click('saveExit');click('resume')");
+  const n=timers.length;
+  tick();
+  assert.equal(timers.length,n);
+  assert.equal(run('saved.timed'),undefined);
+  assert.equal(run('g.phase'),'react');
+});
+test('blind elapsed time survives a same-tab reload without counting time away',()=>{
+  const {run,timers,open,schedule}=exitTable("g.blind=g.physical=true;g.limit=10;Match.discard(g,g.players[g.turn].hand.at(-1));let now=0;performance={now:()=>now}");
+  run('now=3200');timers.find(t=>t.ms===100).fn();
+  run("click('saveExit')");
+  const again=open(schedule);
+  again("performance={now:()=>90000};click('resume')");
+  assert.equal(again("$('turn-time').textContent"),'7 seconds left');
+});
+test('quota failure preserves the live table, archives and previous stored profile',()=>{
+  const {run,store,timers}=exitTable();
+  run("persist();saved.films=[{id:1},{id:2}];const write=localStorage.setItem;localStorage.setItem=()=>{throw Object.assign(Error(),{name:'QuotaExceededError'})}");
+  const before=new Map(store),state=run(tableJSON),stale=timers.at(-1).fn;
+  run("click('saveExit')");stale();
+  assert.equal(run('view'),'play');
+  assert.equal(run('saved.films.length'),2);
+  assert.deepEqual(store,before);
+  assert.equal(run(tableJSON),state);
+  assert.match(run('modal.innerHTML'),/backup-export/);
+  run("localStorage.setItem=write;click('saveExit')");
+  assert.equal(run('view'),'home');
+});
+test('continue card uses current round, length, difficulty, points, tie order and wall',()=>{
+  const {run}=exitTable();
+  run("click('saveExit')");
+  const html=run('page.innerHTML');
+  for(const pattern of [/Continue match/,/East 1/,/Single round/,/Beginner/,/25,000/,/4th/,/69 draws left/,/play-resume/,/play-abandon/])assert.match(html,pattern);
+});
+test('dashboard JSON export uses the existing version one profile envelope',()=>{
+  const {run}=exitTable();
+  run("click('saveExit');let exported;globalThis.Blob=class{constructor(parts){exported=JSON.parse(parts[0])}};globalThis.URL={createObjectURL:()=>''};document.createElement=()=>({click(){},remove(){}});document.body.append=()=>{};click('export','backup')");
+  assert.equal(run('exported.version'),1);
+  assert.equal(run('exported.format'),'riichi-lab');
+  assert.equal(run('JSON.stringify(exported.data.match)'),run(tableJSON));
+  assert.match(run('page.innerHTML'),/Export JSON/);
+});
+test('cancelled abandon and stale confirmation preserve the saved match',()=>{
+  const {run,store}=exitTable();
+  run("click('saveExit');click('abandon')");
+  const before=new Map(store);
+  assert.match(run('modal.innerHTML'),/Abandon match/);
+  run("click('close','');click('confirmAbandon')");
+  assert.equal(run('saved.match===g'),true);
+  assert.deepEqual(store,before);
+});
+test('confirmed abandon removes only this match and leaves progress and other profiles intact',()=>{
+  const {run,store}=exitTable();
+  store.set('riichi-lab-v2-player-7','other');
+  run("saved.weeklyGoal=6;click('saveExit');click('abandon');click('confirmAbandon')");
+  const saved=JSON.parse(store.get('riichi-lab-v2'));
+  assert.equal(saved.match,null);
+  assert.equal(saved.weeklyGoal,6);
+  assert.equal(store.get('riichi-lab-v2-player-7'),'other');
+  assert.doesNotMatch(run('page.innerHTML'),/Continue match/);
+});
+test('failed abandon leaves the match recoverable in memory and storage',()=>{
+  const {run,store}=exitTable();
+  run("click('saveExit');click('abandon');localStorage.setItem=()=>{throw Error('blocked')};click('confirmAbandon')");
+  assert.equal(run('saved.match===g'),true);
+  assert.equal(JSON.stringify(JSON.parse(store.get('riichi-lab-v2')).match),run(tableJSON));
+  assert.match(run('modal.innerHTML'),/backup-export/);
+});
+test('completed matches retain result navigation without a live continue card',()=>{
+  const {run}=tobiHarness();
+  run("go('home')");
+  assert.match(run('page.innerHTML'),/View results/);
+  assert.doesNotMatch(run('page.innerHTML'),/Continue match|play-abandon/);
+});

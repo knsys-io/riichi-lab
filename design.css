@@ -147,3 +147,12 @@ header{background:var(--paper)}
   @keyframes desk-in{from{opacity:.65;translate:0 4px}}
 }
 
+
+.continue-match h2 small{display:inline-block;margin-left:.35em;letter-spacing:normal}
+.continue-match strong{color:var(--ink)}
+.continue-match .film-tools{display:flex;flex-wrap:wrap;gap:6px 12px;margin-bottom:6px}
+.continue-match .quiet-link{color:var(--seal)}
+@media(max-width:600px){
+  .continue-match .film-tools button{min-height:40px}
+  .continue-match h2 small{margin-left:0;display:block;margin-top:4px}
+}

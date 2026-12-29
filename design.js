@@ -1,9 +1,20 @@
 'use strict';
 const Desk=(()=>{
+  function continueMatch(g){
+    const length={1:'Single round',4:'East only',8:'East &amp; South'}[g.length];
+    const place=['1st','2nd','3rd','4th'][Match.order(g).indexOf(0)];
+    return `<section class="continue-match">
+      <div class="eyebrow">Continue match</div>
+      <h2>${Match.title(g)} <small>${length} · ${Match.levels[g.difficulty??2]}</small></h2>
+      <p><strong>${number(g.scores[0])} pts · ${place}</strong> · ${g.wall.length} draws left</p>
+      <div class="film-tools">${btn('play-resume','Resume','primary')}${btn('backup-export','Export JSON','text-btn')}${btn('play-abandon','Abandon match','quiet-link')}</div>
+      <small>JSON includes this player’s full profile.</small>
+    </section>`;
+  }
   function home(daily,done,subtitle,cards){
     const g=saved.match,p=saved.paused,k=Advanced.target().k,due=dueNow().length;
     const log=saved.activity||{},today=day(),{days,week,streak}=Profiles.totals(log,today),goal=saved.weeklyGoal||3;
-    const [heading,description,action,label]=g?[Match.title(g),g.result?'Your hand review is ready.':Match.winds[Match.seat(g,0)]+' seat · '+g.wall.length+' draws left','go-play',g.result?'View results':'Resume table']:
+    const [heading,description,action,label]=g?.result?[Match.title(g),'Your hand review is ready.','go-play','View results']:
       p?[titleOf(p.kind),'Question '+(p.i+1)+' of '+p.deck.length,'resume','Resume drill']:
       due?['Spaced review',due+' missed questions ready to revisit.','start-review','Review now']:
       [Advanced.labels[k],Advanced.tips[k],'advanced-auto','Train with coach'];
@@ -17,9 +28,9 @@ const Desk=(()=>{
       <aside class="panel desk-next">
         <button class="desk-week" data-action="progress-plan"><span><strong>Weekly goal · ${days} / ${goal} days</strong><small>${days>=goal?'Goal reached · ':''}${streak} day streak</small></span>
         <span class="desk-days" aria-hidden="true">${week.map((date,i)=>'<span class="'+(log[date]?'trained ':'')+(today===date?'today':'')+'">'+'MTWTFSS'[i]+'</span>').join('')}</span></button>
-        <div class="eyebrow">${icon('target')}${g||p?'Continue':'Recommended next'}</div>
+        ${g&&!g.result?continueMatch(g):`<div class="eyebrow">${icon('target')}${g||p?'Continue':'Recommended next'}</div>
         <h2>${heading}</h2><p>${description}</p>
-        <div class="film-tools">${btn(action,label+icon('arrow'),'text-btn')}${btn('advanced-mix','Choose skill','quiet-link')}</div>
+        <div class="film-tools">${btn(action,label+icon('arrow'),'text-btn')}${btn('advanced-mix','Choose skill','quiet-link')}</div>`}
       </aside></div>
     ${g&&p?'<div class="resume panel">'+titleOf(p.kind)+btn('resume','Resume drill'+icon('arrow'))+'</div>':''}
     <div class="section-title desk-title"><h2>Practice modes</h2><div class="film-tools">${btn('player-open',Profiles.name(),'text-btn')}${btn('prefs-open','Preferences','text-btn')}${btn('jump-drills','Skill drills'+icon('down'),'text-btn')}</div></div>

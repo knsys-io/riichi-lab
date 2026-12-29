@@ -284,7 +284,51 @@ const Play=(()=>{
       ${action('outlook','Compare future draws','text-btn')}${forecast(r)}<h3>Ron risk by opponent</h3>${r.risks.map((risk,i)=>'<div class="op-risk"><strong>'+G.roster(g)[i+1]+'</strong><span>'+risk.reason+'</span>'+riskTag(risk.value)+'</div>').join('')}
       <small>Risk is an estimate. The coach sees only public tiles and your hand.</small>`;
   }
+  // A restored automatic turn waits for permission to run. This is a UI
+  // latch, independent of the player's saved step-by-step preference.
+  let held=saved.match,failed=null,abandoning=null;
+  function stopTable(){
+    epoch++;
+    clearTimeout(timer);
+    Blind.pause();
+  }
+  function writeFailure(title,actions){
+    show(title,'<p>Browser storage is full or unavailable. Your match is still here. Export the full profile before closing or reloading.</p>'+
+      '<div class="film-tools">'+btn('backup-export','Export JSON','primary')+actions+'</div>');
+  }
+  function saveExit(g){
+    if(view!=='play'||!g||g.result)return;
+    stopTable();
+    held=g;
+    if(!storeProfile(saved)){
+      failed=g;
+      paint();
+      return writeFailure('Could not save match',action('saveExit','Retry save')+action('returnTable','Return to table'));
+    }
+    Blind.checkpoint(g);
+    failed=null;
+    chosen=null;
+    analysisKey=null;
+    go('home');
+  }
+  function abandon(g,confirm){
+    if(view!=='home'||!g||g.result)return;
+    if(!confirm){
+      abandoning=g;
+      return show('Abandon match?', '<p>Remove the current table for '+Profiles.name()+
+        '? Completed hands, replays and training progress stay saved. This cannot be undone.</p>'+
+        '<div class="film-tools">'+btn('close','Cancel')+action('confirmAbandon','Abandon match','primary')+'</div>');
+    }
+    if(!modal.open||abandoning!==g||!modal.innerHTML.includes('play-confirmAbandon'))return;
+    abandoning=null;
+    if(!storeProfile({...saved,match:null}))return writeFailure('Could not abandon match',btn('close','Cancel'));
+    stopTable();
+    Blind.resetClock();
+    saved.match=held=failed=chosen=analysisKey=null;
+    go('home');
+  }
   function storageWarning(){
+    if(failed===saved.match&&failed?.blind)return '<div role="alert" class="panel block">Save failed. The timer is paused. '+action('returnTable','Resume play','text-btn')+btn('backup-export','Export JSON','text-btn')+'</div>';
     return persistent?'':'<div role="alert" class="panel block">This match could not be saved locally. Export a backup before leaving or reloading. '+btn('backup-export','Export save','text-btn')+'</div>';
   }
   function paint(){
@@ -313,7 +357,7 @@ const Play=(()=>{
       ${r?.declare?action('reach','Riichi + '+M.code(r.tile),'ghost'):''}
       ${r?action('discard','Discard '+M.code(r.tile)+icon('arrow'),'gold'):'Select a tile to discard'}`:
       pause?(blind?action('ron','Ron','gold'):'')+choices.map((a,i)=>blind&&a.type==='Ron'?'':action('call'+i,a.type+(a.tiles?' '+format(a.tiles):''),'gold')).join('')+action('pass','Pass','ghost'):
-      action('step',saved.step?'Next action':'Skip delay','ghost');
+      held===g&&!saved.step?action('continueTurns','Continue turns','gold'):action('step',saved.step?'Next action':'Skip delay','ghost');
     let help='';
     if(!hidden&&own&&r)help=advice(g,rows,r,w);
     else if(!hidden&&pause)help='<h2>'+G.roster(g)[g.last.from]+' · '+M.name(g.last.tile)+'</h2>'+choices.map(a=>{
@@ -326,7 +370,7 @@ const Play=(()=>{
     if(own&&(p.locked||p.temporary))help+='<p>Furiten blocks ron. You can still win by tsumo.</p>';
     if(own&&g.called)help+='<p>Kuikae prevents an immediate swap. The called rank and any forbidden opposite end are disabled.</p>';
     page.innerHTML=storageWarning()+`<div class="title game-title"><h1>${G.title(g)} <small>· ${g.length===1?'Single round · You are '+wind(g,0):g.length===4?'East only':'East–South'} · ${G.levels[g.difficulty??2]} · Red fives ${g.aka?'on':'off'}</small></h1>
-      <div>${canSpeed(g)?'<button class="text-btn" data-action="play-quick" aria-pressed="'+quick+'" title="Shorter delays on quiet automatic turns until reload">Quick turns '+(quick?'on':'off')+'</button>':''}${Dojo.tools()}${action('lesson','Table guide','text-btn')}${action('history','History','text-btn')}${action('exit','Restart','text-btn')}</div></div>
+      <div>${canSpeed(g)?'<button class="text-btn" data-action="play-quick" aria-pressed="'+quick+'" title="Shorter delays on quiet automatic turns until reload">Quick turns '+(quick?'on':'off')+'</button>':''}${Dojo.tools()}${action('lesson','Table guide','text-btn')}${action('history','History','text-btn')}${action('saveExit','Save &amp; Exit','text-btn')}${action('exit','Restart','text-btn')}</div></div>
       <div class="match-layout live-table"><section class="mat">
       ${Felt.board(g,active,{live:true})}
       <div class="my-rack">${hand.map((t,i)=>`<button aria-label="${M.name(t)}${own&&!g.called&&i===hand.length-1?', drawn tile':''}" aria-pressed="${selected===i}" data-action="play-tile${t}" class="${selected===i?'lift':''} ${own&&!g.called&&i===hand.length-1?'draw-gap':''}" ${!own||!options.some(a=>a.tile===t)||p.riichi&&i!==hand.length-1?'disabled':''}>${tile(t)}</button>`).join('')}</div>
@@ -339,11 +383,11 @@ const Play=(()=>{
       ${hidden?'':Dojo.feed(g)}
       <h3>Recent actions</h3><p>${g.log.slice(-4).join('<br>')||'East begins with 14 tiles. Select a tile to compare moves, then confirm the discard.'}</p></aside></div>`;
     Blind.rack(g,own);
-    Blind.start(g,own,pause,options,handle);
+    if(failed!==g)Blind.start(g,own,pause,options,handle);
     const feed=page.querySelector?.('.read-feed');
     if(feed)feed.ontoggle=()=>{if(feed.isConnected)saved.feedOpen=feed.open;};
     // Shorten only the wait. Every transition still visits paint and checks player choices.
-    if(!own&&!pause&&!saved.step){
+    if(!own&&!pause&&!saved.step&&held!==g){
       const advance=()=>{
         if(generation!==epoch||view!=='play'||saved.match!==g||saved.step)return;
         if(modal.open||lookupPanel.open){timer=setTimeout(advance,saved.pace||530);return;}
@@ -353,6 +397,7 @@ const Play=(()=>{
     }
   }
   function commit(){
+    held=failed=abandoning=null;
     Blind.finish(saved.match);
     chosen=null;
     if(saved.match?.phase==='react')Dojo.observe(saved.match);
@@ -375,6 +420,21 @@ const Play=(()=>{
       return reviews[scope]?.(command,key);
     }
     const g=saved.match;
+    if(a==='saveExit')return saveExit(g);
+    if(a==='abandon'||a==='confirmAbandon')return abandon(g,a==='confirmAbandon');
+    if(a==='resume'){
+      if(!g||view!=='home')return;
+      held=g;failed=chosen=analysisKey=null;
+      return go('play');
+    }
+    if(a==='returnTable'&&g&&failed===g){
+      modal.close();failed=null;return paint();
+    }
+    if(a==='continueTurns'){
+      if(!g||held!==g||view!=='play'||saved.step||modal.open||lookupPanel.open)return;
+      held=failed=null;
+      return paint();
+    }
     Felt.unlock();
     if(a==='physical'||a==='unsorted'){saved[a]=!saved[a];persist();return paint();}
     if(a==='quick'){

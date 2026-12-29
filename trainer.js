@@ -37,6 +37,11 @@ function reviews(){
     <p>${later.length?later.length+' scheduled · Next review '+later[0].due:'Retry missed questions now, then after 1, 3, 7 and 14 days.'}</p></div>
     ${due?btn('start-review',icon('retry')+'Review '+Math.min(due,5),'primary'):icon('check')}</div>`;
 }
+// Explicit save and abandon must not evict archives when the write fails.
+function storeProfile(snapshot){
+  try{localStorage.setItem(saveKey,JSON.stringify(snapshot));persistent=true;return true;}
+  catch{persistent=false;return false;}
+}
 function persist(){
   for(;;){
     try{localStorage.setItem(saveKey,JSON.stringify(saved));persistent=true;return;}
@@ -106,6 +111,7 @@ function analyzerSettings(){
 function go(where,paintHome=true){
   cancelForecast();
   Blind.pause();
+  if(where==='play')Sense.stopClock();
   if(where!=='play')Dojo.exitFocus();
   if(lookupPanel.open)closeLookup();
   view=where;

@@ -6,7 +6,7 @@ const Sense=(()=>{
   const ids=()=>ShapeGuide.cards.map((_,i)=>i);
   let q,run,clock;
   function home(){
-    clearTimeout(clock);run=null;go('home',false);
+    stopClock();go('home',false);
     page.innerHTML='<div class="title"><h1>Shape trainer</h1>'+btn('go-home','Training','text-btn')+'</div><div class="drill-grid">'+Object.entries(modes).map(([k,name],i)=>
       '<section class="panel block"><div class="eyebrow">Exercise 0'+(i+1)+'</div><h2>'+name+'</h2><p>'+[
       'Identify a highlighted block inside a hand. See which tiles belong to more than one shape.',
@@ -111,7 +111,7 @@ const Sense=(()=>{
   function handle(a){
     if(a==='home')return home();
     if(Object.hasOwn(modes,a)){
-      clearTimeout(clock);run=null;go('home',false);next(a);
+      stopClock();go('home',false);next(a);
       if(a==='sprint'){run={right:0,total:0,end:Date.now()+60000};tick();}
       return;
     }
@@ -136,5 +136,6 @@ const Sense=(()=>{
     if(run){run.total++;if(q.ok)run.right++;return next('sprint');}
     paint();
   }
-  return {handle,patterns,make,weak};
+  function stopClock(){clearTimeout(clock);run=null;}
+  return {handle,patterns,make,weak,stopClock};
 })();

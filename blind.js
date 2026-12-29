@@ -70,7 +70,28 @@ const Blind=(()=>{
       }
     }
   }
+  // Only the elapsed clock belongs to this tab. The profile holds the decision.
+  let clockVersion=0;
+  const clockKey=()=>saveKey+':blind-clock';
+  const stamp=g=>[g.replayId,g.round,g.honba,g.log.length,g.phase,g.turn,g.limit,g.botSeed].join('/');
+  function checkpoint(g){
+    if(turn?.g!==g||!g.limit)return;
+    try{sessionStorage.setItem(clockKey(),JSON.stringify({stamp:stamp(g),elapsed:turn.elapsed}));}
+    catch{} // The in-memory clock still resumes if tab storage is disabled.
+  }
+  function elapsed(g){
+    try{
+      const clock=JSON.parse(sessionStorage.getItem(clockKey()));
+      if(clock?.stamp===stamp(g)&&Number.isFinite(clock.elapsed)&&clock.elapsed>=0&&clock.elapsed<g.limit*1000)return clock.elapsed;
+    }catch{}
+    return 0;
+  }
+  function resetClock(){
+    pause();turn=null;source=null;arranging=false;
+    try{sessionStorage.removeItem(clockKey());}catch{}
+  }
   function pause(){
+    clockVersion++;
     clearTimeout(timeout);
     if(turn)turn.last=null;
   }
@@ -78,11 +99,11 @@ const Blind=(()=>{
     pause();
     if(!g.blind||(!own&&!waiting))return;
     if(!turn||turn.g!==g||turn.log!==g.log||turn.step!==g.log.length||turn.phase!==g.phase){
-      turn={g,log:g.log,step:g.log.length,phase:g.phase,last:null,elapsed:0,own,miss:false};
+      turn={g,log:g.log,step:g.log.length,phase:g.phase,last:null,elapsed:elapsed(g),own,miss:false};
     }
-    const t=turn;
+    const t=turn,version=clockVersion;
     function tick(){
-      if(turn!==t||saved.match!==g||view!=='play'||g.phase!==t.phase)return;
+      if(version!==clockVersion||turn!==t||saved.match!==g||view!=='play'||g.phase!==t.phase)return;
       const now=performance.now();
       if(document.hidden||modal.open||lookupPanel.open)t.last=null;
       else{
@@ -104,8 +125,9 @@ const Blind=(()=>{
     tick();
   }
   function finish(g){
-    pause();source=null;arranging=false;
-    const t=turn;turn=null;
+    const t=turn;
+    if(t)resetClock();
+    else{pause();source=null;arranging=false;}
     if(!g||t?.g!==g)return;
     const n=g.notes.at(-1);
     const stat=(saved.timed??={})[g.limit]??={count:0,expired:0,ms:0,graded:0,right:0};
@@ -161,5 +183,5 @@ const Blind=(()=>{
     if(a==='reveal'){g.result.checked=true;window.scrollTo(0,0);}
     persist();Play.open();
   }
-  return {setup,configure,actions,prompt,resolve,move,rack,pause,start,finish,review,feedback,stats,handle,arrange:()=>act('arrange',arranging?'Done arranging':'Arrange','link')};
+  return {setup,configure,actions,prompt,resolve,move,rack,pause,checkpoint,resetClock,start,finish,review,feedback,stats,handle,arrange:()=>act('arrange',arranging?'Done arranging':'Arrange','link')};
 })();
