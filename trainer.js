@@ -387,7 +387,7 @@ function progressPage(){
   const sum=Object.values(saved.stats).reduce((a,b)=>({right:a.right+b.right,total:a.total+b.total}),{right:0,total:0});
   const weakest=topicList.filter(k=>statsFor(k).total).sort((a,b)=>parseInt(rate(statsFor(a)))-parseInt(rate(statsFor(b))))[0];
   page.innerHTML=`<div class="title"><h1>Progress</h1>${btn('start-mix','Mixed practice','primary')}</div>
-    <div class="section-switch" role="group" aria-label="Progress sections">${[['ranks','Skill ranks'],['plan','Weekly plan'],['coach','Coach'],['mistakes','Mistake lab'],['matches','Matches & replays'],['drills','Drill history']].map(([id,name])=>'<button data-action="progress-'+id+'" aria-pressed="'+(progressTab===id)+'">'+name+'</button>').join('')}</div>
+    <div class="section-switch" role="group" aria-label="Progress sections">${[['ranks','Skill ranks'],['plan','Weekly plan'],['coach','Personal Coach'],['mistakes','Mistake lab'],['matches','Matches & replays'],['drills','Drill history']].map(([id,name])=>'<button data-action="progress-'+id+'" aria-pressed="'+(progressTab===id)+'">'+name+'</button>').join('')}</div>
     <div ${progressTab==='ranks'?'':'hidden'}>${Profiles.panel()}${Ranks.panel()}</div>
     ${progressTab==='mistakes'?Mistakes.dashboard():''}
     ${progressTab==='plan'?Dojo.plan():''}

@@ -297,3 +297,92 @@ test('mixed generated reviews retain the 1/3/7/14 day schedule without promotion
   }
   assert.deepEqual(d.skills[d.missed[0].topic].recent,[]);
 });
+
+function series(count,make=()=>({})){
+  const d=sample({},Array(count).fill(1));
+  d.results.forEach((h,i)=>Object.assign(h,{efficient:[i%2,1],win:false,deal:false},make(i)));
+  return d;
+}
+const trends=(d,n=10)=>Report.trends(d,n);
+test('coach windows use the last 10, 25 or 50 completed matches',()=>{
+  const d=series(110,i=>({efficient:[i,110]}));
+  for(const n of [10,25,50]){
+    const t=trends(d,n);
+    assert.equal(t.current.matches,n);assert.equal(t.prior.matches,n);
+    assert.equal(t.current.skills.efficient.total,n*110);
+    assert.equal(t.current.skills.efficient.right-t.prior.skills.efficient.right,n*n);
+  }
+});
+test('coach windows deduplicate hands and group repeats under one match',()=>{
+  const d=sample({efficient:[1,2]},[4,2,1]);
+  d.results.push({...d.results[0]});
+  const t=trends(d);
+  assert.equal(t.current.matches,3);assert.equal(t.current.hands,7);
+  assert.equal(t.current.skills.efficient.total,14);
+});
+test('coach comparisons require two complete non-overlapping windows',()=>{
+  for(const n of [10,25,50]){
+    assert.equal(trends(series(n*2-1),n).prior,null);
+    const t=trends(series(n*2,i=>({efficient:[Number(i>=n),1]})),n);
+    assert.equal(t.current.skills.efficient.delta,100);
+  }
+});
+test('coach empty and short histories report actual coverage',()=>{
+  for(const n of [0,1,9]){
+    const t=trends(series(n));
+    assert.equal(t.current.matches,n);assert.equal(t.short,true);
+    assert.equal(t.prior,null);assert.equal(t.current.skills.efficient.percent,null);
+  }
+});
+test('coach windows skip partial, conflicting and unidentifiable records',()=>{
+  const d=series(6);delete d.results[0].recordId;d.results[1].partial=true;
+  d.results[2].place=null;d.results.push({...d.results[3],place:4});
+  assert.equal(trends(d).current.matches,2);
+});
+test('coach skill rankings weight graded opportunities and avoid false tie winners',()=>{
+  const d=series(10,i=>({efficient:i?[1,1]:[0,91],pressure:[1,2],calls:[1,2],reach:[0,0]}));
+  const t=trends(d);
+  assert.equal(t.current.skills.efficient.percent,9);
+  assert.equal(t.weakest,'efficient');assert.equal(t.strongest,null);
+  d.results.forEach(h=>h.calls=[2,2]);
+  assert.equal(trends(d).strongest,'calls');
+});
+test('coach skill changes suppress small or malformed prior denominators',()=>{
+  const d=series(20,i=>({calls:i<10?[0,1]:[1,1]}));d.results[0].calls=[2,1];
+  const t=trends(d);
+  assert.equal(t.current.skills.calls.delta,null);assert.equal(t.prior.skills.calls.total,9);
+});
+test('coach improving and declining habits count affected hands once',()=>{
+  const d=series(20,i=>({concepts:i<10?['speed','speed']:['shape'],errors:i<10?['Efficiency','Efficiency']:['Shape']}));
+  const t=trends(d);
+  assert.equal(t.current.flags.speed.delta,-100);
+  assert.equal(t.current.flags.shape.delta,100);
+  assert.equal(t.prior.flags.speed.right,10);
+});
+test('coach mistakes in a window prioritize severity and exclude older flags',()=>{
+  const d=series(11,i=>i===0?{concepts:['value'],errors:['Dora']}:i<4?{concepts:['win'],errors:['Blunder']}:{});
+  const t=trends(d);
+  assert.deepEqual(t.observations.habits.map(x=>x.category),['win','speed']);
+  assert.equal(t.current.flags.value.right,0);
+});
+test('coach decision accuracy counts each replay move once including trade-offs',()=>{
+  const d=series(10);films(d).forEach(h=>h.notes=[{...goodMove,level:'Trade-off',reach:true,calls:true},weakMove,{move:'Kan',level:'OK'}]);
+  const t=trends(d);
+  assert.deepEqual([t.current.decisions.right,t.current.decisions.total,t.current.decisions.percent],[10,20,50]);
+  d.films=d.films.slice(-6);assert.equal(trends(d).current.replayMatches,6);
+  d.films=[];assert.equal(trends(d).current.decisions.percent,null);
+});
+test('coach outcomes omit unknown and conflicting flags without changing skill counts',()=>{
+  const d=series(12,i=>({win:i<3,deal:i===1||i===4}));
+  delete d.results[3].deal;
+  const t=trends(d);
+  assert.equal(t.current.wins.total,9);assert.equal(t.current.deals.right,1);
+  assert.equal(t.current.skills.efficient.total,10);
+  assert.equal(trends(d,25).current.wins.percent,20);
+});
+test('coach charts follow completion order, retain gaps and never mutate saves',()=>{
+  const d=series(10,i=>({efficient:i===4?[0,0]:[i,10]}));
+  d.results.reverse();const before=structuredClone(d),t=trends(d);
+  assert.deepEqual(t.chart.map(x=>x.efficient.percent),[90,80,70,60,50,null,30,20,10,0]);
+  assert.deepEqual(d,before);
+});

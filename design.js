@@ -65,7 +65,7 @@ const Desk=(()=>{
       ['Table drills','dojo-home'],['Defense Academy','defense-home'],['Push or fold','defense-sim'],
       ['Read opponents','dojo-read'],['Advanced WWYD','advanced-mix'],['Mixed practice','start-mix'],
       ['Learning path','course-home'],['Hand analyzer','go-lab'],['Mistake lab','mistake-home'],
-      ['Matches & replays','progress-matches'],['Weekly plan','progress-plan'],['Skill ranks','progress-ranks'],
+      ['Personal Coach','progress-coach'],['Matches & replays','progress-matches'],['Weekly plan','progress-plan'],['Skill ranks','progress-ranks'],
       ['Preferences','prefs-open'],['Player profiles','player-open'],
       ...topicList.map(k=>[Drills.topics[k][0],'start-'+k,'Drill']),
       ...['Shapes','Books','Glossary','Calculator','Yaku'].map(k=>[k,'desk-'+k,'Reference']),

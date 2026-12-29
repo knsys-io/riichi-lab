@@ -292,6 +292,21 @@ const Report=(()=>{
     if(!result)return '';
     return '<div class="decision-outcome"><strong>Original move · '+result.label+'</strong><span>'+result.message+'</span></div>';
   }
-  return {decisionNote,measurable,habits,hiddenRecord,summary,reviewQueue,standings,tendencies,training,cuts,ranked,priority,band,filters,analyze,panel,jump,concept,concepts,history,severity,good};
+  function trends(data,size,today){
+    const model=coaching().trends(data,Report,size);
+    const pending=data.personal&&data.personal.day===today&&!data.personal.finished;
+    const hidden=hiddenRecord(data.match);
+    const due=data.redo?.some(q=>q.due<=today&&(!hidden||q.recordId!==hidden&&!q.id.startsWith(hidden+'_')));
+    const top=model.observations.habits[0];
+    const exercise={efficient:'start-efficiency',pressure:'advanced-defense',reach:'advanced-reach',calls:'advanced-call'};
+    model.next=pending?['start-personal','Resume daily set','Your daily set is still in progress.']:
+      due?['mixed-start','Train my mistakes','Recorded decisions are due for review.']:
+      top?[top.exercise,'Practice '+concepts[top.category][0],top.title+' across '+top.matches+' matches.']:
+      model.weakest?[exercise[model.weakest],'Practice '+dimensions[model.weakest],'Your lowest measured skill accuracy.']:
+      model.current.matches?['start-mix','Mixed practice','Build a broader sample across skills.']:
+      ['go-play','Play a hand','Complete a match to start tracking trends.'];
+    return model;
+  }
+  return {dimensions,trends,decisionNote,measurable,habits,hiddenRecord,summary,reviewQueue,standings,tendencies,training,cuts,ranked,priority,band,filters,analyze,panel,jump,concept,concepts,history,severity,good};
 })();
 if(typeof module!=='undefined')module.exports=Report;

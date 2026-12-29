@@ -2195,3 +2195,51 @@ test('mixed profile switch blocks stale submissions and reload forgets the lineu
   assert.equal(back('saved.redo[0].stage'),0);
   assert.doesNotMatch(back('page.innerHTML'),/Train my mistakes · 1/);
 });
+
+function coachWindow(){
+  const run=portableHarness().open(()=>0);
+  run(`saved.results=Array.from({length:50},(_,i)=>({recordId:(100+i)+'_0',day:day(),place:1,
+    concepts:i<25?['speed']:['shape'],errors:i<25?['Efficiency']:['Shape'],
+    efficient:[i<25?1:3,4],pressure:[1,4],reach:[0,0],calls:[1,2],win:i%2===0,deal:false}));
+    click('coach','progress')`);
+  return run;
+}
+test('coach screen shows window controls and accessible inline skill charts',()=>{
+  const run=coachWindow(),html=run('page.innerHTML');
+  assert.match(html,/Personal Coach/);assert.match(html,/mentor-window50/);
+  assert.match(html,/<svg[^>]*role="img"[^>]*aria-label="Efficiency/);
+  assert.match(html,/Strongest/);assert.match(html,/Weakest/);
+});
+test('coach screen switches windows without changing the saved profile or weekly selection',()=>{
+  const run=coachWindow();
+  run("click('older','mentor');const priorWeek=Mentor.weeks(-1).start,beforeTrend=JSON.stringify(saved);click('window25','mentor')");
+  const html=run("$('mentor').innerHTML");
+  assert.ok(html.includes(run('priorWeek')));
+  assert.match(html,/25 of 25 matches/);assert.match(html,/Improving/);assert.match(html,/Declining/);
+  assert.equal(run('JSON.stringify(saved)===beforeTrend'),true);
+});
+test('coach screen separates match trends and hand-based replay controls',()=>{
+  const run=coachWindow();
+  run("Replay.handle('window_30');click('window50','mentor')");
+  assert.match(run("$('mentor').innerHTML"),/50 of 50 matches/);
+  assert.match(run('Replay.dashboard()'),/30 hands/);
+  assert.match(run('Replay.dashboard()'),/progress-coach/);
+});
+test('coach screen distinguishes decision coverage from hand outcomes after rotation',()=>{
+  const run=coachWindow();run("click('window25','mentor')");
+  const html=run("$('mentor').innerHTML");
+  assert.match(html,/0 graded moves/);assert.match(html,/12 of 25 hands/);
+  assert.doesNotMatch(html,/NaN|undefined%|Infinity/);
+});
+test('coach recommendation resumes unfinished personal practice ahead of new exercises',()=>{
+  const run=coachWindow();
+  run("start('personal');click('coach','progress')");
+  assert.match(run('page.innerHTML'),/start-personal[^>]*>Resume daily set/);
+});
+test('coach screen hides unconfirmed hands and warns on sparse samples',()=>{
+  const run=coachWindow();
+  run("saved.results=saved.results.slice(-2);saved.match={physical:true,history:[{film:'149_0'}],result:{winner:0,score:{}}};click('window10','mentor')");
+  const html=run("$('mentor').innerHTML");
+  assert.match(html,/1 of 10 matches/);assert.match(html,/Limited sample/);
+  assert.doesNotMatch(html,/NaN|undefined%|Infinity/);
+});

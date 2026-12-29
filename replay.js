@@ -122,7 +122,8 @@ const Replay=(()=>{
     if(!all.length)return '';
     const r=Report.history(all,horizon);
     const change=r.change===null?'Finish another hand to compare.':(r.change>0?'+':'')+r.change+' percentage points · latest '+r.span+' vs first '+r.span+' hands';
-    return `<section class="panel block patterns"><div class="film-tools"><h2>Learning trends</h2>
+    return `<section class="panel block patterns"><div class="film-tools"><h2>Learning trends · Hands</h2>
+      ${btn('progress-coach','Compare completed matches','text-btn')}
       <div class="switch">${[10,30,100].map(n=>button('window_'+n,n+' hands',horizon===n?'on':'')).join('')}</div></div>
       <h3>Hands without flags · ${r.hands} recorded</h3>
       <div class="band-chart">${r.bands.map(b=>'<div><b>'+Math.round(100*b.rate)+'%</b><i style="height:'+Math.max(3,Math.round(70*b.rate))+'px"></i><small>'+b.start+(b.end===b.start?'':'–'+b.end)+'</small></div>').join('')}</div>

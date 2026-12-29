@@ -45,7 +45,9 @@ const Coaching=(()=>{
   }
 
   function analyze(data,report){
-    const rows=completed(data,report.hiddenRecord(data.match));
+    return observationsFor(data,report,completed(data,report.hiddenRecord(data.match)));
+  }
+  function observationsFor(data,report,rows){
     const ids=new Set(rows.map(r=>r.h.recordId));
     const active=new Set(list(data.redo).filter(q=>q?.n&&ids.has(q.recordId)).map(q=>report.concept(q.n)));
     const groups=new Map();
@@ -216,6 +218,84 @@ const Coaching=(()=>{
     }
     return items;
   }
-  return {analyze,assess,session};
+  // Match windows use completion order, independent of replay retention and
+  // the hand-count selector. Zero opportunities never become zero accuracy.
+  function trends(data,report,size=10){
+    if(![10,25,50].includes(size))size=10;
+    const rows=completed(data,report.hiddenRecord(data.match));
+    const games=new Map(),order=new Map();
+    list(data.results).forEach((h,i)=>{
+      if(!h?.place||typeof h.recordId!=='string')return;
+      const id=h.recordId.split('_')[0];
+      if(!order.has(id))order.set(id,i);
+    });
+    for(const row of rows){
+      if(!games.has(row.key))games.set(row.key,[]);
+      games.get(row.key).push(row);
+    }
+    const matches=[...games.values()].sort((a,b)=>order.get(a[0].key)-order.get(b[0].key));
+    const latest=matches.slice(-size),currentRows=latest.flat();
+    const skills=['efficient','pressure','calls','reach'];
+    const blank=()=>({right:0,total:0});
+    function add(m,right,total=1){
+      m.right+=Number(right);m.total+=total;
+    }
+    function summarize(items,count,previous){
+      const replayIds=new Set();
+      const result={matches:count,hands:items.length,skills:{},flags:{},wins:blank(),deals:blank(),decisions:blank()};
+      for(const k of skills)result.skills[k]=blank();
+      for(const k of Object.keys(report.concepts))result.flags[k]=blank();
+      for(const {key,h,notes} of items){
+        for(const k of skills)if(pair(h[k]))add(result.skills[k],...h[k]);
+        if(typeof h.win==='boolean'&&typeof h.deal==='boolean'&&!(h.win&&h.deal)){
+          add(result.wins,h.win);add(result.deals,h.deal);
+        }
+        if(Array.isArray(h.concepts)&&h.concepts.length===h.errors?.length&&
+          h.concepts.every(k=>Object.hasOwn(report.concepts,k))){
+          const flagged=new Set(h.concepts);
+          for(const [k,m] of Object.entries(result.flags))add(m,flagged.has(k));
+        }
+        for(const n of notes){
+          const grade=quality(n,report);
+          if(grade){replayIds.add(key);add(result.decisions,grade==='good');}
+        }
+      }
+      function finish(m,before){
+        m.percent=m.total>=10?Math.round(100*m.right/m.total):null;
+        m.delta=m.percent!=null&&before?.percent!=null?
+          Math.round(100*(m.right/m.total-before.right/before.total)):null;
+      }
+      for(const field of ['skills','flags']){
+        for(const [k,m] of Object.entries(result[field]))finish(m,previous?.[field][k]);
+      }
+      for(const field of ['wins','deals'])finish(result[field],previous?.[field]);
+      // Archived moves are a changing subset, so never compare them as full windows.
+      finish(result.decisions);
+      result.replayMatches=replayIds.size;
+      return result;
+    }
+    const prior=matches.length>=2*size?summarize(matches.slice(-2*size,-size).flat(),size):null;
+    const current=summarize(currentRows,latest.length,prior);
+    const ranked=skills.filter(k=>current.skills[k].percent!=null)
+      .sort((a,b)=>current.skills[b].percent-current.skills[a].percent);
+    function extreme(i,j){
+      return ranked.length>=2&&current.skills[ranked.at(i)].percent!==current.skills[ranked.at(j)].percent?ranked.at(i):null;
+    }
+    const chart=latest.map(game=>{
+      const point={};
+      for(const k of skills){
+        const m=blank();
+        for(const {h} of game)if(pair(h[k]))add(m,...h[k]);
+        point[k]=m;
+        m.percent=m.total?Math.round(100*m.right/m.total):null;
+      }
+      return point;
+    });
+    const observations=observationsFor(data,report,currentRows);
+    observations.habits.sort((a,b)=>b.severity-a.severity||b.matches-a.matches||b.hands-a.hands);
+    return {size,current,prior,available:matches.length,short:latest.length<size,chart,observations,
+      strongest:extreme(0,1),weakest:extreme(-1,-2)};
+  }
+  return {analyze,assess,session,trends};
 })();
 if(typeof module!=='undefined')module.exports=Coaching;
