@@ -86,13 +86,24 @@ function retryFixture(hand='3456m1135p126679s'){
   const h=portableHarness(),run=h.open(()=>0);
   run(`const reviewGame=saved.match=Match.create(4,()=>.42,false);
     reviewGame.players[0].hand=M.parse('${hand}');
-    reviewGame.dead[4]=32;
+    // Allocate the chosen hand and indicator from the same physical wall.
+    reviewGame.aka=reviewGame.players[0].hand.some(M.red);
+    const reviewPool=M.wall(reviewGame.aka);
+    for(const t of [...reviewGame.players[0].hand,32])reviewPool.splice(reviewPool.indexOf(t),1);
+    for(const p of reviewGame.players.slice(1))p.hand=reviewPool.splice(0,13);
+    reviewGame.dead=reviewPool.splice(0,13);reviewGame.dead.splice(4,0,32);
+    reviewGame.wall=reviewPool;
     Replay.capture(reviewGame);
     const candidates=Match.analyze(reviewGame,0),bestCut=candidates[0].tile,badCut=candidates.at(-1).tile;
     Match.reviewMove(reviewGame,true,{type:'Discard',tile:badCut},candidates);
     Object.assign(reviewGame.notes[0],{level:'Blunder',reason:'ORIGINAL_EXPLANATION'});
     reviewGame.log.push('FUTURE_DISCARD');
-    Match.finish(reviewGame);Replay.capture(reviewGame);
+    Match.discard(reviewGame,badCut);
+    while(reviewGame.phase!=='result'){
+      Match.resolve(reviewGame,null,false,()=>null);
+      if(reviewGame.phase==='turn')Match.discard(reviewGame,reviewGame.players[reviewGame.turn].hand.at(-1));
+    }
+    Replay.capture(reviewGame);
     const item=saved.redo[0],recordedHand=saved.films[0].hands[0];
     saved.lastReview=reviewGame.history;
     const retryNow=()=>Replay.handle('attempt_'+item.id);
@@ -554,6 +565,9 @@ test('profile backups validate the v1 envelope and restore only the active save 
   assert.match(second('modal.innerHTML'),/Restore failed/);
   assert.deepEqual(store,before);
   assert.equal(second('window.reloaded'),undefined);
+  second("saved.step=true;saved.match=Match.create(4,()=>.42);persist();go('play')");
+  assert.match(second('page.innerHTML'),/could not be saved locally.*backup-export/);
+  assert.deepEqual(store,before);
   second("localStorage.setItem=write");
   await choose(doc);
   second("Backup.handle('confirm')");

@@ -284,6 +284,9 @@ const Play=(()=>{
       ${action('outlook','Compare future draws','text-btn')}${forecast(r)}<h3>Ron risk by opponent</h3>${r.risks.map((risk,i)=>'<div class="op-risk"><strong>'+G.roster(g)[i+1]+'</strong><span>'+risk.reason+'</span>'+riskTag(risk.value)+'</div>').join('')}
       <small>Risk is an estimate. The coach sees only public tiles and your hand.</small>`;
   }
+  function storageWarning(){
+    return persistent?'':'<div role="alert" class="panel block">This match could not be saved locally. Export a backup before leaving or reloading. '+btn('backup-export','Export save','text-btn')+'</div>';
+  }
   function paint(){
     const generation=++epoch;
     clearTimeout(timer);
@@ -291,7 +294,7 @@ const Play=(()=>{
     if(view!=='play')return;
     if(!g||g.phase==='result')Dojo.exitFocus();
     if(!g)return lobby();
-    if(g.phase==='result'){if(!Blind.review(g))result(g);return;}
+    if(g.phase==='result'){if(!Blind.review(g))result(g);if(!persistent)page.insertAdjacentHTML('afterbegin',storageWarning());return;}
     if(!g.recording)Replay.capture(g);
     const p=g.players[0],own=g.turn===0&&g.phase==='turn';
     choices=g.phase==='react'?G.reactions(g,0):[];
@@ -322,7 +325,7 @@ const Play=(()=>{
     if(waits.length)help+='<p>Waiting on '+waits.map(M.code).join(', ')+(p.temporary||p.locked||waits.some(t=>p.river.includes(t))?' · Furiten':'')+'</p>';
     if(own&&(p.locked||p.temporary))help+='<p>Furiten blocks ron. You can still win by tsumo.</p>';
     if(own&&g.called)help+='<p>Kuikae prevents an immediate swap. The called rank and any forbidden opposite end are disabled.</p>';
-    page.innerHTML=`<div class="title game-title"><h1>${G.title(g)} <small>· ${g.length===1?'Single round · You are '+wind(g,0):g.length===4?'East only':'East–South'} · ${G.levels[g.difficulty??2]} · Red fives ${g.aka?'on':'off'}</small></h1>
+    page.innerHTML=storageWarning()+`<div class="title game-title"><h1>${G.title(g)} <small>· ${g.length===1?'Single round · You are '+wind(g,0):g.length===4?'East only':'East–South'} · ${G.levels[g.difficulty??2]} · Red fives ${g.aka?'on':'off'}</small></h1>
       <div>${canSpeed(g)?'<button class="text-btn" data-action="play-quick" aria-pressed="'+quick+'" title="Shorter delays on quiet automatic turns until reload">Quick turns '+(quick?'on':'off')+'</button>':''}${Dojo.tools()}${action('lesson','Table guide','text-btn')}${action('history','History','text-btn')}${action('exit','Restart','text-btn')}</div></div>
       <div class="match-layout live-table"><section class="mat">
       ${Felt.board(g,active,{live:true})}
