@@ -220,7 +220,7 @@ function summarize(cases){
 function benchmark(split='dev'){
   if(!['dev','reserved','all'].includes(split))throw Error('Use dev, reserved or all');
   const cases=generate(seed,split);
-  const result={version:1,engine:'3.3-phase1',seed};
+  const result={version:1,engine:'3.3-phase2',seed};
   for(const name of ['dev','reserved']){
     if(split===name||split==='all')result[name]=summarize(cases.filter(x=>x.split===name));
   }

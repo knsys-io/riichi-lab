@@ -206,7 +206,7 @@ test('default benchmark runs the frozen development inputs only',()=>{
   assert.equal(current.dev.positionsHash,baseline.dev.positionsHash);
   assert.equal(current.dev.total.positions,240);
   // Pin every development pick separately from the immutable 3.2 baseline.
-  assert.equal(current.dev.resultsHash,'7e4036905bef47617e89d2079c5553e3582f3961924012a6ee66ac3f13095c1f');
+  assert.equal(current.dev.resultsHash,'0b545bf4055a59733d054891d674a7b3c6bfb0bfe6263aba6d67f3ef869a0f98');
 });
 test('Balanced cuts avoidable flush danger with no additional folds',()=>{
   const flush=current.dev.categories.flush.Balanced;
@@ -218,10 +218,23 @@ test('Balanced improves overall safety without changing non-flush strata',()=>{
   const now=current.dev.total.Balanced,old=baseline.dev.total.Balanced;
   assert.ok(now.safetyViolations<=old.safetyViolations);
   assert.ok(now.avoidableDanger<=old.avoidableDanger-2);
-  for(const k of B.categories)if(k!=='flush')assert.deepEqual(current.dev.categories[k],baseline.dev.categories[k]);
-  assert.deepEqual(current.dev.placement,baseline.dev.placement);
+  for(const k of B.categories)if(k!=='flush')assert.deepEqual(current.dev.categories[k].Balanced,baseline.dev.categories[k].Balanced);
+  for(const k of ['lead','last','changed'])assert.deepEqual(current.dev.placement[k].Balanced,baseline.dev.placement[k].Balanced);
 });
-test('Defense retains its Engine 3.2 results across all development strata',()=>{
-  for(const k of B.categories)assert.deepEqual(current.dev.categories[k].Defense,baseline.dev.categories[k].Defense);
-  assert.deepEqual(current.dev.total.Defense,baseline.dev.total.Defense);
+test('Defense retains Engine 3.2 outside the placement stratum',()=>{
+  for(const k of B.categories)if(k!=='placement')assert.deepEqual(current.dev.categories[k].Defense,baseline.dev.categories[k].Defense);
+});
+test('Defense reduces placement folds while preserving agreement',()=>{
+  const now=current.dev.categories.placement.Defense;
+  assert.ok(now.unnecessaryFolds<=8);
+  assert.ok(now.agreement>=baseline.dev.categories.placement.Defense.agreement);
+});
+test('Defense adds no safety violations or avoidable danger in development',()=>{
+  const now=current.dev.total.Defense,old=baseline.dev.total.Defense;
+  for(const key of ['safetyViolations','avoidableDanger','excessUnits'])assert.ok(now[key]<=old[key]);
+  assert.ok(now.unnecessaryFolds<=old.unnecessaryFolds-4);
+});
+test('Phase 1 Balanced totals remain fixed through the Defense comparison',()=>{
+  assert.deepEqual(current.dev.total.Balanced,{safeOptions:200,safetyViolations:71,
+    avoidableDanger:8,excessUnits:28,agreement:171,unnecessaryFolds:0});
 });

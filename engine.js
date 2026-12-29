@@ -138,6 +138,8 @@ const Mahjong = (() => {
     const steps=()=>distance(c,melds.length,fixed);
     if (steps() === -1&&!state.allowComplete) return [];
     const threats = state.opponents.some(o => o.riichi);
+    // A low risk estimate alone cannot certify safety for a placement push.
+    const active=state.final ? state.opponents.filter(o=>o.riichi||o.melds?.length>=2) : [];
     const copies=remaining(state);
     return physical.filter(x=>state.hand.includes(x)).map(id=>{
       const t=base(id);
@@ -163,7 +165,10 @@ const Mahjong = (() => {
       const weighted = risks.map((r,i) => r.value * (threats && !state.opponents[i].riichi ? 0.16 : 1));
       const danger = 0.7*Math.max(...weighted) + 0.3*weighted.reduce((a,b) => a+b,0)/weighted.length;
       const bonus=Number(red(id))+(state.indicators||[]).filter(x=>dora(x)===t).length;
-      return {tile:id, shanten, draws, ukeire, risks, danger, furiten, bonus};
+      const row={tile:id, shanten, draws, ukeire, risks, danger, furiten, bonus};
+      if(active.length)row.placementSafe=active.every(o=>o.river.some(x=>base(x)===t)||
+        !!(o.riichi&&o.passed?.some(x=>base(x)===t)));
+      return row;
     });
   }
 
@@ -175,13 +180,28 @@ const Mahjong = (() => {
     // more draws can restore the previous shanten.
     const benefit = n => n <= 24 ? n : 24 + 8*(n-24)/(n-16);
     const score = r => (r.shanten-best)*36 - benefit(r.ukeire) + penalty*r.danger/100 + (r.furiten ? 4 : 0) + 3*r.bonus;
-    return rows.slice().sort((a,b) => {
+    const ranked=rows.slice().sort((a,b) => {
       if (strategy === 'Defense') return a.danger-b.danger || speed(a,b);
       if (strategy === 'Efficiency') return speed(a,b);
       if (strategy === 'Value'&&a.plan&&b.plan)return b.plan.valueRating-a.plan.valueRating||speed(a,b);
       if (a.plan && b.plan) return b.plan.rating-a.plan.rating || speed(a,b) || a.tile-b.tile;
       return score(a)-score(b) || speed(a,b);
     });
+    // Compare once against the danger minimum, keeping the original
+    // danger order for equal shanten. Never chain multiple allowances.
+    const first=ranked[0],p=first?.plan;
+    if(strategy==='Defense'&&first?.placementSafe&&p?.remaining<=8&&(p.protect||p.lastPlace)){
+      const ceiling=first.danger+(p.protect?5:15);
+      let bestIndex=0;
+      for(let i=1;i<ranked.length;i++){
+        const r=ranked[i];
+        if(r.danger>ceiling)break;
+        if(r.placementSafe&&r.shanten<ranked[bestIndex].shanten&&r.ukeire>0&&
+           r.plan&&!r.plan.dead&&!r.furiten&&r.bonus<=first.bonus)bestIndex=i;
+      }
+      if(bestIndex)ranked.unshift(ranked.splice(bestIndex,1)[0]);
+    }
+    return ranked;
   }
   // A local table for many neighboring hands with the same fixed melds.
   // Encode a suit in base five. Two such suit keys fit exactly in a JS number.

@@ -93,3 +93,67 @@ test('all proposed improvements can be realized with a legal discard or a comple
     }
   }
 });
+
+function defensePair(delta=5,plan={},peer={},first={}){
+  const context={protect:true,lastPlace:false,remaining:8,dead:false,...plan};
+  const lead={tile:0,danger:3,shanten:2,bonus:0,ukeire:6,furiten:false,placementSafe:true,plan:context,...first};
+  return [lead,{...lead,tile:1,shanten:1,danger:3+delta,placementSafe:true,...peer}];
+}
+const defensePick=(...args)=>M.rank(defensePair(...args),'Defense')[0].tile;
+test('Defense allows exactly five extra danger units when protecting first',()=>{
+  assert.equal(defensePick(5),1);
+  assert.equal(defensePick(5.01),0);
+});
+test('Defense allows fifteen extra units only for fourth in All-last',()=>{
+  const fourth={protect:false,lastPlace:true};
+  assert.equal(defensePick(15,fourth),1);
+  assert.equal(defensePick(15.01,fourth),0);
+  assert.equal(defensePick(1,{protect:false,chase:true}),0);
+});
+test('Defense stays danger-first outside the late window or without placement data',()=>{
+  assert.equal(defensePick(1,{remaining:9}),0);
+  assert.equal(defensePick(1,{remaining:undefined}),0);
+  assert.equal(defensePick(1,{}, {},{plan:undefined}),0);
+});
+test('both Defense finalists need affirmative threat coverage',()=>{
+  for(const placementSafe of [false,undefined]){
+    assert.equal(defensePick(1,{},{placementSafe}),0);
+    assert.equal(defensePick(1,{},{},{placementSafe}),0);
+  }
+});
+test('Defense requires lower shanten and live improving copies',()=>{
+  for(const patch of [{shanten:2,ukeire:40},{shanten:3},{ukeire:0}])
+    assert.equal(defensePick(1,{},patch),0);
+});
+test('Defense cannot trade bonus tiles, furiten or a dead wait for speed',()=>{
+  for(const patch of [{bonus:1},{furiten:true},{plan:{dead:true}}])
+    assert.equal(defensePick(1,{},patch),0);
+});
+test('Defense compares against the original minimum without chaining danger allowances',()=>{
+  const rows=defensePair(4);
+  rows.push({...rows[1],tile:2,danger:11,shanten:0});
+  const before=structuredClone(rows);
+  assert.deepEqual(M.rank(rows,'Defense').map(r=>r.tile),[1,0,2]);
+  assert.deepEqual(rows,before);
+});
+test('final-hand safety needs every active river or a post-riichi pass, including red fives',()=>{
+  const s={...position('23467m34577p349s6m'),final:true};
+  const [a,b]=s.opponents;
+  a.riichi=true;
+  a.passed=M.parse('0p');
+  b.melds=['123s','456s'].map(x=>M.parse(x));
+  b.passed=M.parse('5p');
+  const safe=()=>!!M.analyze(s).find(r=>r.tile===M.parse('5p')[0]).placementSafe;
+  assert.equal(safe(),false);
+  b.river=M.parse('0p');
+  assert.equal(safe(),true);
+  a.passed=[];
+  assert.equal(safe(),false);
+});
+test('no active threat or ordinary hand cannot enable a placement promotion',()=>{
+  const s={...position('23467m34577p349s6m',['1m','5p','']),final:false};
+  assert.ok(M.analyze(s).every(r=>!r.placementSafe));
+  s.final=true;
+  s.opponents[1].riichi=false;
+  assert.ok(M.analyze(s).every(r=>!r.placementSafe));
+});
