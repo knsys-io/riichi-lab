@@ -20,9 +20,20 @@ const Mentor=(()=>{
       return '<section class="panel block"><div class="eyebrow">'+hands+' hands · '+flags+' flags</div><h3>'+label+'</h3><p>'+tip+'</p><div class="film-tools">'+btn(k==='shape'?'sense-weak':k==='waits'?'sense-wait':exercise,'New exercise','primary')+
         (items.length?btn('film-assignment_'+items.map(x=>x.id).join('x'),'Retry '+items.length+' moves','text-btn'):'')+'</div></section>';
     }).join('');
-    const opens=add(recent,'opened'),late=add(recent,'latePush'),passes=add(recent,'missedCall');
-    const tendency=(a,title,tip,action)=>'<section><b>'+title+'</b><p>'+(a[1]?a[0]+' of '+a[1]+' · '+rate(a):'No graded chances yet')+'</p>'+
-      (a[0]>=2&&a[1]>=4?'<p>'+tip+'</p>'+btn(action,'Practice','text-btn'):'')+'</section>';
+    const observations=Report.habits(saved);
+    const seen=new Set();
+    const cards=observations.habits.filter(x=>{
+      if(seen.has(x.category))return false;
+      seen.add(x.category);return true;
+    }).slice(0,3).map(x=>{
+      const tip=x.id==='fold'?'Compare the live wait and hand value before folding.':Report.concepts[x.category][1];
+      const count=x.opportunities===null?x.frequency+' flags':x.frequency+' of '+x.opportunities+' graded choices';
+      const rateText=x.percent===null?'':' ('+x.percent+'%)';
+      const severity=x.severity>=90?'Critical':x.severity>=65?'High':'Review';
+      return '<section><h4>'+x.title+'</h4><p>'+count+rateText+' · '+x.hands+' hands across '+x.matches+' matches</p>'+
+        '<small>'+severity+' priority · '+x.confidence+' confidence</small><p>'+tip+'</p>'+btn(x.exercise,'Practice','text-btn')+'</section>';
+    }).join('');
+    const isolated=observations.critical.map(x=>x.title+' ('+x.hands+(x.hands===1?' hand)':' hands)')).join(' · ');
     const table=Object.entries({efficient:'Efficiency',pressure:'Push or fold',calls:'Calls',reach:'Riichi',practice:'Graded exercises'}).map(([key,label])=>{
       const get=w=>key==='practice'?[w.log.filter(x=>x.ok).length,w.log.length]:add(w.matches,key);
       const a=get(now),b=get(prev),delta=a[1]>=5&&b[1]>=5?Math.round(100*(a[0]/a[1]-b[0]/b[1])):null;
@@ -37,10 +48,9 @@ const Mentor=(()=>{
       '<div class="section-title"><h2>What to practice next</h2><span>Last '+recent.length+' hands</span></div><div class="drill-grid">'+
       (priorities||'<section class="panel block"><h3>No recurring flags yet</h3><p>Play independently for feedback on your own decisions.</p>'+btn('go-play','Play a hand','primary')+'</section>')+
       '</div><section class="panel block"><h3>Decision habits</h3><div class="drill-grid">'+
-      tendency(opens,'Calls the coach would pass','Name a scoring route before opening.','advanced-call')+
-      tendency(passes,'Passes the coach would call','Check whether a call advances a hand with a yaku.','advanced-call')+
-      tendency(late,'Risky pushes under late pressure','Start with a safe tile against each threat.','dojo-fold')+
-      '</div><small>Tracked on new hands. Call rates use graded calls or passes. Late pressure covers graded defensive decisions with 16 or fewer live draws.</small></section>';
+      (cards||'<p>A pattern needs at least three affected hands across two completed matches.</p>')+'</div>'+
+      (isolated?'<p><b>Critical flags below the recurrence threshold</b> · '+isolated+'</p>':'')+
+      '<small>'+observations.hands+' eligible hands across completed matches. Confidence reflects repetition. Percentages require ten graded choices.</small></section>';
   }
   let offset=0;
   function handle(a){offset=Math.min(0,offset+(a==='older'?-1:1));$('mentor').innerHTML=panel(offset);}

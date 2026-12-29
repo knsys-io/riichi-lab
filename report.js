@@ -233,14 +233,7 @@ const Report=(()=>{
     const top=skills[0],low=skills.at(-1);
     const different=top&&top.right*low.total!==low.right*top.total;
     const strongest=different?top.key:null,weakest=different?low.key:null;
-    const g=data.match;
-    // Do not expose the score of an unanswered manual count via today's net.
-    const result=g?.result;
-    const manual=g?.physical&&result?.winner===0;
-    const counting=result?.score&&!result.revealed&&!result.awards?.some(a=>a.payer!=null)&&
-      (manual||(!result.score.yakuman&&(g.length!==1||result.details)));
-    const blind=g?.blind&&result&&!result.checked;
-    const hidden=counting||blind?g.history?.at(-1)?.film:null;
+    const hidden=hiddenRecord(data.match);
     const recorded=new Map();
     for(const h of data.results||[]){
       if(hidden&&h.recordId===hidden)continue;
@@ -271,6 +264,19 @@ const Report=(()=>{
     include(data.missed,data.paused?.kind==='review'?'resume':'start-review','Review questions');
     return groups.sort((a,b)=>a.date.localeCompare(b.date));
   }
-  return {summary,reviewQueue,standings,tendencies,training,cuts,ranked,priority,band,filters,analyze,panel,jump,concept,concepts,history,severity,good};
+  function hiddenRecord(g){
+    // Do not expose the score of an unanswered manual count via today's net.
+    const result=g?.result;
+    const manual=g?.physical&&result?.winner===0;
+    const counting=result?.score&&!result.revealed&&!result.awards?.some(a=>a.payer!=null)&&
+      (manual||(!result.score.yakuman&&(g.length!==1||result.details)));
+    const blind=g?.blind&&result&&!result.checked;
+    return counting||blind?g.history?.at(-1)?.film:null;
+  }
+  function habits(data){
+    const coach=typeof module==='undefined'?Coaching:require('./coaching');
+    return coach.analyze(data,Report);
+  }
+  return {habits,hiddenRecord,summary,reviewQueue,standings,tendencies,training,cuts,ranked,priority,band,filters,analyze,panel,jump,concept,concepts,history,severity,good};
 })();
 if(typeof module!=='undefined')module.exports=Report;

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-THyqSXHtpVzOBxzwN1e/4S0OINYORVqaaRjVwyuBNF8='; frame-src 'self' file:; connect-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-UTGkYw5f7IuqkNQeRBLY2Pf42EQ6F0a1u5UYjXpFWdg='; frame-src 'self' file:; connect-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
   <title>Riichi Lab · Training</title>
   <style>*{box-sizing:border-box}
 :root{--ink:#192e2b;--muted:#60736f;--green:#096b58;--line:#e1e7e3;--pale:#e6f5ee;font:15px/1.45 "Segoe UI",system-ui,sans-serif;color:var(--ink);background:#f5f7f5}
@@ -1608,6 +1608,7 @@ kbd{display:inline-block;padding:1px 7px;color:var(--ink);font:600 13px/1.6 syst
   
   
   
+
   
 
   
@@ -5583,6 +5584,126 @@ const WWYD=(()=>{
 
 
 ;
+// Pure observations from completed local results. Replays can refine a label,
+// but neither retry frequency nor the eventual winner grades a decision.
+const Coaching=(()=>{
+  const list=x=>Array.isArray(x)?x:[];
+  const pair=x=>Array.isArray(x)&&x.length===2&&x.every(Number.isSafeInteger)&&x[0]>=0&&x[0]<=x[1];
+  const labels={
+    win:'Missed legal wins',defense:'Risky pushes against riichi',shanten:'Unnecessary shanten loss',
+    waits:'Dead or furiten waits',call:'Calls and passes to review',reach:'Riichi timing',
+    value:'Missed value or discarded bonuses',shape:'Weaker follow-up shapes',speed:'Lost improving tiles',
+    latePush:'Risky pushes with 16 or fewer draws',opened:'Calls the coach would pass',
+    missedCall:'Passes the coach would call',openYaku:'Calls with an uncertain open yaku',
+    fold:'Safer cuts when the coach favored pushing'
+  };
+
+  function completed(data,hidden){
+    const groups=new Map(),films=new Map(list(data.films).filter(Boolean).map(f=>[String(f.id),f]));
+    for(const h of list(data.results)){
+      const id=h?.recordId;
+      if(typeof id!=='string'||!/^([1-9]\d*)_(0|[1-9]\d*)$/.test(id))continue;
+      const [key,index]=id.split('_');
+      if(!Number.isSafeInteger(+key)||!Number.isSafeInteger(+index))continue;
+      if(!groups.has(key))groups.set(key,new Map());
+      const group=groups.get(key);
+      if(!group.has(+index))group.set(+index,h);
+      else if(JSON.stringify(group.get(+index))!==JSON.stringify(h))group.set(+index,null);
+    }
+    const rows=[];
+    for(const [key,group] of groups){
+      const film=films.get(key),tapes=list(film?.hands),first=tapes[0];
+      if(data.match?.replayId===Number(key)&&list(data.match.history).some(h=>!h?.film))continue;
+      if(film&&(film.place===null||film.partial||tapes.length!==group.size||first?.round>0||first?.honba>0))continue;
+      const hands=Array.from({length:group.size},(_,i)=>group.get(i));
+      if(hands.some((h,i)=>!h||h.recordId===hidden||h.partial||tapes[i]?.partial||tapes[i]?.firstNote>0||
+        (film&&tapes[i]?.id!==h.recordId)||
+        (i===hands.length-1?![1,2,3,4].includes(h.place):h.place!=null)))continue;
+      hands.forEach((h,i)=>{
+        const t=tapes[i],s=t?.settlement;
+        if(h.errors!=null&&!Array.isArray(h.errors)||h.concepts!=null&&!Array.isArray(h.concepts))return;
+        if(s?.kind==='ron'&&s.awards?.length>1||h.winners?.length>1||
+          (!s&&typeof t?.outcome==='string'&&t.outcome.includes(' + ')))return;
+        rows.push({key,h,notes:list(t?.notes).filter(Boolean)});
+      });
+    }
+    return rows;
+  }
+
+  function analyze(data,report){
+    const rows=completed(data,report.hiddenRecord(data.match));
+    const ids=new Set(rows.map(r=>r.h.recordId));
+    const active=new Set(list(data.redo).filter(q=>q?.n&&ids.has(q.recordId)).map(q=>report.concept(q.n)));
+    const groups=new Map();
+    const gradedReach=rows.some(({h})=>pair(h.reach));
+    const gradedCalls=rows.some(({h})=>pair(h.opened)||pair(h.missedCall));
+    for(const {key,h,notes} of rows){
+      function add(id,category,count,total,level){
+        if(data.conceptPractice?.[category]?.mastered&&!active.has(category))return;
+        if(!groups.has(id))groups.set(id,{id,category,title:labels[id]||labels[category],frequency:0,opportunities:null,
+          affected:new Set(),games:new Set(),severity:0,exercise:report.concepts[category][2]});
+        const g=groups.get(id);
+        if(total!=null)g.opportunities=(g.opportunities||0)+total;
+        if(!count)return;
+        g.frequency+=count;
+        g.affected.add(h.recordId);
+        g.games.add(key);
+        g.severity=Math.max(g.severity,category==='win'?120:report.severity({level}));
+      }
+      // These three pairs count disagreements. Reach counts agreements.
+      for(const id of ['opened','missedCall','latePush']){
+        if(!pair(h[id]))continue;
+        const late=id==='latePush';
+        add(id,late?'defense':'call',h[id][0],h[id][1],late?'Risky push':'Review call');
+      }
+      if(pair(h.reach))add('reach','reach',h.reach[1]-h.reach[0],h.reach[1],'Riichi choice');
+      const errors=list(h.errors);
+      // Late pushes are a subset of the general risky-push flags.
+      let lateCount=pair(h.latePush)?h.latePush[0]:0;
+      list(h.concepts).forEach((k,i)=>{
+        if(typeof k!=='string'||!Object.hasOwn(report.concepts,k)||typeof errors[i]!=='string')return;
+        if(k==='reach'&&gradedReach)return;
+        if(k==='call'&&gradedCalls)return;
+        if(k==='defense'){
+          if(errors[i]!=='Risky push')return;
+          if(lateCount>0){lateCount--;return;}
+        }
+        if(['OK','Trade-off'].includes(errors[i]))return;
+        add(k,k,1,null,errors[i]);
+      });
+      for(const n of notes){
+        // A low aggregate risk can still hide a threat. Require a safe
+        // chosen cut and a graded pressure disagreement with a riskier cut.
+        if(typeof n.pressure==='boolean'&&n.actual?.risk==='Safe'){
+          const fold=!n.pressure&&n.level!=='Trade-off'&&n.level!=='Risky push'&&
+            ['Medium','High'].includes(n.other?.risk);
+          add('fold','defense',Number(fold),1,'Review');
+        }
+        if(typeof n.calls==='boolean'&&typeof n.reason==='string'&&['Chi','Pon','Kan'].includes(n.move)){
+          const uncertain=!n.calls&&n.reason.includes('Check for a reliable open yaku');
+          add('openYaku','call',Number(uncertain),1,'Review call');
+        }
+      }
+    }
+    const habits=[],critical=[];
+    for(const g of groups.values()){
+      const {affected,games,...fields}=g;
+      const hands=affected.size,matches=games.size;
+      if(!hands)continue;
+      const recurring=hands>=3&&matches>=2;
+      if(!recurring&&g.severity<90)continue;
+      const percent=g.opportunities>=10?Math.round(100*g.frequency/g.opportunities):null;
+      const confidence=matches>=5&&hands>=8?'High':matches>=3&&hands>=5?'Moderate':'Limited';
+      (recurring?habits:critical).push({...fields,hands,matches,percent,confidence});
+    }
+    const rank=(a,b)=>b.matches-a.matches||b.hands-a.hands||b.severity-a.severity||(a.id<b.id?-1:a.id>b.id?1:0);
+    return {habits:habits.sort(rank),critical:critical.sort(rank),hands:rows.length};
+  }
+  return {analyze};
+})();
+if(typeof module!=='undefined')module.exports=Coaching;
+
+;
 // Accuracy is coach agreement on decisions that were actually evaluated.
 // A deliberate trade-off receives credit, but missed wins always count.
 const Report=(()=>{
@@ -5818,14 +5939,7 @@ const Report=(()=>{
     const top=skills[0],low=skills.at(-1);
     const different=top&&top.right*low.total!==low.right*top.total;
     const strongest=different?top.key:null,weakest=different?low.key:null;
-    const g=data.match;
-    // Do not expose the score of an unanswered manual count via today's net.
-    const result=g?.result;
-    const manual=g?.physical&&result?.winner===0;
-    const counting=result?.score&&!result.revealed&&!result.awards?.some(a=>a.payer!=null)&&
-      (manual||(!result.score.yakuman&&(g.length!==1||result.details)));
-    const blind=g?.blind&&result&&!result.checked;
-    const hidden=counting||blind?g.history?.at(-1)?.film:null;
+    const hidden=hiddenRecord(data.match);
     const recorded=new Map();
     for(const h of data.results||[]){
       if(hidden&&h.recordId===hidden)continue;
@@ -5856,7 +5970,20 @@ const Report=(()=>{
     include(data.missed,data.paused?.kind==='review'?'resume':'start-review','Review questions');
     return groups.sort((a,b)=>a.date.localeCompare(b.date));
   }
-  return {summary,reviewQueue,standings,tendencies,training,cuts,ranked,priority,band,filters,analyze,panel,jump,concept,concepts,history,severity,good};
+  function hiddenRecord(g){
+    // Do not expose the score of an unanswered manual count via today's net.
+    const result=g?.result;
+    const manual=g?.physical&&result?.winner===0;
+    const counting=result?.score&&!result.revealed&&!result.awards?.some(a=>a.payer!=null)&&
+      (manual||(!result.score.yakuman&&(g.length!==1||result.details)));
+    const blind=g?.blind&&result&&!result.checked;
+    return counting||blind?g.history?.at(-1)?.film:null;
+  }
+  function habits(data){
+    const coach=typeof module==='undefined'?Coaching:require('./coaching');
+    return coach.analyze(data,Report);
+  }
+  return {habits,hiddenRecord,summary,reviewQueue,standings,tendencies,training,cuts,ranked,priority,band,filters,analyze,panel,jump,concept,concepts,history,severity,good};
 })();
 if(typeof module!=='undefined')module.exports=Report;
 
@@ -9547,9 +9674,20 @@ const Mentor=(()=>{
       return '<section class="panel block"><div class="eyebrow">'+hands+' hands · '+flags+' flags</div><h3>'+label+'</h3><p>'+tip+'</p><div class="film-tools">'+btn(k==='shape'?'sense-weak':k==='waits'?'sense-wait':exercise,'New exercise','primary')+
         (items.length?btn('film-assignment_'+items.map(x=>x.id).join('x'),'Retry '+items.length+' moves','text-btn'):'')+'</div></section>';
     }).join('');
-    const opens=add(recent,'opened'),late=add(recent,'latePush'),passes=add(recent,'missedCall');
-    const tendency=(a,title,tip,action)=>'<section><b>'+title+'</b><p>'+(a[1]?a[0]+' of '+a[1]+' · '+rate(a):'No graded chances yet')+'</p>'+
-      (a[0]>=2&&a[1]>=4?'<p>'+tip+'</p>'+btn(action,'Practice','text-btn'):'')+'</section>';
+    const observations=Report.habits(saved);
+    const seen=new Set();
+    const cards=observations.habits.filter(x=>{
+      if(seen.has(x.category))return false;
+      seen.add(x.category);return true;
+    }).slice(0,3).map(x=>{
+      const tip=x.id==='fold'?'Compare the live wait and hand value before folding.':Report.concepts[x.category][1];
+      const count=x.opportunities===null?x.frequency+' flags':x.frequency+' of '+x.opportunities+' graded choices';
+      const rateText=x.percent===null?'':' ('+x.percent+'%)';
+      const severity=x.severity>=90?'Critical':x.severity>=65?'High':'Review';
+      return '<section><h4>'+x.title+'</h4><p>'+count+rateText+' · '+x.hands+' hands across '+x.matches+' matches</p>'+
+        '<small>'+severity+' priority · '+x.confidence+' confidence</small><p>'+tip+'</p>'+btn(x.exercise,'Practice','text-btn')+'</section>';
+    }).join('');
+    const isolated=observations.critical.map(x=>x.title+' ('+x.hands+(x.hands===1?' hand)':' hands)')).join(' · ');
     const table=Object.entries({efficient:'Efficiency',pressure:'Push or fold',calls:'Calls',reach:'Riichi',practice:'Graded exercises'}).map(([key,label])=>{
       const get=w=>key==='practice'?[w.log.filter(x=>x.ok).length,w.log.length]:add(w.matches,key);
       const a=get(now),b=get(prev),delta=a[1]>=5&&b[1]>=5?Math.round(100*(a[0]/a[1]-b[0]/b[1])):null;
@@ -9564,10 +9702,9 @@ const Mentor=(()=>{
       '<div class="section-title"><h2>What to practice next</h2><span>Last '+recent.length+' hands</span></div><div class="drill-grid">'+
       (priorities||'<section class="panel block"><h3>No recurring flags yet</h3><p>Play independently for feedback on your own decisions.</p>'+btn('go-play','Play a hand','primary')+'</section>')+
       '</div><section class="panel block"><h3>Decision habits</h3><div class="drill-grid">'+
-      tendency(opens,'Calls the coach would pass','Name a scoring route before opening.','advanced-call')+
-      tendency(passes,'Passes the coach would call','Check whether a call advances a hand with a yaku.','advanced-call')+
-      tendency(late,'Risky pushes under late pressure','Start with a safe tile against each threat.','dojo-fold')+
-      '</div><small>Tracked on new hands. Call rates use graded calls or passes. Late pressure covers graded defensive decisions with 16 or fewer live draws.</small></section>';
+      (cards||'<p>A pattern needs at least three affected hands across two completed matches.</p>')+'</div>'+
+      (isolated?'<p><b>Critical flags below the recurrence threshold</b> · '+isolated+'</p>':'')+
+      '<small>'+observations.hands+' eligible hands across completed matches. Confidence reflects repetition. Percentages require ten graded choices.</small></section>';
   }
   let offset=0;
   function handle(a){offset=Math.min(0,offset+(a==='older'?-1:1));$('mentor').innerHTML=panel(offset);}
