@@ -128,6 +128,21 @@ The weekly goal counts distinct practice days from Monday to Sunday. Completing 
 
 Press **?** to see keyboard shortcuts. **Shift + T, P, A, R, G** open Training, Play, Analyzer, Reference and Progress. **Shift + L** opens the course, **Shift + D** switches theme and **Shift + B** toggles tile codes. Navigation shortcuts pause in dialogs and text fields.
 
+## Save and resume a match (v1.9)
+
+Choose **Save & Exit** at the table to pause automatic turns and the blind timer. A successful save returns to Training. **Continue match** shows the round, game length, difficulty, points, place and remaining draws. **Resume** opens the last committed decision. A selected tile is not a committed discard. If a bot is up, choose **Continue turns** to restart automation or **Next action** in step-by-step mode. **Abandon match** asks for confirmation and keeps completed hands and training progress.
+
+Blind countdown time can survive a reload in the same tab when session storage is available. Closing the tab or transferring a match resets that clock. The wall, hands, pending calls and recorded bot seed travel with the match.
+
+### Move a table between devices
+
+1. On **Continue match**, choose **Export JSON**. You can also use **Progress → Saved data → Export match JSON**. The file includes private tiles and wall order. Keep it private and check that the download completed.
+2. On the destination, select the correct player and choose **Import match** in the Play lobby, on the card or under Saved data. Use a trusted `riichi-lab-match` version 1 JSON file up to 16 MB.
+3. Check the preview. If there is an unfinished table, export it first and confirm **Replace unfinished match**. Cancel leaves it in place. A match import preserves the destination profile’s settings, training history, scoring drafts and replay archive. Earlier replay links stay with the source profile.
+4. Imported ranked and challenge games continue as practice. They can record a replay but award no ladder marks, challenge clears or duplicate hand credit. Use the original profile to finish a ranked game for credit.
+
+**If saving fails**, keep the tab open. Export the match or the full profile before closing or reloading. Check browser storage permissions or free space without clearing Riichi Lab’s data, then retry. A failed explicit save or import keeps the previous local snapshot. After an import failure, select the file again and review a fresh preview. If the download itself fails, check download permissions and device space before retrying.
+
 ## Backups and preferences
 
 Go to **Progress → Saved data → Export save** before moving the folder, switching HTML files, or changing browsers. The JSON file contains your local progress, preferences, active match, saved positions, replays and practice queues. To restore, close other trainer tabs, choose **Import save** in the destination, check the summary and confirm replacement. This replaces the current save as a whole. Export the destination first if you want to keep both. Only use your own trusted backup files. The books and app files stay separate.
@@ -314,6 +329,8 @@ With Node.js installed, run `node build.js` after editing the source, then `node
 In Chrome, check the portable file at 390×844 CSS pixels in both light and dark themes.
 
 - Check the training cards, resume actions and Table drills for horizontal overflow.
+- Save during a bot turn. Check the four Continue match actions, long player names, import preview and replacement warning. Verify that each action clears the fixed navigation when scrolled into view.
+- Cancel an import, then try an invalid file and a blocked storage write. Check that recovery actions wrap and the previous table still resumes.
 - Open each scoring category. Check that the winning tile stays distinct, long yaku names wrap and both submission controls clear the fixed bottom navigation.
 - Type a partial amount, toggle Shift + R twice, reload and resume. Check that the amount survives and answers stay hidden. Cancel a draft replacement and check again.
 - Submit a mixed pao exercise. Expand the payment walkthrough and verify that payer amounts, deposits and the next exercise button remain readable and reachable.

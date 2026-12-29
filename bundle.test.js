@@ -2002,3 +2002,88 @@ for(const id of ['','0'])test('match import grants no duplicate '+(id?'challenge
   assert.equal(again('JSON.stringify(saved.league)'),old);
   assert.equal(run('incoming.league.outcome'),undefined);
 });
+
+test('mobile continue card groups four actions and discloses hidden information',()=>{
+  const {run}=exitTable();
+  run("click('saveExit')");
+  const card=run('page.innerHTML').match(/<section class="continue-match"[\s\S]*?<\/section>/)[0];
+  assert.match(card,/match-actions/);
+  for(const action of ['play-resume','play-abandon','backup-exportMatch','backup-importMatch'])
+    assert.equal(card.split('data-action="'+action+'"').length,2);
+  assert.match(card,/hidden tiles and wall order/i);
+});
+test('mobile continue card surfaces unsaved changes until a successful write',()=>{
+  const {run}=exitTable();
+  run("const write=localStorage.setItem;localStorage.setItem=()=>{throw Error()};persist();go('home')");
+  assert.match(run('page.innerHTML'),/role="alert"[^>]*>[^<]*unsaved/i);
+  run('localStorage.setItem=write;persist();home()');
+  assert.doesNotMatch(run('page.innerHTML'),/unsaved changes/i);
+});
+test('mobile save failure offers both backup types and preserves retry',()=>{
+  const {run}=exitTable();
+  run("localStorage.setItem=()=>{throw Object.assign(Error(),{name:'QuotaExceededError'})};click('saveExit')");
+  const html=run('modal.innerHTML');
+  assert.match(html,/storage is full/i);
+  for(const action of ['backup-exportMatch','backup-export','play-saveExit','play-returnTable'])
+    assert.ok(html.includes('data-action="'+action+'"'));
+  assert.equal(run('modal.className'),'match-transfer');
+});
+test('mobile blocked save distinguishes permissions from quota and holds bot turns',()=>{
+  const {run,timers}=exitTable(),stale=timers.at(-1).fn,before=run(tableJSON);
+  run("localStorage.setItem=()=>{throw Object.assign(Error(),{name:'SecurityError'})};click('saveExit')");
+  assert.match(run('modal.innerHTML'),/storage is blocked/i);
+  stale();assert.equal(run(tableJSON),before);
+});
+test('mobile match preview separates destructive replacement from cancel',async()=>{
+  const {run,choose}=transferFixture();
+  run("saved.match=Match.create(4);persist()");
+  await choose();
+  assert.equal(run('modal.className'),'match-transfer');
+  const text=run('modal.innerHTML');
+  assert.match(text,/match-preview/);
+  assert.ok(text.indexOf('data-action="close"')<text.indexOf('backup-confirmMatch'));
+  assert.match(text,/Export current match/);
+});
+test('mobile oversized import avoids reading the file and offers another selection',async()=>{
+  const {run,store}=transferFixture(),before=new Map(store);
+  await run("let readFile=false;Backup.chooseMatch({files:[{size:16777217,text:()=>{readFile=true}}]})");
+  assert.equal(run('readFile'),false);
+  assert.match(run('modal.innerHTML'),/too large/i);
+  assert.match(run('modal.innerHTML'),/backup-importMatch/);
+  assert.deepEqual(store,before);
+});
+test('mobile import with unavailable storage lets the current player export safely',async()=>{
+  const {run,choose,store}=transferFixture(),before=new Map(store);
+  run("saved.match=Match.create(4);localStorage.getItem=()=>{throw Error('blocked')}");
+  await choose();
+  assert.match(run('modal.innerHTML'),/backup-exportMatch/);
+  assert.doesNotMatch(run('modal.innerHTML'),/backup-confirmMatch/);
+  assert.deepEqual(store,before);
+});
+test('mobile import quota recovery requires a fresh preview before replacement',async()=>{
+  const {run,choose,confirm}=transferFixture();
+  run("saved.match=Match.create(4);persist();const write=localStorage.setItem");
+  await choose();run("localStorage.setItem=()=>{throw Object.assign(Error(),{name:'QuotaExceededError'})}");confirm();
+  assert.match(run('modal.innerHTML'),/backup-importMatch/);
+  assert.match(run('modal.innerHTML'),/backup-exportMatch/);
+  run('localStorage.setItem=write');confirm();
+  assert.equal(run('saved.match.length'),4);
+  await choose();confirm();assert.equal(run('saved.match.length'),8);
+});
+test('mobile download failure cleans up the link and offers a retry without replacing the match',()=>{
+  const {run}=exitTable();
+  run("click('saveExit');let removed=false,revoked=false;globalThis.Blob=class{};globalThis.URL={createObjectURL:()=>'blob:test',revokeObjectURL:()=>revoked=true};document.createElement=()=>({click(){throw Error('blocked')},remove(){removed=true}});document.body.append=()=>{};click('exportMatch','backup')");
+  assert.equal(run('removed&&revoked'),true);
+  assert.match(run('modal.innerHTML'),/download/i);
+  assert.match(run('modal.innerHTML'),/Retry download/);
+  assert.equal(run('saved.match===g'),true);
+});
+test('mobile recovery handles failed profile downloads without losing the live save',()=>{
+  const {run,store}=exitTable();
+  run("persist();globalThis.Blob=class{constructor(){throw Error('blocked')}}");
+  const before=new Map(store);
+  run("click('export','backup')");
+  assert.match(run('modal.innerHTML'),/Retry download/);
+  assert.match(run('modal.innerHTML'),/backup-exportMatch/);
+  assert.deepEqual(store,before);
+});

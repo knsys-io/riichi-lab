@@ -293,14 +293,15 @@ const Play=(()=>{
     Blind.pause();
   }
   function writeFailure(title,actions){
-    show(title,'<p>Browser storage is full or unavailable. Your match is still here. Export the full profile before closing or reloading.</p>'+
-      '<div class="film-tools">'+btn('backup-export','Export JSON','primary')+actions+'</div>');
+    Backup.transferDialog(title,'<p role="alert">'+lastWriteError+' Your match is still here. Export a copy before closing or reloading.</p>'+
+      '<div class="film-tools">'+btn('backup-exportMatch','Export match JSON','primary')+btn('backup-export','Export full profile','text-btn')+actions+'</div>');
   }
   function saveExit(g){
     if(view!=='play'||!g||g.result)return;
     stopTable();
     held=g;
     if(!storeProfile(saved)){
+      persistent=false;
       failed=g;
       paint();
       return writeFailure('Could not save match',action('saveExit','Retry save')+action('returnTable','Return to table'));
@@ -315,7 +316,7 @@ const Play=(()=>{
     if(view!=='home'||!g||g.result)return;
     if(!confirm){
       abandoning=g;
-      return show('Abandon match?', '<p>Remove the current table for '+Profiles.name()+
+      return Backup.transferDialog('Abandon match?', '<p>Remove the current table for '+Profiles.name()+
         '? Completed hands, replays and training progress stay saved. This cannot be undone.</p>'+
         '<div class="film-tools">'+btn('close','Cancel')+action('confirmAbandon','Abandon match','primary')+'</div>');
     }
@@ -328,8 +329,8 @@ const Play=(()=>{
     go('home');
   }
   function storageWarning(){
-    if(failed===saved.match&&failed?.blind)return '<div role="alert" class="panel block">Save failed. The timer is paused. '+action('returnTable','Resume play','text-btn')+btn('backup-export','Export JSON','text-btn')+'</div>';
-    return persistent?'':'<div role="alert" class="panel block">This match could not be saved locally. Export a backup before leaving or reloading. '+btn('backup-export','Export save','text-btn')+'</div>';
+    if(failed===saved.match&&failed?.blind)return '<div role="alert" class="panel block">Save failed. The timer is paused. '+action('returnTable','Resume play','text-btn')+btn('backup-exportMatch','Export match JSON','text-btn')+'</div>';
+    return persistent?'':'<div role="alert" class="panel block">This match could not be saved locally. Export a backup before leaving or reloading. '+btn('backup-exportMatch','Export match JSON','text-btn')+'</div>';
   }
   function paint(){
     const generation=++epoch;

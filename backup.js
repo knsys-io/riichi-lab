@@ -280,15 +280,41 @@ const Backup=(()=>{
     pending=preview=null;
     return ++selection;
   }
+  function transferDialog(title,content){
+    show(title,content);
+    modal.className='match-transfer';
+  }
+  function transferError(title,message,actions){
+    transferDialog(title,'<p role="alert">'+message+'</p><div class="film-tools">'+actions+btn('close','Close','text-btn')+'</div>');
+  }
+  function importFailure(message){
+    transferError('Import failed',message+' Your current table and progress are unchanged.',
+      (saved.match?btn('backup-exportMatch','Export current match','text-btn'):'')+btn('backup-importMatch','Choose match file','primary'));
+  }
   function download(matchOnly=false){
-    const text=matchOnly?encodeMatch(saved.match):encode(saved);
-    const blob=new Blob([text],{type:'application/json'});
-    if(matchOnly&&blob.size>limit)throw Error('Match file too large');
-    const url=URL.createObjectURL(blob);
-    const link=document.createElement('a');
-    link.href=url;link.download=(matchOnly?'riichi-lab-match-':'riichi-lab-'+Profiles.name().replaceAll(' ','-')+'-')+day()+'.json';
-    document.body.append(link);link.click();link.remove();
-    setTimeout(()=>URL.revokeObjectURL(url),30000);
+    let url,link;
+    try{
+      const text=matchOnly?encodeMatch(saved.match):encode(saved);
+      const blob=new Blob([text],{type:'application/json'});
+      if(matchOnly&&blob.size>limit)return transferError('Match too large',
+        'Match files can be up to 16 MB. Keep this tab open while you finish the hand.',btn('backup-export','Export full profile','text-btn'));
+      url=URL.createObjectURL(blob);
+      link=document.createElement('a');
+      link.href=url;link.download=(matchOnly?'riichi-lab-match-':'riichi-lab-'+Profiles.name().replaceAll(' ','-')+'-')+day()+'.json';
+      document.body.append(link);link.click();
+      const release=url;
+      setTimeout(()=>URL.revokeObjectURL(release),30000);
+      url=null;
+    }catch{
+      const retry=matchOnly?'backup-exportMatch':'backup-export';
+      transferError('Could not start download',
+        'Keep this tab open. Check that your browser allows downloads and that your device has space.',
+        btn(retry,'Retry download','primary')+(matchOnly?btn('backup-export','Export full profile','text-btn'):
+          saved.match?btn('backup-exportMatch','Export match JSON','text-btn'):''));
+    }finally{
+      link?.remove();
+      if(url)URL.revokeObjectURL(url);
+    }
   }
   async function chooseMatch(input){
     const id=resetSelection(),file=input.files?.[0];
@@ -296,9 +322,9 @@ const Backup=(()=>{
     input.value='';
     let old;
     try{old=localStorage.getItem(saveKey);}
-    catch{return show('Import failed','<p>Browser storage is unavailable. No changes were made.</p>');}
+    catch(err){return importFailure(storageMessage(err));}
     try{
-      ok(file.size===undefined||file.size<=limit);
+      if(file.size>limit)return transferError('Match file too large','Choose a match JSON file up to 16 MB. Your current match is unchanged.',btn('backup-importMatch','Choose another file','primary'));
       const text=await file.text();
       if(id!==selection)return;
       const {match:g,date}=decodeMatch(text);
@@ -306,14 +332,17 @@ const Backup=(()=>{
       const length={1:'Single round',4:'East only',8:'East &amp; South'}[g.length];
       const phase={turn:'Turn',react:'Call decision',result:'Hand results'}[g.phase];
       preview={match:g,previous,old,current:JSON.stringify(previous)};
-      show('Import match?',`<p>Saved on ${date} · ${length} · ${Match.levels[g.difficulty??2]}</p>
-        <p><strong>${Match.title(g)} · ${phase}</strong><br>${number(g.scores[0])} points · ${g.wall.length} draws left</p>
+      transferDialog('Import match?',`<section class="match-preview">
+        <strong>${Match.title(g)} · ${phase}</strong>
+        <span>${length} · ${Match.levels[g.difficulty??2]}</span>
+        <span>${number(g.scores[0])} points · ${g.wall.length} draws left</span>
+        <small>Saved on ${date}</small></section>
         ${g.league?'<p><strong>Practice only.</strong> Imported ranked and challenge games cannot earn ladder marks or challenge clears.</p>':''}
         <p>${replace?'This replaces your unfinished match. Export it first to keep a copy. ':previous?'This replaces the current results screen. ':''}Only the table for ${Profiles.name()} changes. Progress, preferences and replay archives stay here.</p>
         <div class="film-tools">${previous?btn('backup-exportMatch','Export current match','text-btn'):''}
         ${btn('close','Cancel')}${btn('backup-confirmMatch',replace?'Replace unfinished match':'Import match','primary')}</div>`);
     }catch{
-      if(id===selection)show('Cannot read match','<p>Choose a valid Riichi Lab match JSON file up to 16 MB. Use Import save for full profiles. No changes were made.</p>');
+      if(id===selection)transferError('Cannot read match','Choose a Riichi Lab match JSON file. For a full profile, use Progress → Import save. No changes were made.',btn('backup-importMatch','Choose another file','primary'));
     }
   }
   function confirmMatch(){
@@ -323,7 +352,7 @@ const Backup=(()=>{
     try{
       if(!Profiles.isActive()||localStorage.getItem(saveKey)!==old||previous!==saved.match||current!==JSON.stringify(saved.match))
         return show('Import canceled','<p>The profile or table changed. Reload before importing again.</p>');
-    }catch{return show('Import failed','<p>Browser storage is unavailable. No changes were made.</p>');}
+    }catch(err){return importFailure(storageMessage(err));}
 
     // Replays belong to the originating profile. Never append to a local
     // archive or follow a foreign hand link, even on a repeat import.
@@ -338,7 +367,7 @@ const Backup=(()=>{
     // The existing settlement guard treats a recorded outcome as settled.
     if(g.league)g.league={id:g.league.id,name:'Imported practice',outcome:practiceOutcome};
     if(!storeProfile({...saved,match:g}))
-      return show('Import failed','<p>Browser storage is full or unavailable. Your previous match and profile are unchanged.</p>');
+      return importFailure(lastWriteError);
     Play.restoreMatch(g);
   }
   async function choose(input){
@@ -357,10 +386,7 @@ const Backup=(()=>{
     }catch{if(id===selection)show('Cannot read backup','<p>Choose a valid Riichi Lab JSON export under 16 MB. Your current progress is unchanged.</p>');}
   }
   function handle(action){
-    if(action==='exportMatch'){
-      try{return download(true);}
-      catch{return show('Cannot export match','<p>Check that the table is valid and under 16 MB. You can still export a full profile from Progress.</p>');}
-    }
+    if(action==='exportMatch')return download(true);
     if(action==='importMatch')return $('match-file').click();
     if(action==='confirmMatch')return confirmMatch();
     if(action==='export')return download();
@@ -370,6 +396,6 @@ const Backup=(()=>{
     catch{return show('Restore failed','<p>Browser storage is unavailable or full. Your current progress is unchanged.</p>');}
     Dojo.clearDraft();pending=null;window.location.reload();
   }
-  return {encode,decode,validMatch,encodeMatch,decodeMatch,chooseMatch,importedPractice,choose,handle};
+  return {transferDialog,encode,decode,validMatch,encodeMatch,decodeMatch,chooseMatch,importedPractice,choose,handle};
 })();
 if(typeof module!=='undefined')module.exports=Backup;

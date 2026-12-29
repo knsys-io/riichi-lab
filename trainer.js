@@ -38,9 +38,15 @@ function reviews(){
     ${due?btn('start-review',icon('retry')+'Review '+Math.min(due,5),'primary'):icon('check')}</div>`;
 }
 // Explicit save and abandon must not evict archives when the write fails.
+let lastWriteError='';
+function storageMessage(err){
+  if(err.name==='QuotaExceededError')return 'Browser storage is full. Free some space before trying again.';
+  if(err.name==='SecurityError')return 'Browser storage is blocked. Check your site storage permissions.';
+  return 'Browser storage is unavailable. Try again before leaving this tab.';
+}
 function storeProfile(snapshot){
   try{localStorage.setItem(saveKey,JSON.stringify(snapshot));persistent=true;return true;}
-  catch{persistent=false;return false;}
+  catch(err){lastWriteError=storageMessage(err);return false;}
 }
 function persist(){
   for(;;){

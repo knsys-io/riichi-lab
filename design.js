@@ -7,9 +7,9 @@ const Desk=(()=>{
       <div class="eyebrow">Continue match</div>
       <h2>${Match.title(g)} <small>${length} · ${Match.levels[g.difficulty??2]}</small></h2>
       <p><strong>${number(g.scores[0])} pts · ${place}</strong> · ${g.wall.length} draws left</p>
-      <div class="film-tools">${btn('play-resume','Resume','primary')}${btn('backup-exportMatch','Export JSON','text-btn')}${btn('play-abandon','Abandon match','quiet-link')}</div>
+      ${persistent?'':'<p role="alert">Unsaved changes. Export this match before leaving.</p>'}
+      <div class="match-actions">${btn('play-resume','Resume','primary')}${btn('backup-exportMatch','Export JSON','text-btn')}${btn('backup-importMatch','Import match','text-btn')}${btn('play-abandon','Abandon match','quiet-link')}</div>
       <small>Match only · Includes hidden tiles and wall order.</small>
-      ${btn('backup-importMatch','Import match','text-btn')}
     </section>`;
   }
   function home(daily,done,subtitle,cards){

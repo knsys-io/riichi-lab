@@ -148,11 +148,27 @@ header{background:var(--paper)}
 }
 
 
+.continue-match,.match-transfer{overflow-wrap:anywhere;min-width:0}
 .continue-match h2 small{display:inline-block;margin-left:.35em;letter-spacing:normal}
-.continue-match strong{color:var(--ink)}
-.continue-match .film-tools{display:flex;flex-wrap:wrap;gap:6px 12px;margin-bottom:6px}
-.continue-match .quiet-link{color:var(--seal)}
+.continue-match strong,.match-preview strong{color:var(--ink)}
+.match-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:10px 0}
+.match-actions button,.match-transfer .film-tools button{min-width:0;min-height:44px;height:auto;white-space:normal;padding:8px 10px;line-height:1.3}
+.match-actions .text-btn{border:1px solid var(--line)}
+.match-actions .quiet-link{color:var(--seal)}
+.match-preview{display:grid;gap:4px;background:var(--pale);padding:14px;border-radius:12px;font-variant-numeric:tabular-nums}
+.match-preview strong{font-size:18px}
+.match-preview small{color:var(--muted)}
+.match-transfer .film-tools{display:flex;flex-wrap:wrap;gap:8px}
+.continue-match [role=alert],.match-transfer [role=alert]{color:var(--seal);font-weight:600}
 @media(max-width:600px){
-  .continue-match .film-tools button{min-height:40px}
   .continue-match h2 small{margin-left:0;display:block;margin-top:4px}
+  .match-actions button,.wipe-panel .film-tools button{font-size:13px;scroll-margin-block:10px;min-height:44px}
+  .match-transfer{max-height:calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));overflow-y:auto;overscroll-behavior:contain;padding:16px}
+  .match-transfer .modal-head{align-items:flex-start;gap:6px}
+  .match-transfer .modal-head button{min-width:44px;min-height:44px}
+  .match-transfer .film-tools{display:grid;grid-template-columns:minmax(0,1fr);gap:6px}
+  .match-transfer .film-tools button{width:100%}
+  .match-transfer p{font-size:14px;line-height:1.45}
+  .match-transfer .film-tools .text-btn{border:1px solid var(--line)}
+  .game-title [data-action="play-saveExit"]{color:var(--green);background:var(--pale);padding-inline:8px}
 }
