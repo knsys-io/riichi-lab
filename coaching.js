@@ -113,6 +113,52 @@ const Coaching=(()=>{
     const rank=(a,b)=>b.matches-a.matches||b.hands-a.hands||b.severity-a.severity||(a.id<b.id?-1:a.id>b.id?1:0);
     return {habits:habits.sort(rank),critical:critical.sort(rank),hands:rows.length};
   }
-  return {analyze};
+  // Use only the historical judgment. Do not rerun the current engine or
+  // give an ungraded move credit just because it has a default OK label.
+  const graded=new Set(['OK','Trade-off','Blunder','Review call','Risky push','Dead wait',
+    'Furiten','Shape','Hand value','Efficiency','Dora','Riichi choice']);
+  function quality(n,report){
+    if(!graded.has(n?.level)||!report.measurable(n))return null;
+    return report.good(n)?'good':'questionable';
+  }
+
+  // Settlement identifies the discarder even with pao. Old histories often
+  // contain only the winners. Neither net points nor prose identifies fault.
+  function outcome(s,h){
+    const seat=i=>Number.isInteger(i)&&i>=0&&i<4;
+    const winners=list(h?.winners);
+    if(h?.nagashi||s?.kind==='nagashi')return 'neutral';
+    if(winners.length>1||s?.kind==='ron'&&list(s.awards).length>1)return 'multiple';
+    if(s){
+      if(s.kind==='abort'||s.kind==='draw')return 'draw';
+      if(!['ron','tsumo'].includes(s.kind)||list(s.awards).length!==1)return 'neutral';
+      const winner=s.awards[0]?.i;
+      if(!seat(winner)||s.kind==='ron'&&(!seat(s.from)||s.from===winner))return 'neutral';
+      if(winner===0)return 'win';
+      return s.kind==='ron'&&s.from===0?'deal-in':'other';
+    }
+    if(h?.aborted||h?.winner===null&&Array.isArray(h.winners)&&!winners.length)return 'draw';
+    if(winners.length!==1||!seat(h.winner)||h.winner!==winners[0])return 'neutral';
+    return h.winner===0?'win':h.tsumo===true?'other':'neutral';
+  }
+
+  function assess(n,report,settlement,history){
+    const grade=quality(n,report);
+    if(!grade)return null;
+    const good=grade==='good',result=outcome(settlement,history);
+    const label=good?(n.level==='Trade-off'?'Reasonable trade-off':'Sound decision'):'Decision worth reviewing';
+    const message={
+      win:good?'You won. The recorded coach supported this choice at the time.':
+        'You won. The recorded coach still flagged this choice for review.',
+      'deal-in':good?'You dealt in. That result alone does not make this a poor choice.':
+        'You dealt in. Review the choice on its own merits, separate from the loss.',
+      draw:'The hand ended in a draw. Judge the move using what was visible then.',
+      other:'Another player won. The grade reflects the options you had at the time.',
+      multiple:'Multiple players won. The grade is independent of the settlement.',
+      neutral:'This grade uses only the recorded decision.'
+    }[result];
+    return {quality:grade,outcome:result,label,message};
+  }
+  return {analyze,assess};
 })();
 if(typeof module!=='undefined')module.exports=Coaching;

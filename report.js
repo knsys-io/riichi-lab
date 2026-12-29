@@ -273,10 +273,25 @@ const Report=(()=>{
     const blind=g?.blind&&result&&!result.checked;
     return counting||blind?g.history?.at(-1)?.film:null;
   }
+  const coaching=()=>typeof module==='undefined'?Coaching:require('./coaching');
   function habits(data){
-    const coach=typeof module==='undefined'?Coaching:require('./coaching');
-    return coach.analyze(data,Report);
+    return coaching().analyze(data,Report);
   }
-  return {habits,hiddenRecord,summary,reviewQueue,standings,tendencies,training,cuts,ranked,priority,band,filters,analyze,panel,jump,concept,concepts,history,severity,good};
+  function decisionNote(n,data,id,hand){
+    const hidden=hiddenRecord(data.match);
+    if(hidden&&(!id||hidden===id))return '';
+    let settlement;
+    if(id){
+      for(const film of data.films||[]){
+        const tape=film.hands.find(t=>t.id===id);
+        if(tape){settlement=tape.settlement;break;}
+      }
+      hand??=data.match?.history?.find(h=>h.film===id)??data.lastReview?.find(h=>h.film===id);
+    }
+    const result=coaching().assess(n,Report,settlement,hand);
+    if(!result)return '';
+    return '<div class="decision-outcome"><strong>Original move · '+result.label+'</strong><span>'+result.message+'</span></div>';
+  }
+  return {decisionNote,measurable,habits,hiddenRecord,summary,reviewQueue,standings,tendencies,training,cuts,ranked,priority,band,filters,analyze,panel,jump,concept,concepts,history,severity,good};
 })();
 if(typeof module!=='undefined')module.exports=Report;

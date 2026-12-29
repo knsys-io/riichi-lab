@@ -111,18 +111,20 @@ function retryFixture(hand='3456m1135p126679s'){
     persist()`);
   return {...h,run};
 }
-const hiddenReview=/ORIGINAL_EXPLANATION|FUTURE_DISCARD|You played|Balanced ·|bot-rack|film-outlook|film-simulate|frame-slider/;
+const hiddenReview=/decision-outcome|ORIGINAL_EXPLANATION|FUTURE_DISCARD|You played|Balanced ·|bot-rack|film-outlook|film-simulate|frame-slider/;
 test('interactive ranked review launches a retry without showing answers in the report',()=>{
   const {run}=retryFixture();
   run("click('previous')");
   const text=run('modal.innerHTML');
-  assert.doesNotMatch(text,/ORIGINAL_EXPLANATION|→ 3m|<b>Alternative/);
+  assert.doesNotMatch(text,/decision-outcome|ORIGINAL_EXPLANATION|→ 3m|<b>Alternative/);
   assert.match(text,/Highest priority/);
   run("click('sort_dialog_time');click('sort_dialog_critical')");
   const filtered=run("$('review-dialog').innerHTML");
   assert.match(filtered,/aria-pressed="true" data-action="play-sort_dialog_time"/);
   assert.match(filtered,/aria-pressed="true" data-action="play-sort_dialog_critical"/);
-  assert.doesNotMatch(filtered,/ORIGINAL_EXPLANATION/);
+  assert.doesNotMatch(filtered,/decision-outcome|ORIGINAL_EXPLANATION/);
+  run("click('inspect_dialog_0')");
+  assert.match(run("$('answer-dialog-0').innerHTML"),/decision-outcome.*ended in a draw/);
   const retry=text.match(/film-(attempt_[0-9_]+)/);
   assert.ok(retry);
   run("click('"+retry[1]+"','film')");
@@ -131,11 +133,19 @@ test('interactive ranked review launches a retry without showing answers in the 
 test('interactive quick review and normal replay gate flagged explanations',()=>{
   const {run}=retryFixture();
   run("reviewGame.length=1;go('play')");
-  assert.doesNotMatch(run('page.innerHTML'),/ORIGINAL_EXPLANATION/);
+  assert.doesNotMatch(run('page.innerHTML'),/decision-outcome|ORIGINAL_EXPLANATION/);
+  run("click('inspect_quick_0')");
+  assert.match(run("$('answer-quick-0').innerHTML"),/decision-outcome/);
   run("Replay.handle('open_'+recordedHand.id)");
-  assert.doesNotMatch(run('page.innerHTML'),/ORIGINAL_EXPLANATION|Balanced ·|You played/);
+  assert.doesNotMatch(run('page.innerHTML'),/decision-outcome|ORIGINAL_EXPLANATION|Balanced ·|You played/);
   run("Replay.handle('answer')");
   assert.match(run('page.innerHTML'),/ORIGINAL_EXPLANATION/);
+  assert.match(run('page.innerHTML'),/decision-outcome.*ended in a draw/);
+  run("recordedHand.notes[0].level='Trade-off';Replay.handle('open_'+recordedHand.id)");
+  assert.doesNotMatch(run('page.innerHTML'),/decision-outcome/);
+  assert.match(run('page.innerHTML'),/Show hand result/);
+  run("Replay.handle('answer')");
+  assert.match(run('page.innerHTML'),/Reasonable trade-off/);
 });
 test('interactive retry hides future information, opponent tiles and recommendation while selecting',()=>{
   const {run}=retryFixture();
@@ -148,6 +158,7 @@ test('interactive correct discard earns exactly one scheduled success',()=>{
   const {run,open}=retryFixture();
   run("retryNow();answerWith(bestCut);Replay.handle('discard')");
   assert.match(run('page.innerHTML'),/Good choice/);
+  assert.match(run('page.innerHTML'),/Original move · Decision worth reviewing/);
   assert.equal(open(()=>0)('saved.redo[0].stage'),1);
   assert.equal(run('saved.conceptPractice[Report.concept(item.n)].attempts'),1);
 });
@@ -170,6 +181,7 @@ test('interactive reveal earns no mastery even at the final stage',()=>{
   run("item.stage=4;const beforeReveal=JSON.stringify(saved);retryNow();Replay.handle('answer');answerWith(bestCut)");
   assert.match(run('page.innerHTML'),/Answer revealed/);
   assert.match(run('page.innerHTML'),/ORIGINAL_EXPLANATION/);
+  assert.match(run('page.innerHTML'),/decision-outcome/);
   assert.equal(run('JSON.stringify(saved)'),run('beforeReveal'));
 });
 test('interactive legacy archive fallback works without scheduling a mastered move',()=>{
@@ -1601,7 +1613,7 @@ test('patch missing aggregate explains which step to rerun',()=>{
 test('hanchan manual count stays concealed before the new standings panel',()=>{
   const {run}=stepHarness();
   run("g.physical=true;go('play')");
-  assert.doesNotMatch(run('page.innerHTML'),/match-outlook|Opponent tendencies/);
+  assert.doesNotMatch(run('page.innerHTML'),/decision-outcome|match-outlook|Opponent tendencies/);
   run("click('reveal')");
   assert.match(run('page.innerHTML'),/Opponent tendencies/);
   assert.doesNotMatch(run('page.innerHTML'),/Next dealer|Scheduled hands/);

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-UTGkYw5f7IuqkNQeRBLY2Pf42EQ6F0a1u5UYjXpFWdg='; frame-src 'self' file:; connect-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Y1w6AlsZH/2S9g6ZV/eyF3P0MOp4ai3j/Kzmqa9luYk='; frame-src 'self' file:; connect-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
   <title>Riichi Lab · Training</title>
   <style>*{box-sizing:border-box}
 :root{--ink:#192e2b;--muted:#60736f;--green:#096b58;--line:#e1e7e3;--pale:#e6f5ee;font:15px/1.45 "Segoe UI",system-ui,sans-serif;color:var(--ink);background:#f5f7f5}
@@ -1300,6 +1300,20 @@ button.nameplate:hover:not(:disabled),button.nameplate:focus-visible{background:
   .performance-grid strong{font-size:15px}
   .performance button{min-height:44px;max-width:100%;white-space:normal;scroll-margin-bottom:calc(85px + env(safe-area-inset-bottom))}
 }
+
+.decision-outcome {
+  display:grid;
+  gap:4px;
+  min-width:0;
+  margin:12px 0;
+  padding:8px 12px;
+  border-inline-start:3px solid var(--line);
+  color:var(--ink);
+  font-size:14px;
+  line-height:1.5;
+  overflow-wrap:anywhere;
+}
+.decision-outcome span {color:var(--muted)}
 </style>
   <style>
 .player-panel{margin:0 0 18px}
@@ -5699,7 +5713,53 @@ const Coaching=(()=>{
     const rank=(a,b)=>b.matches-a.matches||b.hands-a.hands||b.severity-a.severity||(a.id<b.id?-1:a.id>b.id?1:0);
     return {habits:habits.sort(rank),critical:critical.sort(rank),hands:rows.length};
   }
-  return {analyze};
+  // Use only the historical judgment. Do not rerun the current engine or
+  // give an ungraded move credit just because it has a default OK label.
+  const graded=new Set(['OK','Trade-off','Blunder','Review call','Risky push','Dead wait',
+    'Furiten','Shape','Hand value','Efficiency','Dora','Riichi choice']);
+  function quality(n,report){
+    if(!graded.has(n?.level)||!report.measurable(n))return null;
+    return report.good(n)?'good':'questionable';
+  }
+
+  // Settlement identifies the discarder even with pao. Old histories often
+  // contain only the winners. Neither net points nor prose identifies fault.
+  function outcome(s,h){
+    const seat=i=>Number.isInteger(i)&&i>=0&&i<4;
+    const winners=list(h?.winners);
+    if(h?.nagashi||s?.kind==='nagashi')return 'neutral';
+    if(winners.length>1||s?.kind==='ron'&&list(s.awards).length>1)return 'multiple';
+    if(s){
+      if(s.kind==='abort'||s.kind==='draw')return 'draw';
+      if(!['ron','tsumo'].includes(s.kind)||list(s.awards).length!==1)return 'neutral';
+      const winner=s.awards[0]?.i;
+      if(!seat(winner)||s.kind==='ron'&&(!seat(s.from)||s.from===winner))return 'neutral';
+      if(winner===0)return 'win';
+      return s.kind==='ron'&&s.from===0?'deal-in':'other';
+    }
+    if(h?.aborted||h?.winner===null&&Array.isArray(h.winners)&&!winners.length)return 'draw';
+    if(winners.length!==1||!seat(h.winner)||h.winner!==winners[0])return 'neutral';
+    return h.winner===0?'win':h.tsumo===true?'other':'neutral';
+  }
+
+  function assess(n,report,settlement,history){
+    const grade=quality(n,report);
+    if(!grade)return null;
+    const good=grade==='good',result=outcome(settlement,history);
+    const label=good?(n.level==='Trade-off'?'Reasonable trade-off':'Sound decision'):'Decision worth reviewing';
+    const message={
+      win:good?'You won. The recorded coach supported this choice at the time.':
+        'You won. The recorded coach still flagged this choice for review.',
+      'deal-in':good?'You dealt in. That result alone does not make this a poor choice.':
+        'You dealt in. Review the choice on its own merits, separate from the loss.',
+      draw:'The hand ended in a draw. Judge the move using what was visible then.',
+      other:'Another player won. The grade reflects the options you had at the time.',
+      multiple:'Multiple players won. The grade is independent of the settlement.',
+      neutral:'This grade uses only the recorded decision.'
+    }[result];
+    return {quality:grade,outcome:result,label,message};
+  }
+  return {analyze,assess};
 })();
 if(typeof module!=='undefined')module.exports=Coaching;
 
@@ -5979,11 +6039,26 @@ const Report=(()=>{
     const blind=g?.blind&&result&&!result.checked;
     return counting||blind?g.history?.at(-1)?.film:null;
   }
+  const coaching=()=>typeof module==='undefined'?Coaching:require('./coaching');
   function habits(data){
-    const coach=typeof module==='undefined'?Coaching:require('./coaching');
-    return coach.analyze(data,Report);
+    return coaching().analyze(data,Report);
   }
-  return {habits,hiddenRecord,summary,reviewQueue,standings,tendencies,training,cuts,ranked,priority,band,filters,analyze,panel,jump,concept,concepts,history,severity,good};
+  function decisionNote(n,data,id,hand){
+    const hidden=hiddenRecord(data.match);
+    if(hidden&&(!id||hidden===id))return '';
+    let settlement;
+    if(id){
+      for(const film of data.films||[]){
+        const tape=film.hands.find(t=>t.id===id);
+        if(tape){settlement=tape.settlement;break;}
+      }
+      hand??=data.match?.history?.find(h=>h.film===id)??data.lastReview?.find(h=>h.film===id);
+    }
+    const result=coaching().assess(n,Report,settlement,hand);
+    if(!result)return '';
+    return '<div class="decision-outcome"><strong>Original move · '+result.label+'</strong><span>'+result.message+'</span></div>';
+  }
+  return {decisionNote,measurable,habits,hiddenRecord,summary,reviewQueue,standings,tendencies,training,cuts,ranked,priority,band,filters,analyze,panel,jump,concept,concepts,history,severity,good};
 })();
 if(typeof module!=='undefined')module.exports=Report;
 
@@ -6532,6 +6607,14 @@ const Replay=(()=>{
     if(n){
       if(flagged(n))out+='<h3>'+Report.concepts[Report.concept(n)][0]+'</h3><p>'+Report.concepts[Report.concept(n)][1]+'</p>';
       out+='<h3>'+n.level+' · '+(n.independent?'Solo':'Guided')+'</h3><p>You played '+original(n)+'. '+n.reason+'</p>'+Books.related(n);
+      // The retry snapshot can outlive its archive. Never borrow the
+      // previously viewed hand's result or reveal an unseen outcome.
+      if(question||answerShown){
+        const id=question?(question.recordId??question.id.slice(0,question.id.lastIndexOf('_'))):tape.id;
+        out+=Report.decisionNote(n,saved,id);
+      }else if(Report.measurable(n)&&Report.hiddenRecord(saved.match)!==tape.id){
+        out+=button('answer','Show hand result');
+      }
       if(!question&&flagged(n))out+=button('retry','Retry this move','primary');
     }
     if(rows.length&&!winning){
@@ -10845,18 +10928,18 @@ const Play=(()=>{
     const notes=history.flatMap(h=>h.notes||[]);
     const count=level=>notes.filter(n=>n.level===level).length;
     const describe=r=>M.name(r.tile)+' · '+(r.steps?r.steps+' shanten':'Tenpai')+' · '+r.outs+' improving copies · '+r.risk+' risk'+(r.furiten?' · Furiten':'')+(r.bonus?' · Loses '+r.bonus+' dora':'')+(r.after!=null?' · '+r.after+' follow-up copies':'')+(r.points!=null?' · '+number(r.points)+' average points on wins · '+r.ron+' ron copies':'');
-    const entries=history.flatMap((h,i)=>(h.notes||[]).map((n,j)=>({n,film:h.film,label:h.round+' · '+h.honba+' honba · Move '+(j+1)})));
+    const entries=history.flatMap((h,i)=>(h.notes||[]).map((n,j)=>({n,hand:h,film:h.film,label:h.round+' · '+h.honba+' honba · Move '+(j+1)})));
     entries.forEach((entry,id)=>entry.id=id);
     const scope=quick?'quick':'dialog',misses=Report.ranked(entries);
     const rest=entries.filter(({n})=>Report.good(n));
     const filters=Report.filters(misses);
     let category='all',order='priority';
-    function answer({n}){
+    function answer({n,film,hand}){
       return `<p><b>You played</b> · ${n.move} ${M.name(n.tile)} · ${n.level}</p>
         ${zone(n.hand||[])}${n.melds?.length?'<p>Calls · '+n.melds.map(format).join(' ')+'</p>':''}
         ${n.actual?'<p><b>Played</b> · '+describe(n.actual)+'</p>':''}
         ${n.other?'<p><b>Recorded alternative</b> · '+describe(n.other)+'</p>':''}
-        <p>${n.reason||''}</p>${Books.related(n)}`;
+        <p>${n.reason||''}</p>${Report.decisionNote(n,saved,film,hand)}${Books.related(n)}`;
     }
     function row(entry,i){
       const {n,label,id}=entry,level=Report.band(n);

@@ -132,3 +132,83 @@ test('empty profiles, unconfirmed results and malformed metadata are safe',()=>{
   assert.deepEqual(habits(d),[]);
   assert.deepEqual(habits({results:[null,{},...sample({concepts:'bad',errors:{}}).results]}),[]);
 });
+
+const goodMove={level:'OK',move:'Discard',actual:{tile:2}};
+const weakMove={...goodMove,level:'Shape'};
+const won={kind:'tsumo',awards:[{i:0}]};
+const dealt={kind:'ron',from:0,awards:[{i:2}]};
+const verdict=(n,settlement,history)=>Coaching.assess(n,Report,settlement,history);
+for(const [note,quality] of [[goodMove,'good'],[weakMove,'questionable']]){
+  for(const [settlement,outcome] of [[won,'win'],[dealt,'deal-in']]){
+    test('recorded '+quality+' decision with '+outcome,()=>{
+      const result=verdict(note,settlement);
+      assert.equal(result.quality,quality);
+      assert.equal(result.outcome,outcome);
+      assert.doesNotMatch(result.message,/caused|cost you|led to|would have won/i);
+    });
+  }
+}
+test('aborts and exhaustive draws stay neutral despite point changes',()=>{
+  for(const kind of ['abort','draw'])assert.equal(verdict(weakMove,{kind,delta:[-3000]}).outcome,'draw');
+});
+test('another player winning on a discard or self-draw is neutral',()=>{
+  for(const kind of ['ron','tsumo'])assert.equal(verdict(goodMove,{kind,from:3,awards:[{i:1}]}).outcome,'other');
+});
+test('responsibility payment alone never means deal-in',()=>{
+  assert.equal(verdict(weakMove,{kind:'ron',from:3,awards:[{i:2,payer:0}],delta:[-16000]}).outcome,'other');
+});
+test('multiple ron remains neutral even with player as primary winner or discarder',()=>{
+  for(const i of [0,1])assert.equal(verdict(goodMove,{...dealt,awards:[{i},{i:2}]}).outcome,'multiple');
+  assert.equal(verdict(goodMove,undefined,{winner:0,winners:[0,2]}).outcome,'multiple');
+});
+test('nagashi mangan does not imply a conventional win or discard loss',()=>{
+  assert.equal(verdict(goodMove,{...won,kind:'nagashi'}).outcome,'neutral');
+});
+test('missing or invalid settlement never infers a result from scores or text',()=>{
+  for(const s of [undefined,{}, {kind:'ron',awards:[{i:1}]},{...dealt,awards:[{i:0}]}])
+    assert.equal(verdict(weakMove,s,{scores:[0],outcome:'Ron',winner:1}).outcome,'neutral');
+});
+test('history fallback requires explicit winners and leaves unknown ron source neutral',()=>{
+  const h={winner:1,winners:[1],tsumo:false};
+  assert.equal(verdict(goodMove,null,h).outcome,'neutral');
+  assert.equal(verdict(goodMove,null,{...h,tsumo:true}).outcome,'other');
+  assert.equal(verdict(goodMove,null,{winner:0,winners:[0]}).outcome,'win');
+});
+test('legitimate trade-offs keep credit independently of outcome',()=>{
+  for(const s of [won,dealt]){
+    const a=verdict({...goodMove,level:'Trade-off',efficient:false},s);
+    assert.equal(a.quality,'good');assert.match(a.label,/trade-off/i);
+  }
+});
+test('call and declaration errors use the original report rules',()=>{
+  for(const n of [{move:'Pass',calls:false,level:'OK'},{...goodMove,level:'Trade-off',reach:false}])
+    assert.equal(verdict(n,won).quality,'questionable');
+});
+test('ungraded moves and unknown legacy labels are skipped',()=>{
+  for(const n of [null,{}, {level:'OK',move:'Kan'},{...goodMove,level:'unknown'}])assert.equal(verdict(n,won),null);
+});
+test('quality reads no hidden state, future draw, settlement or current engine ranking',()=>{
+  const n={...goodMove,get players(){throw Error()},get wall(){throw Error()},get recommended(){throw Error()},
+    get outcome(){throw Error()},get scores(){throw Error()},get reason(){throw Error()}};
+  assert.equal(verdict(n,won).quality,verdict(n,dealt).quality);
+});
+test('missed wins and successful win declarations keep their original grade',()=>{
+  assert.equal(verdict({level:'Blunder',move:'Pass'},won).quality,'questionable');
+  for(const move of ['Ron','Tsumo'])assert.equal(verdict({level:'OK',move},won).quality,'good');
+});
+test('manual and blind gates suppress the entire note until checked',()=>{
+  const match={physical:true,history:[{film:'1_0'}],result:{winner:0,score:{}}};
+  assert.equal(Report.decisionNote(goodMove,{match},'1_0'),'');
+  match.result.revealed=true;match.blind=true;
+  assert.equal(Report.decisionNote(goodMove,{match},'1_0'),'');
+  match.result.checked=true;
+  assert.match(Report.decisionNote(goodMove,{match},'1_0'),/decision-outcome/);
+});
+test('match-scoped lookup ignores unrelated tapes and does not change the profile',()=>{
+  const data={films:[{hands:[{id:'8_0',settlement:won},{id:'9_0',settlement:dealt}]}]};
+  const before=structuredClone(data);
+  assert.match(Report.decisionNote(weakMove,data,'9_0'),/dealt in/);
+  assert.match(Report.decisionNote(weakMove,data,'8_0'),/won/);
+  assert.doesNotMatch(Report.decisionNote(weakMove,data,'7_0'),/won|dealt in/);
+  assert.deepEqual(data,before);
+});

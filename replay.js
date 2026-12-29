@@ -457,6 +457,14 @@ const Replay=(()=>{
     if(n){
       if(flagged(n))out+='<h3>'+Report.concepts[Report.concept(n)][0]+'</h3><p>'+Report.concepts[Report.concept(n)][1]+'</p>';
       out+='<h3>'+n.level+' · '+(n.independent?'Solo':'Guided')+'</h3><p>You played '+original(n)+'. '+n.reason+'</p>'+Books.related(n);
+      // The retry snapshot can outlive its archive. Never borrow the
+      // previously viewed hand's result or reveal an unseen outcome.
+      if(question||answerShown){
+        const id=question?(question.recordId??question.id.slice(0,question.id.lastIndexOf('_'))):tape.id;
+        out+=Report.decisionNote(n,saved,id);
+      }else if(Report.measurable(n)&&Report.hiddenRecord(saved.match)!==tape.id){
+        out+=button('answer','Show hand result');
+      }
       if(!question&&flagged(n))out+=button('retry','Retry this move','primary');
     }
     if(rows.length&&!winning){

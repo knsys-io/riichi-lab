@@ -192,3 +192,17 @@
   .performance-grid strong{font-size:15px}
   .performance button{min-height:44px;max-width:100%;white-space:normal;scroll-margin-bottom:calc(85px + env(safe-area-inset-bottom))}
 }
+
+.decision-outcome {
+  display:grid;
+  gap:4px;
+  min-width:0;
+  margin:12px 0;
+  padding:8px 12px;
+  border-inline-start:3px solid var(--line);
+  color:var(--ink);
+  font-size:14px;
+  line-height:1.5;
+  overflow-wrap:anywhere;
+}
+.decision-outcome span {color:var(--muted)}

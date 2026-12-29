@@ -66,18 +66,18 @@ const Play=(()=>{
     const notes=history.flatMap(h=>h.notes||[]);
     const count=level=>notes.filter(n=>n.level===level).length;
     const describe=r=>M.name(r.tile)+' · '+(r.steps?r.steps+' shanten':'Tenpai')+' · '+r.outs+' improving copies · '+r.risk+' risk'+(r.furiten?' · Furiten':'')+(r.bonus?' · Loses '+r.bonus+' dora':'')+(r.after!=null?' · '+r.after+' follow-up copies':'')+(r.points!=null?' · '+number(r.points)+' average points on wins · '+r.ron+' ron copies':'');
-    const entries=history.flatMap((h,i)=>(h.notes||[]).map((n,j)=>({n,film:h.film,label:h.round+' · '+h.honba+' honba · Move '+(j+1)})));
+    const entries=history.flatMap((h,i)=>(h.notes||[]).map((n,j)=>({n,hand:h,film:h.film,label:h.round+' · '+h.honba+' honba · Move '+(j+1)})));
     entries.forEach((entry,id)=>entry.id=id);
     const scope=quick?'quick':'dialog',misses=Report.ranked(entries);
     const rest=entries.filter(({n})=>Report.good(n));
     const filters=Report.filters(misses);
     let category='all',order='priority';
-    function answer({n}){
+    function answer({n,film,hand}){
       return `<p><b>You played</b> · ${n.move} ${M.name(n.tile)} · ${n.level}</p>
         ${zone(n.hand||[])}${n.melds?.length?'<p>Calls · '+n.melds.map(format).join(' ')+'</p>':''}
         ${n.actual?'<p><b>Played</b> · '+describe(n.actual)+'</p>':''}
         ${n.other?'<p><b>Recorded alternative</b> · '+describe(n.other)+'</p>':''}
-        <p>${n.reason||''}</p>${Books.related(n)}`;
+        <p>${n.reason||''}</p>${Report.decisionNote(n,saved,film,hand)}${Books.related(n)}`;
     }
     function row(entry,i){
       const {n,label,id}=entry,level=Report.band(n);
