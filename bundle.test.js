@@ -1236,7 +1236,7 @@ function releaseFixture(t){
   const file=name=>path.join(dir,name);
   fs.copyFileSync(path.join(__dirname,'build.js'),file('build.js'));
   for(const name of ['hills.svg','summit.svg'])fs.writeFileSync(file(name),'<svg/>');
-  fs.writeFileSync(file('index.html'),'<body>\r\n<script defer src="demo.js"></script>\r\n</body>');
+  fs.writeFileSync(file('dev.html'),'<body>\r\n<script defer src="demo.js"></script>\r\n</body>');
   fs.writeFileSync(file('demo.js'),'const demo=1;\r\n');
   const target=file('Riichi Lab.html');
   const check=()=>spawnSync(process.execPath,['build.js','--check'],{cwd:dir,encoding:'utf8'});
@@ -1244,6 +1244,8 @@ function releaseFixture(t){
 }
 
 test('Release bundle matches modular source byte for byte',()=>{
+  const entry=fs.readFileSync(path.join(__dirname,'index.html'),'utf8');
+  assert.match(entry,/<meta http-equiv="refresh" content="0; url=Riichi%20Lab\.html">/);
   assert.ok(generate().equals(fs.readFileSync(path.join(__dirname,'Riichi Lab.html'))));
 });
 test('Release check rejects CRLF-only drift',t=>{

@@ -8,7 +8,7 @@ function generate(root=__dirname){
   const scene='data:image/svg+xml;base64,'+Buffer.from(read('hills.svg')).toString('base64');
   const summit='data:image/svg+xml;base64,'+Buffer.from(read('summit.svg')).toString('base64');
   const scripts=[];
-  const html=read('index.html')
+  const html=read('dev.html')
     .replace(/<link rel="stylesheet" href="([^"]+)">/g,(_,name)=>'<style>'+read(name).replace('hills.svg',scene).replace('summit.svg',summit)+'</style>')
     .replace(/<script defer src="([^"]+)"><\/script>/g,(_,name)=>{scripts.push(read(name));return '';});
   const bundle=scripts.join('\n;\n');

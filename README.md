@@ -1,6 +1,6 @@
 # Riichi Lab
 
-Open [Riichi Lab.html](Riichi%20Lab.html) in a modern browser. This single file works offline without an install or account. [index.html](index.html) is the development version and needs its source files alongside it.
+Open [Riichi Lab.html](Riichi%20Lab.html) in a modern browser. This single file works offline without an install or account. [dev.html](dev.html) is the development version and needs its source files alongside it.
 
 ## Simulation Lab and match review
 
