@@ -20,7 +20,7 @@ Open **Training → Shape trainer** to recognize a block, find all winning ranks
 
 **Play → Table style** offers four illustrated opponent portraits and optional Japanese announcements. Speech requires a local Japanese voice supported by the browser. Visual call captions work without speech. Reduce motion disables the dealing, stick, call and tile animations.
 
-## Decision Engine 3.2 and table play
+## Decision Engine 3.3 and table play
 
 For up to four close two-shanten cuts with at least 12 draws left, the engine follows two consecutive improvements and examines the widest structural wait on the third draw. The estimate counts draws without replacement and excludes yaku, furiten, intervening calls and future danger. Final-hand risk weighting distinguishes a narrow lead from fourth place. In WWYD, compare the ordered pairs of improving draws that each cut keeps.
 
@@ -52,9 +52,19 @@ The [frozen protocol](EVALUATION.md) was committed at dbd7c2e before comparing t
 
 The coach matched 47 of 58 unique-best cases and 39 of 42 cases with several equally best cuts. This measures agreement with a synthetic two-draw policy using the same shanten and scoring primitives, with separate discard selection and no fitted weights. Defense uses known river safety and placement. Value uses gross self-draw points within the horizon, which can tie at zero. These results do not measure expert consensus, game win rate or improvement over a previous engine. See the [immutable result record](engine-3.2-final.json). Routine checks read the record. Use new independent positions for future evaluations.
 
-### Offline defensive benchmark (Engine 3.2)
+### Defensive benchmark and Engine 3.3 freeze
 
-Run `node defense-benchmark.js` for development only. The command prints JSON to stdout and never updates [the baseline](defense-baselines.json). Use `node defense-benchmark.js reserved` only for a planned evaluation after freezing the policy. The explicit `all` option includes both splits. The initial 3.2 baseline includes the reserved results, so those aggregates have been seen. Keep future tuning on development positions. Routine tests check the reserved input hash and recorded totals without ranking those positions again.
+Run `node defense-benchmark.js` for the 240 development positions. Generation defaults to development. The shared random stream still advances through rejection checks for skipped slots to keep subsequent boards identical. Routine tests and the default command omit reserved positions from ranking. The benchmark accepts one split per run and checks its seed, count, split labels and ordered input hash against [the immutable Engine 3.2 baseline](defense-baselines.json) before scoring. Output goes to stdout.
+
+**Frozen decisions.** The reference policy, sample, tie handling and metrics below stay fixed. The two changes from `a65fda0` apply only to the following comparisons.
+
+- **Balanced** applies a single +1.0 coach unit after the normal comparisons. Require exactly one suspected flush (at least two melds with one numbered suit among them), no riichi and a non-final hand. If the leader is absent from that opponent's river, select the highest-ranked live alternative in their river less than 1.0 unit behind. Require equal shanten, at least as many improving copies, no extra discarded bonuses and no worse furiten. Red and ordinary fives share river safety. The global flush danger calculation stays fixed.
+- **Defense** starts from the lowest danger cut in All-last with at most eight draws left. Both cuts must be safe against every active threat, with at least one threat. Use each threat's own discards and passes after its riichi. Allow up to 5 extra danger units in first and 15 in fourth, always measured from the original minimum. Keep the lowest shanten strictly below the original, breaking ties in the existing danger order. Require live improving copies, no dead hand, no furiten and no extra discarded bonuses. Second and third retain the original order.
+- **Scope** keeps Efficiency, Value, scoring, match rules and bot personality weights fixed. Bot styles that use the shared Balanced rating can inherit a changed preference.
+
+**Evaluation protocol.** The development gates are at most 3 avoidable Balanced flush cases and 8 unnecessary Defense placement folds, no additional overall safety violations for either strategy and unchanged results across all seven puzzle benchmarks. Tests pin the engine, reference method, baseline and ordered development outcomes. The table below separates the historical 3.2 rows from 3.3 development results.
+
+The 60-position Engine 3.3 evaluation is pending. Historical 3.2 aggregates were already published. For the later one-time run, verify the frozen commit and clean tree with `node verify.js` first. Run `node defense-benchmark.js reserved` once and preserve the JSON output with the commit ID. Report both strategies, all six groups, paired placement results, input and outcome hashes, and changes against the same 3.2 split. Report regressions alongside gains. Do not select weights, thresholds or examples from these results or repeat the evaluation for tuning. Each group has only ten reserved decisions, and the placement group has five paired boards. Treat differences as descriptive.
 
 **Sample.** A seeded generator (0xd3f170) draws from a red-five wall and rejects complete hands, hands beyond three shanten and canonical duplicates from the puzzle banks. It uses no WWYD answers or archived final evaluation cases. Every fifth board in each group is reserved. Each group has 40 development and 10 reserved positions.
 
@@ -80,10 +90,12 @@ The 25 placement boards each appear twice with scores swapped. Both variants sta
 
 | Split and strategy | Safety violations | Avoidable danger | Agreement | Unnecessary folds |
 |---|---:|---:|---:|---:|
-| Development Balanced | 73/200 | 10/240 | 169/240 | 0/240 |
-| Development Defense | 21/200 | 9/240 | 216/240 | 46/240 |
-| Reserved Balanced | 13/50 | 2/60 | 44/60 | 0/60 |
-| Reserved Defense | 5/50 | 1/60 | 50/60 | 14/60 |
+| 3.2 Development Balanced | 73/200 | 10/240 | 169/240 | 0/240 |
+| 3.2 Development Defense | 21/200 | 9/240 | 216/240 | 46/240 |
+| 3.2 Reserved Balanced | 13/50 | 2/60 | 44/60 | 0/60 |
+| 3.2 Reserved Defense | 5/50 | 1/60 | 50/60 | 14/60 |
+| 3.3 Development Balanced | 71/200 | 8/240 | 171/240 | 0/240 |
+| 3.3 Development Defense | 21/200 | 9/240 | 219/240 | 42/240 |
 
 The JSON also records per-group totals, placement-pair changes, and SHA-256 fingerprints of the ordered inputs and outcomes. The earlier 500-position benchmark and its retired final slice remain separate.
 

@@ -238,3 +238,87 @@ test('Phase 1 Balanced totals remain fixed through the Defense comparison',()=>{
   assert.deepEqual(current.dev.total.Balanced,{safeOptions:200,safetyViolations:71,
     avoidableDanger:8,excessUnits:28,agreement:171,unnecessaryFolds:0});
 });
+
+const fileHash=file=>require('node:crypto').createHash('sha256')
+  .update(require('node:fs').readFileSync(require.resolve('./'+file))).digest('hex');
+test('3.3 freezes the reference method and both ranking implementations',()=>{
+  assert.equal(current.engine,'3.3');
+  assert.equal(current.version,1);
+  assert.equal(fileHash('defense-benchmark.js'),'d20fad449ab396e43ea12fa6fb5167001a14a268d0f8dd46573c70f9eb3e3345');
+  assert.equal(fileHash('decision.js'),'ef691af9da0bd38161112008e0e08b02566f523ba917f452c4d2375de132f0fb');
+  assert.equal(fileHash('engine.js'),'4b675d71de64e844f5cd582348198ecb0b5b0797cc2dc3a3ad5a72c395d4d61a');
+});
+test('original 3.2 defensive reference remains byte-identical',()=>{
+  assert.equal(fileHash('defense-baselines.json'),'3761c8d21eb659a07496a336d2c046587b41d67a7530eee78a352e9372a2fab8');
+});
+test('default input generation isolates development and preserves every fifth slot',()=>{
+  const cases=B.generate();
+  assert.equal(B.digest(cases),baseline.dev.positionsHash);
+  assert.ok(cases.every(p=>p.split==='dev'&&Number(p.id.split('/')[1])%5!==0));
+  assert.throws(()=>B.benchmark('all'),/separately/);
+});
+test('input preflight rejects removal, reordering, relabeling and score drift',()=>{
+  B.checkInputs('dev',dev);
+  const first=dev[0];
+  for(const bad of [dev.slice(1),dev.slice().reverse(),[{...first,split:'invalid'},...dev.slice(1)],
+    [{...first,state:{...first.state,honba:1}},...dev.slice(1)]]){
+    assert.throws(()=>B.checkInputs('dev',bad),/before ranking/);
+  }
+});
+test('3.3 totals reconcile across all strata and paired placement roles',()=>{
+  const {total,categories,placement}=current.dev;
+  for(const mode of ['Balanced','Defense']){
+    for(const [k,n] of Object.entries(total[mode])){
+      assert.equal(Object.values(categories).reduce((sum,c)=>sum+c[mode][k],0),n);
+      assert.equal(placement.lead[mode][k]+placement.last[mode][k],categories.placement[mode][k]);
+    }
+    assert.equal(total[mode].safeOptions,200);
+  }
+  assert.deepEqual(placement.changed,{Balanced:2,Defense:2});
+});
+test('Balanced flush adjustment changes only one live peer per eligible board',()=>{
+  // Run the same source with just the final preference call removed in memory.
+  const source=require('node:fs').readFileSync(require.resolve('./decision'),'utf8');
+  const without=source.replace('preferFlushSafety(s,t,ordered);','');
+  assert.notEqual(source,without);
+  const prior=require('node:vm').runInNewContext(without+'\nDecision',{module:{exports:{}},require});
+  const D=require('./decision');
+  let changes=0;
+  for(const {state:s} of dev.filter(p=>p.category==='flush')){
+    const before=structuredClone(prior.evaluate(s)),after=D.evaluate(s);
+    const [lead]=M.rank(before,'Balanced'),[winner]=M.rank(after,'Balanced');
+    if(lead.tile!==winner.tile){
+      const threat=B.threats(s)[0];
+      assert.ok(!B.safe(lead.tile,threat)&&B.safe(winner.tile,threat));
+      const peer=before.find(r=>r.tile===winner.tile);
+      assert.ok(peer.plan.rating>lead.plan.rating-1&&!peer.plan.dead);
+      assert.ok(peer.shanten===lead.shanten&&peer.ukeire>=lead.ukeire&&
+        peer.bonus<=lead.bonus&&Number(peer.furiten)<=Number(lead.furiten));
+      peer.plan.rating+=1;
+      changes++;
+    }
+    assert.deepEqual(before,after);
+  }
+  assert.equal(changes,2);
+});
+test('Defense promotions preserve all-threat coverage and the original danger cap',()=>{
+  const D=require('./decision');
+  let promotions=0;
+  for(const {state:s} of dev.filter(p=>p.category==='placement')){
+    const rows=D.evaluate(s),[pick]=M.rank(rows,'Defense');
+    const [safe]=M.rank(rows.map(({plan,...row})=>row),'Defense');
+    if(safe.tile===pick.tile)continue;
+    assert.ok(B.threats(s).every(o=>B.safe(safe.tile,o)&&B.safe(pick.tile,o)));
+    assert.ok(pick.danger-safe.danger<=(pick.plan.protect?5:15));
+    assert.ok(pick.shanten<safe.shanten&&pick.ukeire>0&&!pick.plan.dead&&!pick.furiten&&pick.bonus<=safe.bonus);
+    promotions++;
+  }
+  assert.equal(promotions,4);
+});
+test('ranked outcomes ignore position identifiers, categories, roles and probes',()=>{
+  for(const category of B.categories){
+    const p=dev.find(x=>x.category===category);
+    const changed={...p,id:'unrelated',category:'unknown',role:'unknown',probe:null};
+    assert.deepEqual(B.evaluate(changed),B.evaluate(p));
+  }
+});

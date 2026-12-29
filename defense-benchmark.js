@@ -6,14 +6,14 @@ const Decision=require('./decision');
 const {canonical,knownHands}=require('./heldout');
 
 const seed=0xd3f170;
-const categories=['multi','flush','river','scarcity','placement','conflict'];
+const categories=Object.freeze(['multi','flush','river','scarcity','placement','conflict']);
 const digest=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const suit=t=>Math.floor(M.base(t)/9);
 const contains=(tiles,t)=>tiles.some(x=>M.base(x)===M.base(t));
 const threats=s=>s.opponents.filter(o=>o.riichi||o.melds.length>=2);
 const safe=(t,o)=>contains(o.river,t)||(o.riichi&&contains(o.passed,t));
 
-function generate(initial=seed,selection='all'){
+function generate(initial=seed,selection='dev'){
   if(!['dev','reserved','all'].includes(selection))throw Error('Use dev, reserved or all');
   if(!Number.isInteger(initial)||initial<0||initial>0xffffffff)throw Error('Expected uint32 seed');
   let rng=initial;
@@ -217,14 +217,22 @@ function summarize(cases){
     positionsHash:digest(cases),resultsHash:digest(samples),total:totals(samples),
     categories:Object.fromEntries(categories.map(k=>[k,totals(samples.filter(x=>x.category===k))]))};
 }
-function benchmark(split='dev'){
-  if(!['dev','reserved','all'].includes(split))throw Error('Use dev, reserved or all');
-  const cases=generate(seed,split);
-  const result={version:1,engine:'3.3-phase2',seed};
-  for(const name of ['dev','reserved']){
-    if(split===name||split==='all')result[name]=summarize(cases.filter(x=>x.split===name));
-  }
-  return result;
+// Frozen 3.3 protocol. The reference and engine are independent of these
+// acceptance checks. Never use the historical outcomes to select a discard.
+// Balanced: +1 once for a safe flush peer less than one unit behind.
+// Defense: <=8 draws, +5/+15 danger ceilings relative to the original minimum.
+function checkInputs(split,cases){
+  if(split!=='dev'&&split!=='reserved')throw Error('Choose dev or reserved separately');
+  const baseline=require('./defense-baselines.json');
+  if(seed!==baseline.seed||cases.length!==baseline[split].total.positions||
+     cases.some(p=>p.split!==split)||digest(cases)!==baseline[split].positionsHash)
+    throw Error('Frozen '+split+' input mismatch. Stop before ranking.');
 }
-module.exports={generate,seed,categories,digest,safe,threats,support,reference,audit,evaluate,benchmark};
+function benchmark(split='dev'){
+  if(split!=='dev'&&split!=='reserved')throw Error('Choose dev or reserved separately');
+  const cases=generate(seed,split);
+  checkInputs(split,cases);
+  return {version:1,engine:'3.3',seed,[split]:summarize(cases)};
+}
+module.exports={checkInputs,generate,seed,categories,digest,safe,threats,support,reference,audit,evaluate,benchmark};
 if(require.main===module)console.log(JSON.stringify(benchmark(process.argv[2]),null,2));
