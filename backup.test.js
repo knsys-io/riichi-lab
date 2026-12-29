@@ -152,3 +152,50 @@ test('older matches omit optional rules, seeds, sources and replay metadata',()=
   for(const p of g.players)delete p.sources;
   valid(g);
 });
+
+test('portable match v1 contains only the match, format, timestamp and version',()=>{
+  const g=game(),copy=structuredClone(g),text=B.encodeMatch(g),doc=JSON.parse(text);
+  assert.deepEqual(Object.keys(doc).sort(),['created','format','match','version']);
+  assert.equal(doc.format,'riichi-lab-match');assert.equal(doc.version,1);
+  assert.ok(Number.isFinite(Date.parse(doc.created)));
+  assert.deepEqual(B.decodeMatch(text).match,g);
+  assert.deepEqual(g,copy);
+});
+test('match files and profile backups cannot be mistaken for each other',()=>{
+  const g=game(),text=B.encodeMatch(g);
+  assert.throws(()=>B.decode(text));
+  assert.throws(()=>B.decodeMatch(B.encode({...data,match:g})));
+  for(const patch of [{version:2},{version:'1'},{created:'bad'},{format:'other'},{match:null},{data}]){
+    assert.throws(()=>B.decodeMatch(JSON.stringify({...JSON.parse(text),...patch})));
+  }
+});
+test('match import rejects unsafe history, dangerous keys and oversized input',()=>{
+  const doc=JSON.parse(B.encodeMatch(game()));
+  for(const patch of [{history:[{round:'<script>',winner:null,scores:doc.match.scores}]},{constructor:7},{log:['<img>']}]){
+    assert.throws(()=>B.decodeMatch(JSON.stringify({...doc,match:{...doc.match,...patch}})));
+  }
+  assert.throws(()=>B.decodeMatch(' '.repeat(16*1024*1024)+JSON.stringify(doc)));
+});
+test('match import applies physical, score and replay checks before use',()=>{
+  const text=B.encodeMatch(recorded());
+  for(const change of [g=>g.wall.pop(),g=>g.scores[0]++,g=>g.recording.frames[0][13][0]=99]){
+    const doc=JSON.parse(text);change(doc.match);
+    assert.throws(()=>B.decodeMatch(JSON.stringify(doc)));
+  }
+  assert.throws(()=>B.encodeMatch({}));
+});
+test('pending riichi and concealed robbery resume without resolving or advancing',()=>{
+  const g=robbery();G.kan(g,0);
+  for(const table of [declared(),g]){
+    const doc=JSON.parse(B.encodeMatch(table));
+    assert.deepEqual(B.decodeMatch(JSON.stringify(doc)).match,doc.match);
+    delete doc.match.last;
+    assert.throws(()=>B.decodeMatch(JSON.stringify(doc)));
+  }
+});
+test('portable files preserve between-hand results and optional legacy fields',()=>{
+  const g=robbery();G.kan(g,0);G.resolve(g,G.reactions(g,0)[0]);
+  delete g.rules;delete g.styles;delete g.recording;
+  const text=B.encodeMatch(g);
+  assert.deepEqual(B.decodeMatch(text).match,JSON.parse(text).match);
+});

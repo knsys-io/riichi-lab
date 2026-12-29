@@ -141,6 +141,7 @@ function preferencesPanel(){
 document.addEventListener('change',event=>{
   const el=event.target;
   if(el.id==='week-goal'&&[1,2,3,4,5,6,7].includes(Number(el.value))){saved.weeklyGoal=Number(el.value);persist();progressPage();return;}
+  if(el.id==='match-file')return Backup.chooseMatch(el);
   if(el.id==='backup-file')return Backup.choose(el);
   if(!el.id?.startsWith('pref-'))return;
   const key=el.id.slice(5),n=Number(el.value);
@@ -327,6 +328,7 @@ function progressPage(){
     <p>${persistent?'Progress and saved hands are stored in this browser.':'Browser storage is full or unavailable. Recent changes may be lost. Export your save before closing or reloading.'} Reviews count as attempts. In Auto mode each skill moves up after 4 or 5 correct in the last five questions and down after 2 or fewer. Reviews and manual difficulty sessions do not affect Auto levels. Correct retries return after 1, 3, 7 and 14 days. A miss restarts the schedule.</p></div>
     <section class="panel block wipe-panel"><div><h2>Saved data · ${Profiles.name()}</h2><p>Keep a local backup of progress, matches, replays and preferences.</p></div>
       <div class="film-tools">${btn('prefs-open','Preferences','text-btn')}${btn('backup-export','Export save','primary')}${btn('backup-import','Import save')}${btn('wipe-open','Wipe data','wipe-button')}</div>
+      <div class="film-tools">${saved.match?btn('backup-exportMatch','Export match JSON','text-btn'):''}${btn('backup-importMatch','Import match','text-btn')}</div>
       <input type="file" id="backup-file" accept=".json,application/json" hidden></section>`;
 }
 function selectBox(id,label,options,selected){

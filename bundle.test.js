@@ -1855,13 +1855,13 @@ test('continue card uses current round, length, difficulty, points, tie order an
   const html=run('page.innerHTML');
   for(const pattern of [/Continue match/,/East 1/,/Single round/,/Beginner/,/25,000/,/4th/,/69 draws left/,/play-resume/,/play-abandon/])assert.match(html,pattern);
 });
-test('dashboard JSON export uses the existing version one profile envelope',()=>{
+test('full profile export still uses the existing version one profile envelope',()=>{
   const {run}=exitTable();
   run("click('saveExit');let exported;globalThis.Blob=class{constructor(parts){exported=JSON.parse(parts[0])}};globalThis.URL={createObjectURL:()=>''};document.createElement=()=>({click(){},remove(){}});document.body.append=()=>{};click('export','backup')");
   assert.equal(run('exported.version'),1);
   assert.equal(run('exported.format'),'riichi-lab');
   assert.equal(run('JSON.stringify(exported.data.match)'),run(tableJSON));
-  assert.match(run('page.innerHTML'),/Export JSON/);
+  assert.match(run('page.innerHTML'),/backup-exportMatch/);
 });
 test('cancelled abandon and stale confirmation preserve the saved match',()=>{
   const {run,store}=exitTable();
@@ -1894,4 +1894,111 @@ test('completed matches retain result navigation without a live continue card',(
   run("go('home')");
   assert.match(run('page.innerHTML'),/View results/);
   assert.doesNotMatch(run('page.innerHTML'),/Continue match|play-abandon/);
+});
+
+function transferFixture(){
+  const h=portableHarness(),run=h.open(()=>0);
+  run("saved.weeklyGoal=6;saved.step=true;persist();modal.querySelector=s=>modal.innerHTML.includes('backup-confirmMatch');const incoming=Match.create(8,()=>.42,true,0);Replay.capture(incoming)");
+  const choose=(source='Backup.encodeMatch(incoming)')=>run("Backup.chooseMatch({files:[{text:async()=>"+source+"}]})");
+  const confirm=()=>run("click('confirmMatch','backup')");
+  return {...h,run,choose,confirm};
+}
+test('match JSON download excludes player progress and leaves full export available',()=>{
+  const {run}=exitTable();
+  run("click('saveExit');let file;globalThis.Blob=class{constructor(parts){file=JSON.parse(parts[0])}};globalThis.URL={createObjectURL:()=>''};document.createElement=()=>({click(){},remove(){}});document.body.append=()=>{};click('exportMatch','backup')");
+  assert.equal(run('file.format'),'riichi-lab-match');
+  assert.equal(run('JSON.stringify(file.match)'),run(tableJSON));
+  assert.equal(run('file.data'),undefined);
+  assert.match(run('page.innerHTML'),/backup-importMatch/);
+  assert.match(run('page.innerHTML'),/backup-exportMatch[^>]*>Export JSON/);
+  run("click('export','backup')");
+  assert.equal(run('file.format'),'riichi-lab');
+});
+test('match preview shows public context and cancel writes nothing',async()=>{
+  const {run,choose,confirm,store}=transferFixture(),before=new Map(store);
+  await choose();
+  const html=run('modal.innerHTML');
+  for(const text of ['East 1','East &amp; South','Beginner','25,000','69 draws','Import match'])assert.ok(html.includes(text));
+  assert.doesNotMatch(html,/botSeed|recording|data-code/);
+  assert.deepEqual(store,before);
+  run("click('close','')");confirm();
+  assert.deepEqual(store,before);assert.equal(run('!!saved.match'),false);
+});
+test('match import replaces an unfinished table only on explicit confirmation',async()=>{
+  const {run,choose,confirm,open}=transferFixture();
+  run('saved.match=Match.create(4);persist()');
+  await choose();
+  assert.match(run('modal.innerHTML'),/Replace unfinished match/);
+  assert.equal(run('saved.match.length'),4);
+  confirm();
+  const expected=run('JSON.stringify(incoming)');
+  assert.equal(run(tableJSON),expected);
+  const after=open(()=>0);after("click('resume')");
+  assert.equal(after(tableJSON),expected);
+});
+test('match import isolates other profile slots, training records and scoring drafts',async()=>{
+  const {run,choose,confirm,store}=transferFixture();
+  store.set('riichi-lab-v2-player-7','other');
+  run("saved.sessions=[{right:3,total:4}];saved.dojo={score:[true]};persist()");
+  scoreDraft(run);
+  const draft=run("sessionStorage.getItem(saveKey+':score-draft')");
+  assert.ok(draft);
+  const before=JSON.parse(store.get('riichi-lab-v2'));
+  await choose();confirm();
+  const {match,...kept}=JSON.parse(store.get('riichi-lab-v2'));
+  assert.equal(match.length,8);assert.deepEqual(kept,before);
+  assert.equal(store.get('riichi-lab-v2-player-7'),'other');
+  assert.equal(run("sessionStorage.getItem(saveKey+':score-draft')"),draft);
+});
+test('match import refuses stale profile or changed storage after preview',async()=>{
+  const {run,choose,confirm,store}=transferFixture();
+  await choose();
+  store.set('riichi-lab-players-v1',JSON.stringify({active:7,players:[{id:0,name:'First'},{id:7,name:'Second'}]}));
+  const before=new Map(store);
+  confirm();assert.deepEqual(store,before);
+  store.delete('riichi-lab-players-v1');
+  await choose();store.set('riichi-lab-v2','newer');confirm();
+  assert.equal(store.get('riichi-lab-v2'),'newer');assert.equal(run('!!saved.match'),false);
+});
+test('match import rejects stale selection and invalid files before confirmation',async()=>{
+  const {run,choose,confirm,store}=transferFixture(),before=new Map(store);
+  const first=run("let release;Backup.chooseMatch({files:[{text:()=>new Promise(ok=>release=ok)}]})");
+  await choose("Backup.encode(saved)");
+  run("release(Backup.encodeMatch(incoming))");await first;
+  assert.match(run('modal.innerHTML'),/Cannot read match/);
+  confirm();assert.deepEqual(store,before);
+  await choose();run('saved.match=Match.create(1)');confirm();
+  assert.equal(run('saved.match.length'),1);
+});
+test('match import quota failure keeps both the previous table and replay archives',async()=>{
+  const {run,choose,confirm,store}=transferFixture();
+  run("saved.match=Match.create(4);saved.films=[{id:1},{id:2}];persist()");
+  const before=new Map(store);
+  await choose();run("localStorage.setItem=()=>{throw Error('quota')}");confirm();
+  assert.deepEqual(store,before);
+  assert.equal(run('saved.match.length'),4);
+  assert.equal(run('saved.films.length'),2);
+  assert.match(run('modal.innerHTML'),/Import failed/);
+});
+test('match import isolates colliding replay identifiers and stale hand links',async()=>{
+  const {run,choose,confirm}=transferFixture();
+  run("saved.films=[{id:incoming.replayId,hands:[]}];incoming.history=[{winner:null,scores:incoming.scores.slice(),film:incoming.replayId+'_0'}];persist()");
+  await choose();confirm();
+  assert.equal(run('saved.match.replayId!==saved.films[0].id'),true);
+  assert.equal(run('saved.match.history[0].film'),undefined);
+  assert.equal(run('saved.films[0].hands.length'),0);
+});
+for(const id of ['','0'])test('match import grants no duplicate '+(id?'challenge':'ranked')+' progression after reload',async()=>{
+  const {run,choose,confirm,open}=transferFixture();
+  run("incoming.league={id:'"+id+"',name:'Original'};saved.league={tier:1,marks:2,games:5,cleared:[]};persist()");
+  const old=run('JSON.stringify(saved.league)');
+  await choose();assert.match(run('modal.innerHTML'),/practice only/i);
+  confirm();
+  const again=open(()=>0);
+  again("const imported=saved.match;Match.finish(imported);imported.result.end=true;Replay.capture(imported);Dojo.settle(imported);Dojo.settle(imported);Ranks.matches(saved)");
+  assert.equal(again('saved.results?.length||0'),0);
+  assert.equal(again('saved.mastery.hands'),0);
+  assert.equal(again('saved.films.at(-1).hands.length'),1);
+  assert.equal(again('JSON.stringify(saved.league)'),old);
+  assert.equal(run('incoming.league.outcome'),undefined);
 });

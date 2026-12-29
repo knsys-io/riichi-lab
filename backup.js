@@ -181,23 +181,44 @@ const Backup=(()=>{
     return g.recording==null||validRecording(g,g.recording);
   }
 
+  const ok=value=>{if(!value)throw Error('Invalid Riichi Lab backup');};
+  function inspect(x,depth=0,profile=false){
+    ok(depth<48);
+    if(typeof x==='string')ok(!/[<"]/.test(x));
+    if(typeof x==='number')ok(Number.isFinite(x));
+    if(x&&typeof x==='object')for(const [k,v] of Object.entries(x)){
+      ok(!Object.hasOwn(Object.prototype,k)&&k!=='prototype'&&!/[<"]/.test(k));
+      if(profile&&depth===0&&k==='history')continue; // Serialized drill keys, never rendered.
+      inspect(v,depth+1);
+    }
+  }
+  const practiceOutcome='Imported practice · No ladder or challenge credit';
+  const importedPractice=g=>g.league?.outcome===practiceOutcome;
+  function portableMatch(g){
+    if(!validMatch(g)||g.replayId!=null&&!natural(g.replayId))return false;
+    if(g.league!=null&&(!record(g.league)||typeof g.league.name!=='string'||!['','0','1','2'].includes(g.league.id)))return false;
+    return true;
+  }
+  function encodeMatch(match){
+    ok(portableMatch(match));
+    return JSON.stringify({format:'riichi-lab-match',version:1,created:new Date().toISOString(),match});
+  }
+  function decodeMatch(text){
+    ok(typeof text==='string'&&text.length<=limit);
+    const doc=JSON.parse(text);
+    ok(doc?.format==='riichi-lab-match'&&doc.version===1&&Object.keys(doc).length===4&&
+       typeof doc.created==='string'&&Number.isFinite(Date.parse(doc.created)));
+    inspect(doc);
+    ok(portableMatch(doc.match));
+    return {match:doc.match,date:new Date(doc.created).toLocaleDateString()};
+  }
+
   function decode(text){
-    const ok=value=>{if(!value)throw Error('Invalid Riichi Lab backup');};
     ok(typeof text==='string'&&text.length<=limit);
     const doc=JSON.parse(text);
     ok(doc?.format==='riichi-lab'&&doc.version===1&&record(doc.data)&&typeof doc.created==='string'&&Number.isFinite(Date.parse(doc.created)));
     const d=doc.data;
-    function inspect(x,depth=0){
-      ok(depth<48);
-      if(typeof x==='string')ok(!/[<"]/.test(x));
-      if(typeof x==='number')ok(Number.isFinite(x));
-      if(x&&typeof x==='object')for(const [k,v] of Object.entries(x)){
-        ok(!Object.hasOwn(Object.prototype,k)&&k!=='prototype'&&!/[<"]/.test(k));
-        if(depth===0&&k==='history')continue; // Serialized drill keys, never rendered.
-        inspect(v,depth+1);
-      }
-    }
-    inspect(d);
+    inspect(d,0,true);
     ok(record(d.history)&&record(d.skills)&&record(d.stats));
     for(const [key,value] of Object.entries(d.history))ok(/^[a-z]+$/i.test(key)&&!Object.hasOwn(Object.prototype,key)&&list(value,x=>typeof x==='string'&&!x.includes('<')));
     for(const key of ['positions','missed','sessions'])ok(list(d[key],record));
@@ -252,28 +273,96 @@ const Backup=(()=>{
     }
     return {data:d,date:new Date(doc.created).toLocaleDateString()};
   }
-  let pending=null;
-  function download(){
-    const url=URL.createObjectURL(new Blob([encode(saved)],{type:'application/json'}));
+  // Keep previews separate from full-profile restores. Opening another file
+  // invalidates both the previous confirmation and any slower pending read.
+  let pending=null,preview=null,selection=0;
+  function resetSelection(){
+    pending=preview=null;
+    return ++selection;
+  }
+  function download(matchOnly=false){
+    const text=matchOnly?encodeMatch(saved.match):encode(saved);
+    const blob=new Blob([text],{type:'application/json'});
+    if(matchOnly&&blob.size>limit)throw Error('Match file too large');
+    const url=URL.createObjectURL(blob);
     const link=document.createElement('a');
-    link.href=url;link.download='riichi-lab-'+Profiles.name().replaceAll(' ','-')+'-'+day()+'.json';
+    link.href=url;link.download=(matchOnly?'riichi-lab-match-':'riichi-lab-'+Profiles.name().replaceAll(' ','-')+'-')+day()+'.json';
     document.body.append(link);link.click();link.remove();
     setTimeout(()=>URL.revokeObjectURL(url),30000);
+  }
+  async function chooseMatch(input){
+    const id=resetSelection(),file=input.files?.[0];
+    if(!file)return;
+    input.value='';
+    let old;
+    try{old=localStorage.getItem(saveKey);}
+    catch{return show('Import failed','<p>Browser storage is unavailable. No changes were made.</p>');}
+    try{
+      ok(file.size===undefined||file.size<=limit);
+      const text=await file.text();
+      if(id!==selection)return;
+      const {match:g,date}=decodeMatch(text);
+      const previous=saved.match,replace=previous&&!previous.result?.end;
+      const length={1:'Single round',4:'East only',8:'East &amp; South'}[g.length];
+      const phase={turn:'Turn',react:'Call decision',result:'Hand results'}[g.phase];
+      preview={match:g,previous,old,current:JSON.stringify(previous)};
+      show('Import match?',`<p>Saved on ${date} · ${length} · ${Match.levels[g.difficulty??2]}</p>
+        <p><strong>${Match.title(g)} · ${phase}</strong><br>${number(g.scores[0])} points · ${g.wall.length} draws left</p>
+        ${g.league?'<p><strong>Practice only.</strong> Imported ranked and challenge games cannot earn ladder marks or challenge clears.</p>':''}
+        <p>${replace?'This replaces your unfinished match. Export it first to keep a copy. ':previous?'This replaces the current results screen. ':''}Only the table for ${Profiles.name()} changes. Progress, preferences and replay archives stay here.</p>
+        <div class="film-tools">${previous?btn('backup-exportMatch','Export current match','text-btn'):''}
+        ${btn('close','Cancel')}${btn('backup-confirmMatch',replace?'Replace unfinished match':'Import match','primary')}</div>`);
+    }catch{
+      if(id===selection)show('Cannot read match','<p>Choose a valid Riichi Lab match JSON file up to 16 MB. Use Import save for full profiles. No changes were made.</p>');
+    }
+  }
+  function confirmMatch(){
+    if(!preview||!modal.open||!modal.querySelector('[data-action="backup-confirmMatch"]'))return;
+    const {match:g,previous,old,current}=preview;
+    resetSelection();
+    try{
+      if(!Profiles.isActive()||localStorage.getItem(saveKey)!==old||previous!==saved.match||current!==JSON.stringify(saved.match))
+        return show('Import canceled','<p>The profile or table changed. Reload before importing again.</p>');
+    }catch{return show('Import failed','<p>Browser storage is unavailable. No changes were made.</p>');}
+
+    // Replays belong to the originating profile. Never append to a local
+    // archive or follow a foreign hand link, even on a repeat import.
+    for(const hand of g.history)delete hand.film;
+    const used=new Set((saved.films||[]).map(f=>f.id));
+    for(const item of [...(saved.results||[]),...(saved.redo||[])])
+      if(item.recordId)used.add(Number(item.recordId.split('_')[0]));
+    if(g.replayId==null||used.has(g.replayId)){
+      g.replayId=Date.now();
+      while(used.has(g.replayId))g.replayId++;
+    }
+    // The existing settlement guard treats a recorded outcome as settled.
+    if(g.league)g.league={id:g.league.id,name:'Imported practice',outcome:practiceOutcome};
+    if(!storeProfile({...saved,match:g}))
+      return show('Import failed','<p>Browser storage is full or unavailable. Your previous match and profile are unchanged.</p>');
+    Play.restoreMatch(g);
   }
   async function choose(input){
     const file=input.files?.[0];
     if(!file)return;
-    pending=null;input.value='';
+    const id=resetSelection();input.value='';
     try{
       if(file.size>limit)throw Error();
-      const {data,date}=decode(await file.text());
+      const text=await file.text();
+      if(id!==selection)return;
+      const {data,date}=decode(text);
       pending=JSON.stringify(data);
       show('Restore your backup?',`<p>Saved on ${date} · ${data.results?.length||0} hands · ${Object.values(data.puzzleMarks||{}).filter(Boolean).length} solved puzzles · ${data.match?'includes a match':'no match in progress'}</p>
         <p>This replaces progress, settings and replays for ${Profiles.name()} only. Close other tabs first. You can export your current progress before continuing.</p>
         <div class="film-tools">${btn('backup-export','Export current save','text-btn')}${btn('close','Cancel')}${btn('backup-confirm','Replace and reload','primary')}</div>`);
-    }catch{show('Cannot read backup','<p>Choose a valid Riichi Lab JSON export under 16 MB. Your current progress is unchanged.</p>');}
+    }catch{if(id===selection)show('Cannot read backup','<p>Choose a valid Riichi Lab JSON export under 16 MB. Your current progress is unchanged.</p>');}
   }
   function handle(action){
+    if(action==='exportMatch'){
+      try{return download(true);}
+      catch{return show('Cannot export match','<p>Check that the table is valid and under 16 MB. You can still export a full profile from Progress.</p>');}
+    }
+    if(action==='importMatch')return $('match-file').click();
+    if(action==='confirmMatch')return confirmMatch();
     if(action==='export')return download();
     if(action==='import')return $('backup-file').click();
     if(action!=='confirm'||!pending||!modal.open||!modal.querySelector('[data-action="backup-confirm"]'))return;
@@ -281,6 +370,6 @@ const Backup=(()=>{
     catch{return show('Restore failed','<p>Browser storage is unavailable or full. Your current progress is unchanged.</p>');}
     Dojo.clearDraft();pending=null;window.location.reload();
   }
-  return {encode,decode,validMatch,choose,handle};
+  return {encode,decode,validMatch,encodeMatch,decodeMatch,chooseMatch,importedPractice,choose,handle};
 })();
 if(typeof module!=='undefined')module.exports=Backup;

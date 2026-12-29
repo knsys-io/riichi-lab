@@ -47,6 +47,9 @@ const Replay=(()=>{
     film.hands.push(t);
     film.place=r.end?Match.order(g).indexOf(0)+1:null;
     g.recording=null;
+    // Keep the local replay for review, without counting imported ranked
+    // attempts again in skills, activity, result totals or the retry queue.
+    if(typeof Backup!=='undefined'&&Backup.importedPractice(g))return;
     const metrics={recordId:t.id,concepts:t.notes.filter(flagged).map(Report.concept),day:day(),win:r.winner===0,deal:r.winner!==null&&!r.tsumo&&g.last.from===0,
       points:r.winner===0?r.score.payment.total:0,place:film.place,delta:g.scores[0]-g.start[0],
       declarations:g.players[0].riichi,errors:t.notes.filter(flagged).map(n=>n.level)};

@@ -101,6 +101,6 @@ const Profiles=(()=>{
     }catch{return error('Could not save the player change. Check browser storage and export your progress.');}
     window.location.reload();
   }
-  return {key,name,panel,handle,track,totals,validName};
+  return {key,name,panel,handle,track,totals,validName,isActive:()=>read().active===current};
 })();
 if(typeof module!=='undefined')module.exports=Profiles;
