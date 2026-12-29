@@ -1,0 +1,189 @@
+{
+  "frozenCommit": "c0ec794a09a17661db1604023fb832b4f9cf70d3",
+  "version": 1,
+  "engine": "3.3",
+  "seed": 13889904,
+  "reserved": {
+    "placement": {
+      "lead": {
+        "positions": 5,
+        "Balanced": {
+          "safeOptions": 5,
+          "safetyViolations": 0,
+          "avoidableDanger": 0,
+          "excessUnits": 0,
+          "agreement": 5,
+          "unnecessaryFolds": 0
+        },
+        "Defense": {
+          "safeOptions": 5,
+          "safetyViolations": 0,
+          "avoidableDanger": 0,
+          "excessUnits": 0,
+          "agreement": 5,
+          "unnecessaryFolds": 2
+        }
+      },
+      "last": {
+        "positions": 5,
+        "Balanced": {
+          "safeOptions": 5,
+          "safetyViolations": 0,
+          "avoidableDanger": 0,
+          "excessUnits": 0,
+          "agreement": 5,
+          "unnecessaryFolds": 0
+        },
+        "Defense": {
+          "safeOptions": 5,
+          "safetyViolations": 0,
+          "avoidableDanger": 0,
+          "excessUnits": 0,
+          "agreement": 5,
+          "unnecessaryFolds": 0
+        }
+      },
+      "changed": {
+        "Balanced": 0,
+        "Defense": 2
+      }
+    },
+    "positionsHash": "e54a9524e38d563e9f61e86c4da6dc9116b5603756754a93eda836bc7a438771",
+    "resultsHash": "5a7ac8fce97c535ad907acba27a89f34a2fb8edb2669c37320003d929c30b400",
+    "total": {
+      "positions": 60,
+      "Balanced": {
+        "safeOptions": 50,
+        "safetyViolations": 13,
+        "avoidableDanger": 2,
+        "excessUnits": 7.5,
+        "agreement": 44,
+        "unnecessaryFolds": 0
+      },
+      "Defense": {
+        "safeOptions": 50,
+        "safetyViolations": 5,
+        "avoidableDanger": 1,
+        "excessUnits": 1,
+        "agreement": 53,
+        "unnecessaryFolds": 10
+      }
+    },
+    "categories": {
+      "multi": {
+        "positions": 10,
+        "Balanced": {
+          "safeOptions": 10,
+          "safetyViolations": 4,
+          "avoidableDanger": 0,
+          "excessUnits": 0,
+          "agreement": 6,
+          "unnecessaryFolds": 0
+        },
+        "Defense": {
+          "safeOptions": 10,
+          "safetyViolations": 0,
+          "avoidableDanger": 0,
+          "excessUnits": 0,
+          "agreement": 10,
+          "unnecessaryFolds": 2
+        }
+      },
+      "flush": {
+        "positions": 10,
+        "Balanced": {
+          "safeOptions": 10,
+          "safetyViolations": 3,
+          "avoidableDanger": 1,
+          "excessUnits": 1.5,
+          "agreement": 7,
+          "unnecessaryFolds": 0
+        },
+        "Defense": {
+          "safeOptions": 10,
+          "safetyViolations": 2,
+          "avoidableDanger": 0,
+          "excessUnits": 0,
+          "agreement": 8,
+          "unnecessaryFolds": 3
+        }
+      },
+      "river": {
+        "positions": 10,
+        "Balanced": {
+          "safeOptions": 10,
+          "safetyViolations": 1,
+          "avoidableDanger": 1,
+          "excessUnits": 6,
+          "agreement": 9,
+          "unnecessaryFolds": 0
+        },
+        "Defense": {
+          "safeOptions": 10,
+          "safetyViolations": 1,
+          "avoidableDanger": 1,
+          "excessUnits": 1,
+          "agreement": 9,
+          "unnecessaryFolds": 3
+        }
+      },
+      "scarcity": {
+        "positions": 10,
+        "Balanced": {
+          "safeOptions": 10,
+          "safetyViolations": 5,
+          "avoidableDanger": 0,
+          "excessUnits": 0,
+          "agreement": 6,
+          "unnecessaryFolds": 0
+        },
+        "Defense": {
+          "safeOptions": 10,
+          "safetyViolations": 2,
+          "avoidableDanger": 0,
+          "excessUnits": 0,
+          "agreement": 9,
+          "unnecessaryFolds": 0
+        }
+      },
+      "placement": {
+        "positions": 10,
+        "Balanced": {
+          "safeOptions": 10,
+          "safetyViolations": 0,
+          "avoidableDanger": 0,
+          "excessUnits": 0,
+          "agreement": 10,
+          "unnecessaryFolds": 0
+        },
+        "Defense": {
+          "safeOptions": 10,
+          "safetyViolations": 0,
+          "avoidableDanger": 0,
+          "excessUnits": 0,
+          "agreement": 10,
+          "unnecessaryFolds": 2
+        }
+      },
+      "conflict": {
+        "positions": 10,
+        "Balanced": {
+          "safeOptions": 0,
+          "safetyViolations": 0,
+          "avoidableDanger": 0,
+          "excessUnits": 0,
+          "agreement": 6,
+          "unnecessaryFolds": 0
+        },
+        "Defense": {
+          "safeOptions": 0,
+          "safetyViolations": 0,
+          "avoidableDanger": 0,
+          "excessUnits": 0,
+          "agreement": 7,
+          "unnecessaryFolds": 0
+        }
+      }
+    }
+  }
+}

@@ -64,7 +64,9 @@ Run `node defense-benchmark.js` for the 240 development positions. Generation de
 
 **Evaluation protocol.** The development gates are at most 3 avoidable Balanced flush cases and 8 unnecessary Defense placement folds, no additional overall safety violations for either strategy and unchanged results across all seven puzzle benchmarks. Tests pin the engine, reference method, baseline and ordered development outcomes. The table below separates the historical 3.2 rows from 3.3 development results.
 
-The 60-position Engine 3.3 evaluation is pending. Historical 3.2 aggregates were already published. For the later one-time run, verify the frozen commit and clean tree with `node verify.js` first. Run `node defense-benchmark.js reserved` once and preserve the JSON output with the commit ID. Report both strategies, all six groups, paired placement results, input and outcome hashes, and changes against the same 3.2 split. Report regressions alongside gains. Do not select weights, thresholds or examples from these results or repeat the evaluation for tuning. Each group has only ten reserved decisions, and the placement group has five paired boards. Treat differences as descriptive.
+**One-time evaluation complete.** We evaluated the frozen Engine 3.3 commit `c0ec794` once on the 60 reserved decisions. The [result record](engine-3.3-reserved.json) includes the commit ID, ordered input and outcome hashes, six groups and paired placement results. Use that record for future comparisons. Retire this split from evaluation and tuning. The 3.2 aggregates were already public, and each group has just ten decisions. Treat differences as descriptive.
+
+Balanced matched its 3.2 metrics in every group. Defense changed only in placement, where agreement rose from 7/10 to 10/10 and unnecessary folds fell from 6 to 2. Across five paired boards, Defense changed its cut with the score context on two boards, up from zero. In first place, folds fell from 3 to 2 with agreement steady at 5/5. In fourth, folds fell from 3 to 0 and agreement rose from 2/5 to 5/5. Neither strategy added safety violations or avoidable danger.
 
 **Sample.** A seeded generator (0xd3f170) draws from a red-five wall and rejects complete hands, hands beyond three shanten and canonical duplicates from the puzzle banks. It uses no WWYD answers or archived final evaluation cases. Every fifth board in each group is reserved. Each group has 40 development and 10 reserved positions.
 
@@ -96,6 +98,8 @@ The 25 placement boards each appear twice with scores swapped. Both variants sta
 | 3.2 Reserved Defense | 5/50 | 1/60 | 50/60 | 14/60 |
 | 3.3 Development Balanced | 71/200 | 8/240 | 171/240 | 0/240 |
 | 3.3 Development Defense | 21/200 | 9/240 | 219/240 | 42/240 |
+| 3.3 Reserved Balanced | 13/50 | 2/60 | 44/60 | 0/60 |
+| 3.3 Reserved Defense | 5/50 | 1/60 | 53/60 | 10/60 |
 
 The JSON also records per-group totals, placement-pair changes, and SHA-256 fingerprints of the ordered inputs and outcomes. The earlier 500-position benchmark and its retired final slice remain separate.
 
