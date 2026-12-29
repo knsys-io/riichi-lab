@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Y1w6AlsZH/2S9g6ZV/eyF3P0MOp4ai3j/Kzmqa9luYk='; frame-src 'self' file:; connect-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-O39yZrqGdEW3wAmUXxbWi8NX7ljj3AERgQB0erwmZP4='; frame-src 'self' file:; connect-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
   <title>Riichi Lab · Training</title>
   <style>*{box-sizing:border-box}
 :root{--ink:#192e2b;--muted:#60736f;--green:#096b58;--line:#e1e7e3;--pale:#e6f5ee;font:15px/1.45 "Segoe UI",system-ui,sans-serif;color:var(--ink);background:#f5f7f5}
@@ -3513,8 +3513,8 @@ const Practice = ((drills)=>{
     const history=data.history[topic]||[];
     data.history[topic]=history.filter(x=>x!==id).concat(id).slice(-100);
   }
-  function fresh(data,topic,random,index,used){
-    const history=data.history[topic]??=[];
+  function fresh(data,topic,random,index,used,previewOnly=false){
+    const history=data.history[topic]||[];
     const pending=new Set(data.missed.map(key));
     let best,oldest=Infinity;
     for(let j=0;j<50;j++){
@@ -3524,13 +3524,15 @@ const Practice = ((drills)=>{
       if(age<oldest){best=q;oldest=age;}
       if(age===-1)break;
     }
+    if(!best&&previewOnly)return null;
     if(!best)throw Error('No distinct question available.');
     const id=key(best);
-    remember(data,topic,id);
+    if(!previewOnly)remember(data,topic,id);
     used.add(id);
     return best;
   }
-  return {key,remember,levels,level,due,record,fresh,nextDay};
+  const preview=(data,topic,random,index,used)=>fresh(data,topic,random,index,used,true);
+  return {preview,key,remember,levels,level,due,record,fresh,nextDay};
 })(typeof module==='undefined'?Drills:require('./drills'));
 if(typeof module!=='undefined')module.exports=Practice;
 
@@ -5759,7 +5761,64 @@ const Coaching=(()=>{
     }[result];
     return {quality:grade,outcome:result,label,message};
   }
-  return {analyze,assess};
+  // Plan with the actual queue objects so only a due submission can advance
+  // them. Temporary boards and generated questions never enter the profile.
+  function session(data,today,{report,practice,restore,variant,random=Math.random}){
+    const plan=report.training(data),rank=new Map(plan.ranked.map((x,i)=>[x.k,i]));
+    const priority=q=>rank.get(report.concept(q.n))??Infinity;
+    const hidden=report.hiddenRecord(data.match);
+    const queue=list(data.redo).filter(q=>q?.snapshot&&q.n&&q.id&&q.due&&
+      (!hidden||!(q.recordId===hidden||q.id.startsWith(hidden+'_'))))
+      .sort((a,b)=>a.due.localeCompare(b.due)||priority(a)-priority(b)||report.priority(a,b));
+    const items=[],ids=new Set(),positions=new Set(),hands=new Set();
+    const tiles=hand=>hand.slice().sort((a,b)=>a-b).join(',');
+    function distinctQuiz(q){
+      const hand=q.rack?q.choices:q.hand;
+      if(!Array.isArray(hand)||!hand.length)return true;
+      const key=tiles(hand);
+      if(hands.has(key))return false;
+      hands.add(key);return true;
+    }
+    function unique(board){
+      const p=board.players[0];
+      const key=JSON.stringify([board.phase,tiles(p.hand),p.melds,board.last?.tile,
+        board.players.map(o=>[o.river,o.melds,o.riichi])]);
+      if(positions.has(key))return false;
+      positions.add(key);hands.add(tiles(p.hand));return true;
+    }
+    let first;
+    for(const q of queue){
+      if(ids.has(q.id))continue;
+      let board;
+      try{
+        board=restore(q.snapshot,0);
+        if(!(board.phase==='turn'&&board.turn===0||board.phase==='react'&&board.last&&board.last.from!==0)||
+          !board.players[0].hand.length||!unique(board))continue;
+      }catch{continue;} // A legacy snapshot may no longer be playable.
+      ids.add(q.id);
+      first??=board;
+      items.push({kind:'retry',q});
+      if(items.length===3)break;
+    }
+    if(!first)return [];
+    const trial=variant(first,random);
+    if(trial&&unique(trial.board))items.splice(Math.min(2,items.length),0,{kind:'variant',q:items[0].q,trial});
+    const reserved=new Set([data.daily,data.personal,data.paused].flatMap(s=>list(s?.deck).map(practice.key)));
+    for(const q of practice.due(data,today)){
+      if(items.length===5)break;
+      const id=practice.key(q);
+      if(!plan.topics.includes(q.topic)||reserved.has(id)||!distinctQuiz(q))continue;
+      items.push({kind:'review',q});reserved.add(id);
+    }
+    const used=new Set([...reserved,...data.missed.map(practice.key)]);
+    for(const topic of plan.topics){
+      if(items.length===5)break;
+      const q=practice.preview(data,topic,random,Math.floor(random()*1800),used);
+      if(q&&distinctQuiz(q))items.push({kind:'fresh',q});
+    }
+    return items;
+  }
+  return {analyze,assess,session};
 })();
 if(typeof module!=='undefined')module.exports=Coaching;
 
@@ -6239,6 +6298,7 @@ const Replay=(()=>{
     const personal=saved.personal?.day===day()?saved.personal:null;
     const actions=Report.reviewQueue(saved,day()).map(q=>({action:q.action,label:q.label+' ('+q.count+')'}));
     if(!personal?.finished)actions.push({action:'start-personal',label:personal?'Resume daily set':'Start daily set'});
+    if(saved.redo?.length)actions.push({action:'mixed-start',label:'Train my mistakes'});
     const topics=personal?.deck.map(q=>q.topic)||plan.topics;
     const changed=topics.length!==plan.topics.length||topics.some((t,i)=>t!==plan.topics[i]);
     let reason='Balanced practice';
@@ -6328,7 +6388,7 @@ const Replay=(()=>{
     if(view!=='stats')go('stats');
     modal.close();window.scrollTo(0,0);
   }
-  let branch=null,answerShown=false;
+  let branch=null,answerShown=false,mixedStep=null;
   function seek(j){
     branch=null;
     index=Math.max(0,Math.min(j,tape.frames.length-1));
@@ -6347,19 +6407,20 @@ const Replay=(()=>{
     film=saved.films.find(f=>f.id===id);
     tape=film?.hands[hand];
     if(!tape)return go('stats');
-    reveal=false;question=null;queue=[];
+    mixedStep=null;reveal=false;question=null;queue=[];
     enter();seek(frame);
   }
-  function start(items){
+  function start(items,step=null){
+    mixedStep=step;
     queue=items.slice(1);question=items[0];reveal=false;
     if(!question)return go('stats');
-    tape=question.snapshot;enter();seek(0);
+    tape=question.snapshot;if(!step)enter();seek(0);
   }
   const nameOf=a=>a.type+(a.tiles?' '+format(a.tiles):'');
   const original=n=>n.move+(n.used?' '+format(n.used):'')+' · '+M.code(n.tile);
   const schedule=(q,ok)=>Mistakes.schedule(q,ok);
   function submit(action,k){
-    if(!question||feedback)return;
+    if(!question||feedback||mixedStep&&!mixedStep.valid())return;
     const revealOnly=action==='answer';
     if(!revealOnly&&!(calls.length?action==='call':action==='discard'||action==='reach'||winning&&action==='tsumo'))return;
     const best=rows[0],r=rows.find(x=>x.tile===focus);
@@ -6381,10 +6442,11 @@ const Replay=(()=>{
       why=(best.declare&&best.plan.wait.lock?'Riichi on ':'Discard ')+M.name(best.tile)+'. '+
         (Decision.compare(best,revealOnly?null:r)||'This is the balanced recommendation.')+' '+(r?.plan.wait?.reason||'');
     }
+    mixedStep?.finish(revealOnly?null:ok);
     if(revealOnly){
       feedback={revealed:true,why,schedule:'No practice credit. Schedule unchanged.'};
     }else{
-      Profiles.track();
+      if(!mixedStep||question.due<=day())Profiles.track();
       feedback={ok,why,retry:r&&!winning?{tile:r.tile,move:action==='reach'?'Riichi':'Discard'}:null,schedule:schedule(question,ok)};persist();
     }
     paint();
@@ -6597,12 +6659,12 @@ const Replay=(()=>{
   }
   function panel(n,hasComparison){
     if(branch)return practicePanel();
-    if(question&&!feedback)return '<h2>What would you do?</h2><p>Use the board to choose a move. Try to balance speed, safety and value.</p><p>Positions left · '+(queue.length+1)+'</p>'+(question.stage==null?'':'<p>Scheduled successes · '+question.stage+' / 5</p>')+button('answer','Reveal answer')+'<small>Revealing skips practice credit.</small>';
+    if(question&&!feedback)return '<h2>What would you do?</h2><p>Use the board to choose a move. Try to balance speed, safety and value.</p><p>'+(mixedStep?mixedStep.label:'Positions left · '+(queue.length+1))+'</p>'+(question.stage==null?'':'<p>Scheduled successes · '+question.stage+' / 5</p>')+button('answer','Reveal answer')+'<small>Revealing skips practice credit.</small>';
     if(!question&&n&&flagged(n)&&!answerShown)return '<h2>Revisit this decision</h2><p>Try the position before checking the original move.</p>'+button('retry','Retry this move','primary')+button('answer','Reveal answer');
     let out=feedback?'<h2>'+(feedback.revealed?'Answer revealed':feedback.ok?'Good choice':'Review this move')+'</h2><p>'+feedback.why+'</p><p>'+feedback.schedule+'</p>'+
-      (queue.length?button('next','Next position','primary'):btn('go-stats','Finish practice','primary')):'';
+      (mixedStep?mixedStep.advance():queue.length?button('next','Next position','primary'):btn('go-stats','Finish practice','primary')):'';
     if(hasComparison)out+=button('cuts','Compare discards ↓','primary');
-    if((rows.length||calls.length)&&(!question||feedback))out+=button('simulate','Simulation Lab','text-btn');
+    if(!mixedStep&&(rows.length||calls.length)&&(!question||feedback))out+=button('simulate','Simulation Lab','text-btn');
     if(!question&&(rows.length||calls.length))out+=button('branch','Play from here','primary')+'<p>Try another move with '+(tape.deal?'the recorded wall':'a shuffled wall for this older replay')+'. Your recording stays unchanged.</p>';
     if(n){
       if(flagged(n))out+='<h3>'+Report.concepts[Report.concept(n)][0]+'</h3><p>'+Report.concepts[Report.concept(n)][1]+'</p>';
@@ -6676,6 +6738,7 @@ const Replay=(()=>{
     if(action==='branch'&&!question&&!branch&&(rows.length||calls.length))return beginPractice();
     if(branch&&action!=='tile')return practiceMove(action,k);
     if(action==='tile'){
+      if(mixedStep&&!mixedStep.valid())return;
       if(!feedback&&rows.some(r=>r.tile===k)){focus=k;paint();}
       return;
     }
@@ -6694,7 +6757,7 @@ const Replay=(()=>{
       return seek(j);
     }
   }
-  return {recordedComparison,reviewActions,assignment,capture,restore,originalDeal,handle,dashboard,daily,resultLinks,seek,focusTopics,focusPlan};
+  return {train:(q,step)=>start([q],step),recordedComparison,reviewActions,assignment,capture,restore,originalDeal,handle,dashboard,daily,resultLinks,seek,focusTopics,focusPlan};
 })();
 
 ;
@@ -9868,7 +9931,7 @@ const Mistakes=(()=>{
     const items=all.map((q,i)=>({q,i})).filter(({q})=>filter==='all'||Report.concept(q.n)===filter).sort((a,b)=>a.q.due.localeCompare(b.q.due));
     if(offset>=items.length)offset=0;
     return '<section class="panel block mistake-head"><div class="eyebrow">Mistake laboratory</div><h2>'+due.length+' due · '+(saved.masteredMoves||0)+' mastered</h2><p>Retry the recorded decision now, then after gaps of 1, 3, 7 and 30 days. A miss restarts the schedule. One-tile variations have their own scores.</p>'+
-      (due.length?btn('film-daily','Review due moves','primary'):btn('go-play','Play a hand','primary'))+'</section>'+
+      (all.length?btn('mixed-start','Train my mistakes','primary'):'')+(due.length?btn('film-daily','Review due moves','primary'):btn('go-play','Play a hand','primary'))+'</section>'+
       '<div class="film-tools">'+act('filter_all','All topics',filter==='all'?'primary':'text-btn')+keys.map(k=>act('filter_'+k,name(k),k===filter?'primary':'text-btn')).join('')+'</div>'+
       '<div class="drill-grid">'+keys.filter(k=>filter==='all'||filter===k).map(k=>{
         const d=saved.conceptPractice?.[k];
@@ -9899,8 +9962,9 @@ const Mistakes=(()=>{
     if(choices[0]?.label==='Tsumo')choices.slice(1).forEach(x=>x.yes=false);
     return {rows,choices,best:choices.find(x=>x.yes)};
   }
-  function variant(g,random=Math.random){
+  function variant(g,random=Math.random,firstValid=false){
     const base=analyze(g),p=g.players[0];
+    if(!base.best)return;
     const bag=M.remaining(Match.publicState(g,0));
     const changes=[];
     for(let i=0;i<p.hand.length;i++){
@@ -9915,7 +9979,7 @@ const Mistakes=(()=>{
       const next=analyze(board);
       if(!next.best||next.choices.length<2)continue;
       trial={board,old,x,base,next};
-      if(next.best.label!==base.best.label&&next.choices.some(c=>c.label===base.best.label))break;
+      if(firstValid||next.best.label!==base.best.label&&next.choices.some(c=>c.label===base.best.label))break;
     }
     return trial;
   }
@@ -9940,13 +10004,13 @@ const Mistakes=(()=>{
   }
   function paint(){
     const {q,board,base,next,old,x,answer,index}=active;
-    const after=answer!=null,mine=next.choices[answer];
-    const result=after?'<h2>'+(mine.yes?'Good choice':'Review')+' · '+next.best.label+'</h2><p>Your move · '+mine.label+'</p><p>'+((next.best.r&&mine.r&&Decision.compare(next.best.r,mine.r))||next.best.text||'This is the balanced choice.')+'</p>'+
+    const {step}=active,after=answer!=null,mine=next.choices[answer];
+    const result=after?'<h2>'+(mine?(mine.yes?'Good choice':'Review'):'Revealed')+' · '+next.best.label+'</h2><p>'+(mine?'Your move · '+mine.label:'No practice credit.')+'</p><p>'+((next.best.r&&mine?.r&&Decision.compare(next.best.r,mine.r))||next.best.text||'This is the balanced choice.')+'</p>'+
       '<h3>What changed?</h3>'+strip(q.n.hand)+'<p>Original · '+base.best.label+'. '+q.n.reason+'</p>'+compare(base)+
       '<p>With '+M.code(x)+' instead of '+M.code(old)+' the recommendation '+(base.best.label===next.best.label?'stays the same.':'changes to '+next.best.label+'.')+'</p>'+explainChange(base,next)+compare(next)+
-      (next.best.r?forecast(next.best.r):'')+act('vary_'+index,'Another variation','primary'):'<h2>What would you do?</h2><p>The other public tiles and scores are unchanged. This is a new practice position.</p>';
-    page.innerHTML='<div class="title"><h1>Change one tile</h1>'+act('home','Mistake laboratory')+'</div><div class="match-layout"><section class="mat">'+Felt.board(board,'Swap · '+M.code(old)+' → '+M.code(x))+'<div class="my-rack">'+board.players[0].hand.map(t=>'<button disabled>'+tile(t)+'</button>').join('')+'</div>'+
-      (!after?'<div class="match-moves">'+next.choices.map((c,i)=>act('answer_'+i,c.label,'ghost')).join('')+'</div>':'')+'</section><aside class="panel match-coach">'+result+'</aside></div>';
+      (next.best.r?forecast(next.best.r):'')+(step?step.advance():act('vary_'+index,'Another variation','primary')):'<h2>What would you do?</h2><p>The other public tiles and scores are unchanged. This is a new practice position.</p>';
+    page.innerHTML='<div class="title"><h1>'+(step?step.label:'Change one tile')+'</h1>'+act('home','Mistake laboratory')+'</div><div class="match-layout"><section class="mat">'+Felt.board(board,'Swap · '+M.code(old)+' → '+M.code(x))+'<div class="my-rack">'+board.players[0].hand.map(t=>'<button disabled>'+tile(t)+'</button>').join('')+'</div>'+
+      (!after?'<div class="match-moves">'+next.choices.map((c,i)=>act('answer_'+i,c.label,'ghost')).join('')+'</div>':'')+'</section><aside class="panel match-coach">'+result+(step&&!after?act('reveal','Reveal without credit'):'')+'</aside></div>';
   }
   function handle(a){
     const [id,arg]=a.split('_');
@@ -9955,6 +10019,15 @@ const Mistakes=(()=>{
       const v=variant(Replay.restore(q.snapshot,0));
       if(!v)return show('No alternate decision','<p>There is no suitable one-tile choice here. Try the original position.</p>'+btn('film-assignment_'+q.id,'Retry position','primary'));
       active={...v,q,index:+arg};paint();window.scrollTo(0,0);return;
+    }
+    if(active?.step&&['answer','reveal'].includes(id)){
+      if(!active.step.valid()||active.answer!=null)return;
+      if(id==='reveal'){
+        active.answer=-1;active.step.finish(null);return paint();
+      }
+      const choice=active.next.choices[+arg];
+      if(!choice)return;
+      active.step.finish(choice.yes);
     }
     if(id==='answer'&&active&&active.answer==null){
       const d=stats(Report.concept(active.q.n));
@@ -9966,7 +10039,8 @@ const Mistakes=(()=>{
     if(id==='prev')offset=Math.max(0,offset-8);
     progressTab='mistakes';go('stats');
   }
-  return {dashboard,handle,schedule,variant};
+  function train(q,trial,step){active={...trial,q,step};paint();}
+  return {dashboard,handle,schedule,variant,train};
 })();
 
 ;
@@ -10408,7 +10482,67 @@ function drillGuide(q){
 function analyzerSettings(){
   return {profile:saveKey,mode:strategy,aka:saved.aka!==false,rules:saved.rules||{}};
 }
+// A mixed run owns only the current page. Navigation discards the plan,
+// while scheduled progress stays with the existing per-profile queues.
+const MistakeRun=(()=>{
+  let run;
+  function stop(){
+    if(run)run.items=[];
+    run=null;
+    if(session?.mixed)session=null;
+  }
+  function start(){
+    if(!Profiles.isActive())return show('Player changed','<p>Reload before training with the active profile.</p>');
+    const items=Coaching.session(saved,day(),{
+      report:Report,practice:Practice,restore:Replay.restore,
+      variant:(board,random)=>Mistakes.variant(board,random,true)
+    });
+    if(!items.length)return show('Train my mistakes','<p>Finish a hand with a saved decision to retry first.</p>');
+    go('home',false);
+    run={items,index:0,right:0,skipped:0,owner:saved};
+    present();
+  }
+  function present(){
+    const current=run,{items,index}=current,{kind,q,trial}=items[index];
+    const step={
+      valid:()=>run===current&&index===current.index&&saved===current.owner&&Profiles.isActive(),
+      label:'Train my mistakes · '+(index+1)+' of '+items.length,
+      finish(ok){
+        if(!step.valid()||current.done)return;
+        current.done=true;
+        if(ok==null)current.skipped++;
+        else if(ok)current.right++;
+      },
+      advance:()=>btn('mixed-next',index+1===items.length?'See results':'Next exercise','primary')
+    };
+    cancelForecast();
+    current.step=step;
+    current.done=false;
+    window.scrollTo(0,0);
+    if(kind==='retry')return Replay.train(q,step);
+    if(kind==='variant')return Mistakes.train(q,trial,step);
+    session={kind,deck:[q],i:0,right:0,results:[],picks:[],mixed:step};
+    quiz();
+  }
+  function handle(action){
+    if(action==='start')return start();
+    if(!run?.step.valid()||run.done)return;
+    if(action==='reveal'&&session?.mixed===run.step)return grade(true);
+  }
+  function next(){
+    if(!run?.step.valid()||!run.done)return;
+    if(++run.index<run.items.length)return present();
+    const {items,right,skipped}=run;
+    cancelForecast();
+    stop();
+    page.innerHTML='<section class="panel session finish"><h1>Train my mistakes</h1><p>'+right+' correct · '+
+      (items.length-skipped)+' attempted · '+skipped+' revealed</p>'+btn('go-home','Back to training','primary')+'</section>';
+    window.scrollTo(0,0);
+  }
+  return {stop,handle,next};
+})();
 function go(where,paintHome=true){
+  MistakeRun.stop();
   cancelForecast();
   Blind.pause();
   if(where==='play')Sense.stopClock();
@@ -10520,13 +10654,14 @@ function quiz(){
   }
   let feedback='';
   if(graded){
+    const revealed=s.results[s.i].revealed;
     const yours=q.comparisons?.find(a=>a[0]===s.picks[0]);
     feedback=`<div class="feedback ${success?'':'miss'}" role="status">
-      <h3>${icon(success?'check':'retry')}${success?'Correct':'Answer · '+q.answers.map(display).join(', ')}</h3>
+      <h3>${icon(success?'check':'retry')}${success?'Correct':revealed?'Revealed · '+q.answers.map(display).join(', '):'Answer · '+q.answers.map(display).join(', ')}</h3>
       ${Ranks.status(Ranks.topics[q.topic],s.results[s.i].promotion)}
       ${drillGuide(q)}
       <p>${q.why}${!success&&yours?' Your discard leaves '+yours[1]+' shanten with '+yours[2]+' improving tiles.':''}</p>
-      ${q.improves?strip(q.improves)+btn('explore','Compare in analyzer'+icon('arrow'),'text-btn'):''}
+      ${q.improves&&!s.mixed?strip(q.improves)+btn('explore','Compare in analyzer'+icon('arrow'),'text-btn'):''}
       </div>`;
   }
   const visual=q.rivers||q.hand||q.indicator;
@@ -10534,7 +10669,7 @@ function quiz(){
   page.innerHTML=`<div class="session">
     <div class="section-title">${btn('go-home',icon('back')+'Training','text-btn')} <span>${s.right} correct</span></div>
     <section class="panel task">
-      <div class="question-head"><b>${titleOf(q.topic)} · ${s.kind==='review'?'Review':Practice.levels[q.level]||'Practice'}</b><span>Question ${s.i+1} of ${s.deck.length}</span></div>
+      <div class="question-head"><b>${titleOf(q.topic)} · ${s.kind==='review'?'Review':Practice.levels[q.level]||'Practice'}</b><span>${s.mixed?.label||('Question '+(s.i+1)+' of '+s.deck.length)}</span></div>
       <div class="steps">${s.deck.map((_,i)=>'<i class="'+(s.results[i]?s.results[i].ok?'yes':'no':i===s.i?'here':'')+'"></i>').join('')}</div>
       <h1 ${!graded&&q.topic==='rules'?'data-no-hints':''}>${q.prompt}</h1>${q.note?'<p>'+q.note+'</p>':''}
       ${visual?`<div class="felt">
@@ -10545,7 +10680,8 @@ function quiz(){
       <div ${graded?'':'data-no-hints'} class="answers ${rack?'rack felt':q.multi?'multi':typeof q.choices[0]==='number'?'few':'words'}">${q.choices.map(choice).join('')}</div>
       ${feedback}
       <div class="task-foot">
-        ${graded?btn('continue',(s.i+1===s.deck.length?'See results':'Next question')+icon('arrow'),'primary'):
+        ${s.mixed&&!graded?btn('mixed-reveal','Reveal without credit','text-btn'):''}
+        ${graded?s.mixed?s.mixed.advance():btn('continue',(s.i+1===s.deck.length?'See results':'Next question')+icon('arrow'),'primary'):
           q.multi||saved.confirmAnswer?'<span>'+s.picks.length+' selected</span><button class="primary" data-action="grade" '+(!s.picks.length?'disabled':'')+'>Check answer</button>':
           '<span>Select '+(rack?'a tile':'an answer')+' to check your choice.</span>'}
       </div>
@@ -10553,19 +10689,25 @@ function quiz(){
 }
 function answer(i){
   const s=session, q=s.deck[s.i];
-  if(s.results.length>s.i)return;
+  if(s.results.length>s.i||s.mixed&&!s.mixed.valid())return;
   const t=q.choices[i];
   if(q.multi){
     s.picks=s.picks.includes(t)?s.picks.filter(v=>v!==t):s.picks.concat(t);
     persist();quiz();
   } else {s.picks=[t];if(saved.confirmAnswer){persist();quiz();}else grade();}
 }
-function grade(){
+function grade(reveal=false){
   const s=session,q=s.deck[s.i];
-  if(s.results.length>s.i||!s.picks.length)return;
+  if(s.results.length>s.i||s.mixed&&!s.mixed.valid())return;
+  if(reveal&&s.mixed){
+    s.picks=[];s.results.push({revealed:true});s.mixed.finish(null);return quiz();
+  }
+  if(!s.picks.length)return;
   const ok=q.multi?s.picks.length===q.answers.length&&q.answers.every(t=>s.picks.includes(t)):q.answers.includes(s.picks[0]);
   s.results.push({ok,picks:s.picks});
   if(ok)s.right++;
+  s.mixed?.finish(ok);
+  if(s.mixed&&s.kind==='fresh')Practice.remember(saved,q.topic,Practice.key(q));
   if(s.kind!=='review'){
     const st=statsFor(q.topic);
     st.total++;if(ok)st.right++;
@@ -10592,6 +10734,7 @@ function downloadSummary(scope){
 }
 function forward(){
   const s=session;
+  if(s?.mixed)return MistakeRun.next();
   if(!s||s.finished||s.results.length<=s.i)return;
   if(s.results.length<s.deck.length){s.i++;s.picks=[];persist();quiz();window.scrollTo(0,0);return;}
   s.finished=true;
@@ -10744,6 +10887,7 @@ document.addEventListener('click',e=>{
     case 'mentor':return Mentor.handle(arg);
     case 'sense':return Sense.handle(arg);
     case 'house':return House.handle(arg);
+    case 'mixed':return arg==='next'?MistakeRun.next():MistakeRun.handle(arg);
     case 'mistake':return Mistakes.handle(arg);
     case 'desk':return Desk.handle(arg);
     case 'blind':return Blind.handle(arg);

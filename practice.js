@@ -49,8 +49,8 @@ const Practice = ((drills)=>{
     const history=data.history[topic]||[];
     data.history[topic]=history.filter(x=>x!==id).concat(id).slice(-100);
   }
-  function fresh(data,topic,random,index,used){
-    const history=data.history[topic]??=[];
+  function fresh(data,topic,random,index,used,previewOnly=false){
+    const history=data.history[topic]||[];
     const pending=new Set(data.missed.map(key));
     let best,oldest=Infinity;
     for(let j=0;j<50;j++){
@@ -60,12 +60,14 @@ const Practice = ((drills)=>{
       if(age<oldest){best=q;oldest=age;}
       if(age===-1)break;
     }
+    if(!best&&previewOnly)return null;
     if(!best)throw Error('No distinct question available.');
     const id=key(best);
-    remember(data,topic,id);
+    if(!previewOnly)remember(data,topic,id);
     used.add(id);
     return best;
   }
-  return {key,remember,levels,level,due,record,fresh,nextDay};
+  const preview=(data,topic,random,index,used)=>fresh(data,topic,random,index,used,true);
+  return {preview,key,remember,levels,level,due,record,fresh,nextDay};
 })(typeof module==='undefined'?Drills:require('./drills'));
 if(typeof module!=='undefined')module.exports=Practice;

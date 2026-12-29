@@ -89,6 +89,7 @@ const Replay=(()=>{
     const personal=saved.personal?.day===day()?saved.personal:null;
     const actions=Report.reviewQueue(saved,day()).map(q=>({action:q.action,label:q.label+' ('+q.count+')'}));
     if(!personal?.finished)actions.push({action:'start-personal',label:personal?'Resume daily set':'Start daily set'});
+    if(saved.redo?.length)actions.push({action:'mixed-start',label:'Train my mistakes'});
     const topics=personal?.deck.map(q=>q.topic)||plan.topics;
     const changed=topics.length!==plan.topics.length||topics.some((t,i)=>t!==plan.topics[i]);
     let reason='Balanced practice';
@@ -178,7 +179,7 @@ const Replay=(()=>{
     if(view!=='stats')go('stats');
     modal.close();window.scrollTo(0,0);
   }
-  let branch=null,answerShown=false;
+  let branch=null,answerShown=false,mixedStep=null;
   function seek(j){
     branch=null;
     index=Math.max(0,Math.min(j,tape.frames.length-1));
@@ -197,19 +198,20 @@ const Replay=(()=>{
     film=saved.films.find(f=>f.id===id);
     tape=film?.hands[hand];
     if(!tape)return go('stats');
-    reveal=false;question=null;queue=[];
+    mixedStep=null;reveal=false;question=null;queue=[];
     enter();seek(frame);
   }
-  function start(items){
+  function start(items,step=null){
+    mixedStep=step;
     queue=items.slice(1);question=items[0];reveal=false;
     if(!question)return go('stats');
-    tape=question.snapshot;enter();seek(0);
+    tape=question.snapshot;if(!step)enter();seek(0);
   }
   const nameOf=a=>a.type+(a.tiles?' '+format(a.tiles):'');
   const original=n=>n.move+(n.used?' '+format(n.used):'')+' · '+M.code(n.tile);
   const schedule=(q,ok)=>Mistakes.schedule(q,ok);
   function submit(action,k){
-    if(!question||feedback)return;
+    if(!question||feedback||mixedStep&&!mixedStep.valid())return;
     const revealOnly=action==='answer';
     if(!revealOnly&&!(calls.length?action==='call':action==='discard'||action==='reach'||winning&&action==='tsumo'))return;
     const best=rows[0],r=rows.find(x=>x.tile===focus);
@@ -231,10 +233,11 @@ const Replay=(()=>{
       why=(best.declare&&best.plan.wait.lock?'Riichi on ':'Discard ')+M.name(best.tile)+'. '+
         (Decision.compare(best,revealOnly?null:r)||'This is the balanced recommendation.')+' '+(r?.plan.wait?.reason||'');
     }
+    mixedStep?.finish(revealOnly?null:ok);
     if(revealOnly){
       feedback={revealed:true,why,schedule:'No practice credit. Schedule unchanged.'};
     }else{
-      Profiles.track();
+      if(!mixedStep||question.due<=day())Profiles.track();
       feedback={ok,why,retry:r&&!winning?{tile:r.tile,move:action==='reach'?'Riichi':'Discard'}:null,schedule:schedule(question,ok)};persist();
     }
     paint();
@@ -447,12 +450,12 @@ const Replay=(()=>{
   }
   function panel(n,hasComparison){
     if(branch)return practicePanel();
-    if(question&&!feedback)return '<h2>What would you do?</h2><p>Use the board to choose a move. Try to balance speed, safety and value.</p><p>Positions left · '+(queue.length+1)+'</p>'+(question.stage==null?'':'<p>Scheduled successes · '+question.stage+' / 5</p>')+button('answer','Reveal answer')+'<small>Revealing skips practice credit.</small>';
+    if(question&&!feedback)return '<h2>What would you do?</h2><p>Use the board to choose a move. Try to balance speed, safety and value.</p><p>'+(mixedStep?mixedStep.label:'Positions left · '+(queue.length+1))+'</p>'+(question.stage==null?'':'<p>Scheduled successes · '+question.stage+' / 5</p>')+button('answer','Reveal answer')+'<small>Revealing skips practice credit.</small>';
     if(!question&&n&&flagged(n)&&!answerShown)return '<h2>Revisit this decision</h2><p>Try the position before checking the original move.</p>'+button('retry','Retry this move','primary')+button('answer','Reveal answer');
     let out=feedback?'<h2>'+(feedback.revealed?'Answer revealed':feedback.ok?'Good choice':'Review this move')+'</h2><p>'+feedback.why+'</p><p>'+feedback.schedule+'</p>'+
-      (queue.length?button('next','Next position','primary'):btn('go-stats','Finish practice','primary')):'';
+      (mixedStep?mixedStep.advance():queue.length?button('next','Next position','primary'):btn('go-stats','Finish practice','primary')):'';
     if(hasComparison)out+=button('cuts','Compare discards ↓','primary');
-    if((rows.length||calls.length)&&(!question||feedback))out+=button('simulate','Simulation Lab','text-btn');
+    if(!mixedStep&&(rows.length||calls.length)&&(!question||feedback))out+=button('simulate','Simulation Lab','text-btn');
     if(!question&&(rows.length||calls.length))out+=button('branch','Play from here','primary')+'<p>Try another move with '+(tape.deal?'the recorded wall':'a shuffled wall for this older replay')+'. Your recording stays unchanged.</p>';
     if(n){
       if(flagged(n))out+='<h3>'+Report.concepts[Report.concept(n)][0]+'</h3><p>'+Report.concepts[Report.concept(n)][1]+'</p>';
@@ -526,6 +529,7 @@ const Replay=(()=>{
     if(action==='branch'&&!question&&!branch&&(rows.length||calls.length))return beginPractice();
     if(branch&&action!=='tile')return practiceMove(action,k);
     if(action==='tile'){
+      if(mixedStep&&!mixedStep.valid())return;
       if(!feedback&&rows.some(r=>r.tile===k)){focus=k;paint();}
       return;
     }
@@ -544,5 +548,5 @@ const Replay=(()=>{
       return seek(j);
     }
   }
-  return {recordedComparison,reviewActions,assignment,capture,restore,originalDeal,handle,dashboard,daily,resultLinks,seek,focusTopics,focusPlan};
+  return {train:(q,step)=>start([q],step),recordedComparison,reviewActions,assignment,capture,restore,originalDeal,handle,dashboard,daily,resultLinks,seek,focusTopics,focusPlan};
 })();

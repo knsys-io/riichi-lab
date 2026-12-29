@@ -212,3 +212,88 @@ test('match-scoped lookup ignores unrelated tapes and does not change the profil
   assert.doesNotMatch(Report.decisionNote(weakMove,data,'7_0'),/won|dealt in/);
   assert.deepEqual(data,before);
 });
+
+const Practice=require('./practice');
+const today='2026-01-10';
+function position(tile){
+  return {phase:'turn',turn:0,players:[{hand:[tile,3,4],melds:[],river:[]}]};
+}
+function recorded(tile,due=today){
+  return {id:'1_0_'+tile,recordId:'1_0',stage:0,due,n:{level:'Shape'},snapshot:position(tile)};
+}
+function trainData(...redo){
+  return {redo,history:{},missed:[],skills:{},difficulty:'Auto',results:[{recordId:'1_0',concepts:['shape'],errors:['Shape']}]};
+}
+function lineup(data,extra={}){
+  let seed=42;
+  return Coaching.session(data,today,{report:Report,practice:Practice,restore:s=>s,variant:()=>null,random:()=>(seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296,...extra});
+}
+test('mixed sessions require a real recorded mistake',()=>{
+  assert.deepEqual(lineup(trainData()),[]);
+  assert.deepEqual(lineup(trainData({...recorded(1),snapshot:{}})),[]);
+});
+test('mixed sessions cap at five with three original decisions and a variation',()=>{
+  const items=lineup(trainData(...[1,2,3,4,5,6].map(i=>recorded(i))),{variant:()=>({board:position(8)})});
+  assert.deepEqual(items.map(x=>x.kind),['retry','retry','variant','retry','fresh']);
+});
+test('mixed overdue positions precede early and fresh practice',()=>{
+  const early=recorded(1,'2026-02-01'),late=recorded(2,'2025-12-01');
+  assert.equal(lineup(trainData(early,late))[0].q,late);
+});
+test('mixed recurring concepts break same-date ties',()=>{
+  const other=recorded(1);other.n.level='Risky push';
+  const focus=recorded(2);
+  assert.equal(lineup(trainData(other,focus))[0].q,focus);
+});
+test('mixed repeat ids and equivalent reordered hands are skipped',()=>{
+  const a=recorded(1),b=recorded(2),c=recorded(3);
+  b.snapshot.players[0].hand=[4,3,1];c.id=a.id;
+  const data=trainData(a,b,c);
+  data.missed=[{topic:'efficiency',rack:true,choices:[4,1,3],due:today}];
+  const items=lineup(data);
+  assert.equal(items.filter(x=>x.kind==='retry').length,1);
+  assert.equal(items.some(x=>x.kind==='review'),false);
+});
+test('mixed variant cannot duplicate an original or collapse red fives',()=>{
+  const items=lineup(trainData(recorded(34),recorded(4)),{variant:()=>({board:position(4)})});
+  assert.equal(items.filter(x=>x.kind==='retry').length,2);
+  assert.equal(items.some(x=>x.kind==='variant'),false);
+});
+test('mixed planning never changes saved queues, skill history or original boards',()=>{
+  const data=trainData(recorded(1)),before=structuredClone(data);
+  lineup(data);assert.deepEqual(data,before);
+});
+test('mixed generated items are distinct and target the existing weakness plan',()=>{
+  const data=trainData(recorded(1)),topics=Report.training(data).topics;
+  const qs=lineup(data).slice(1).map(x=>x.q);
+  assert.ok(qs.length>0&&qs.every(q=>topics.includes(q.topic)));
+  assert.equal(new Set(qs.map(Practice.key)).size,qs.length);
+});
+test('mixed due quiz reviews precede fresh questions and exclude pending early questions',()=>{
+  const data=trainData(recorded(1)),qs=lineup(data).slice(1).map(x=>x.q);
+  const due={...qs[0],stage:2,due:today},early={...qs[1],stage:2,due:'2026-02-01'};
+  data.missed=[early,due];
+  const items=lineup(data);
+  assert.equal(items[1].kind,'review');assert.equal(items[1].q,due);
+  assert.ok(items.slice(2).every(({q})=>![due,early].some(x=>Practice.key(x)===Practice.key(q))));
+});
+test('mixed planning reserves daily, personal and paused question identities',()=>{
+  const data=trainData(recorded(1)),qs=lineup(data).slice(1).map(x=>x.q);
+  ['daily','personal','paused'].forEach((k,i)=>data[k]={deck:[qs[i]]});
+  const keys=qs.slice(0,3).map(Practice.key);
+  assert.ok(lineup(data).slice(1).every(({q})=>!keys.includes(Practice.key(q))));
+});
+test('mixed manual-score concealment excludes the hidden hand',()=>{
+  const d=trainData(recorded(1));d.match={physical:true,history:[{film:'1_0'}],result:{winner:0,score:{}}};
+  assert.deepEqual(lineup(d),[]);d.match.result.revealed=true;assert.equal(lineup(d)[0].kind,'retry');
+});
+test('mixed generated reviews retain the 1/3/7/14 day schedule without promotions',()=>{
+  const d=trainData(recorded(1));let date=today;
+  d.missed=[{...lineup(d)[1].q,due:today,stage:0}];
+  for(const n of [1,3,7,14]){
+    const item=Coaching.session(d,date,{report:Report,practice:Practice,restore:s=>s,variant:()=>null})[1];
+    assert.equal(item.kind,'review');Practice.record(d,item.q,true,date,true);
+    date=Practice.nextDay(date,n);assert.equal(d.missed[0].due,date);
+  }
+  assert.deepEqual(d.skills[d.missed[0].topic].recent,[]);
+});

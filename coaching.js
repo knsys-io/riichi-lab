@@ -159,6 +159,63 @@ const Coaching=(()=>{
     }[result];
     return {quality:grade,outcome:result,label,message};
   }
-  return {analyze,assess};
+  // Plan with the actual queue objects so only a due submission can advance
+  // them. Temporary boards and generated questions never enter the profile.
+  function session(data,today,{report,practice,restore,variant,random=Math.random}){
+    const plan=report.training(data),rank=new Map(plan.ranked.map((x,i)=>[x.k,i]));
+    const priority=q=>rank.get(report.concept(q.n))??Infinity;
+    const hidden=report.hiddenRecord(data.match);
+    const queue=list(data.redo).filter(q=>q?.snapshot&&q.n&&q.id&&q.due&&
+      (!hidden||!(q.recordId===hidden||q.id.startsWith(hidden+'_'))))
+      .sort((a,b)=>a.due.localeCompare(b.due)||priority(a)-priority(b)||report.priority(a,b));
+    const items=[],ids=new Set(),positions=new Set(),hands=new Set();
+    const tiles=hand=>hand.slice().sort((a,b)=>a-b).join(',');
+    function distinctQuiz(q){
+      const hand=q.rack?q.choices:q.hand;
+      if(!Array.isArray(hand)||!hand.length)return true;
+      const key=tiles(hand);
+      if(hands.has(key))return false;
+      hands.add(key);return true;
+    }
+    function unique(board){
+      const p=board.players[0];
+      const key=JSON.stringify([board.phase,tiles(p.hand),p.melds,board.last?.tile,
+        board.players.map(o=>[o.river,o.melds,o.riichi])]);
+      if(positions.has(key))return false;
+      positions.add(key);hands.add(tiles(p.hand));return true;
+    }
+    let first;
+    for(const q of queue){
+      if(ids.has(q.id))continue;
+      let board;
+      try{
+        board=restore(q.snapshot,0);
+        if(!(board.phase==='turn'&&board.turn===0||board.phase==='react'&&board.last&&board.last.from!==0)||
+          !board.players[0].hand.length||!unique(board))continue;
+      }catch{continue;} // A legacy snapshot may no longer be playable.
+      ids.add(q.id);
+      first??=board;
+      items.push({kind:'retry',q});
+      if(items.length===3)break;
+    }
+    if(!first)return [];
+    const trial=variant(first,random);
+    if(trial&&unique(trial.board))items.splice(Math.min(2,items.length),0,{kind:'variant',q:items[0].q,trial});
+    const reserved=new Set([data.daily,data.personal,data.paused].flatMap(s=>list(s?.deck).map(practice.key)));
+    for(const q of practice.due(data,today)){
+      if(items.length===5)break;
+      const id=practice.key(q);
+      if(!plan.topics.includes(q.topic)||reserved.has(id)||!distinctQuiz(q))continue;
+      items.push({kind:'review',q});reserved.add(id);
+    }
+    const used=new Set([...reserved,...data.missed.map(practice.key)]);
+    for(const topic of plan.topics){
+      if(items.length===5)break;
+      const q=practice.preview(data,topic,random,Math.floor(random()*1800),used);
+      if(q&&distinctQuiz(q))items.push({kind:'fresh',q});
+    }
+    return items;
+  }
+  return {analyze,assess,session};
 })();
 if(typeof module!=='undefined')module.exports=Coaching;

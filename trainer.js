@@ -114,7 +114,67 @@ function drillGuide(q){
 function analyzerSettings(){
   return {profile:saveKey,mode:strategy,aka:saved.aka!==false,rules:saved.rules||{}};
 }
+// A mixed run owns only the current page. Navigation discards the plan,
+// while scheduled progress stays with the existing per-profile queues.
+const MistakeRun=(()=>{
+  let run;
+  function stop(){
+    if(run)run.items=[];
+    run=null;
+    if(session?.mixed)session=null;
+  }
+  function start(){
+    if(!Profiles.isActive())return show('Player changed','<p>Reload before training with the active profile.</p>');
+    const items=Coaching.session(saved,day(),{
+      report:Report,practice:Practice,restore:Replay.restore,
+      variant:(board,random)=>Mistakes.variant(board,random,true)
+    });
+    if(!items.length)return show('Train my mistakes','<p>Finish a hand with a saved decision to retry first.</p>');
+    go('home',false);
+    run={items,index:0,right:0,skipped:0,owner:saved};
+    present();
+  }
+  function present(){
+    const current=run,{items,index}=current,{kind,q,trial}=items[index];
+    const step={
+      valid:()=>run===current&&index===current.index&&saved===current.owner&&Profiles.isActive(),
+      label:'Train my mistakes · '+(index+1)+' of '+items.length,
+      finish(ok){
+        if(!step.valid()||current.done)return;
+        current.done=true;
+        if(ok==null)current.skipped++;
+        else if(ok)current.right++;
+      },
+      advance:()=>btn('mixed-next',index+1===items.length?'See results':'Next exercise','primary')
+    };
+    cancelForecast();
+    current.step=step;
+    current.done=false;
+    window.scrollTo(0,0);
+    if(kind==='retry')return Replay.train(q,step);
+    if(kind==='variant')return Mistakes.train(q,trial,step);
+    session={kind,deck:[q],i:0,right:0,results:[],picks:[],mixed:step};
+    quiz();
+  }
+  function handle(action){
+    if(action==='start')return start();
+    if(!run?.step.valid()||run.done)return;
+    if(action==='reveal'&&session?.mixed===run.step)return grade(true);
+  }
+  function next(){
+    if(!run?.step.valid()||!run.done)return;
+    if(++run.index<run.items.length)return present();
+    const {items,right,skipped}=run;
+    cancelForecast();
+    stop();
+    page.innerHTML='<section class="panel session finish"><h1>Train my mistakes</h1><p>'+right+' correct · '+
+      (items.length-skipped)+' attempted · '+skipped+' revealed</p>'+btn('go-home','Back to training','primary')+'</section>';
+    window.scrollTo(0,0);
+  }
+  return {stop,handle,next};
+})();
 function go(where,paintHome=true){
+  MistakeRun.stop();
   cancelForecast();
   Blind.pause();
   if(where==='play')Sense.stopClock();
@@ -226,13 +286,14 @@ function quiz(){
   }
   let feedback='';
   if(graded){
+    const revealed=s.results[s.i].revealed;
     const yours=q.comparisons?.find(a=>a[0]===s.picks[0]);
     feedback=`<div class="feedback ${success?'':'miss'}" role="status">
-      <h3>${icon(success?'check':'retry')}${success?'Correct':'Answer · '+q.answers.map(display).join(', ')}</h3>
+      <h3>${icon(success?'check':'retry')}${success?'Correct':revealed?'Revealed · '+q.answers.map(display).join(', '):'Answer · '+q.answers.map(display).join(', ')}</h3>
       ${Ranks.status(Ranks.topics[q.topic],s.results[s.i].promotion)}
       ${drillGuide(q)}
       <p>${q.why}${!success&&yours?' Your discard leaves '+yours[1]+' shanten with '+yours[2]+' improving tiles.':''}</p>
-      ${q.improves?strip(q.improves)+btn('explore','Compare in analyzer'+icon('arrow'),'text-btn'):''}
+      ${q.improves&&!s.mixed?strip(q.improves)+btn('explore','Compare in analyzer'+icon('arrow'),'text-btn'):''}
       </div>`;
   }
   const visual=q.rivers||q.hand||q.indicator;
@@ -240,7 +301,7 @@ function quiz(){
   page.innerHTML=`<div class="session">
     <div class="section-title">${btn('go-home',icon('back')+'Training','text-btn')} <span>${s.right} correct</span></div>
     <section class="panel task">
-      <div class="question-head"><b>${titleOf(q.topic)} · ${s.kind==='review'?'Review':Practice.levels[q.level]||'Practice'}</b><span>Question ${s.i+1} of ${s.deck.length}</span></div>
+      <div class="question-head"><b>${titleOf(q.topic)} · ${s.kind==='review'?'Review':Practice.levels[q.level]||'Practice'}</b><span>${s.mixed?.label||('Question '+(s.i+1)+' of '+s.deck.length)}</span></div>
       <div class="steps">${s.deck.map((_,i)=>'<i class="'+(s.results[i]?s.results[i].ok?'yes':'no':i===s.i?'here':'')+'"></i>').join('')}</div>
       <h1 ${!graded&&q.topic==='rules'?'data-no-hints':''}>${q.prompt}</h1>${q.note?'<p>'+q.note+'</p>':''}
       ${visual?`<div class="felt">
@@ -251,7 +312,8 @@ function quiz(){
       <div ${graded?'':'data-no-hints'} class="answers ${rack?'rack felt':q.multi?'multi':typeof q.choices[0]==='number'?'few':'words'}">${q.choices.map(choice).join('')}</div>
       ${feedback}
       <div class="task-foot">
-        ${graded?btn('continue',(s.i+1===s.deck.length?'See results':'Next question')+icon('arrow'),'primary'):
+        ${s.mixed&&!graded?btn('mixed-reveal','Reveal without credit','text-btn'):''}
+        ${graded?s.mixed?s.mixed.advance():btn('continue',(s.i+1===s.deck.length?'See results':'Next question')+icon('arrow'),'primary'):
           q.multi||saved.confirmAnswer?'<span>'+s.picks.length+' selected</span><button class="primary" data-action="grade" '+(!s.picks.length?'disabled':'')+'>Check answer</button>':
           '<span>Select '+(rack?'a tile':'an answer')+' to check your choice.</span>'}
       </div>
@@ -259,19 +321,25 @@ function quiz(){
 }
 function answer(i){
   const s=session, q=s.deck[s.i];
-  if(s.results.length>s.i)return;
+  if(s.results.length>s.i||s.mixed&&!s.mixed.valid())return;
   const t=q.choices[i];
   if(q.multi){
     s.picks=s.picks.includes(t)?s.picks.filter(v=>v!==t):s.picks.concat(t);
     persist();quiz();
   } else {s.picks=[t];if(saved.confirmAnswer){persist();quiz();}else grade();}
 }
-function grade(){
+function grade(reveal=false){
   const s=session,q=s.deck[s.i];
-  if(s.results.length>s.i||!s.picks.length)return;
+  if(s.results.length>s.i||s.mixed&&!s.mixed.valid())return;
+  if(reveal&&s.mixed){
+    s.picks=[];s.results.push({revealed:true});s.mixed.finish(null);return quiz();
+  }
+  if(!s.picks.length)return;
   const ok=q.multi?s.picks.length===q.answers.length&&q.answers.every(t=>s.picks.includes(t)):q.answers.includes(s.picks[0]);
   s.results.push({ok,picks:s.picks});
   if(ok)s.right++;
+  s.mixed?.finish(ok);
+  if(s.mixed&&s.kind==='fresh')Practice.remember(saved,q.topic,Practice.key(q));
   if(s.kind!=='review'){
     const st=statsFor(q.topic);
     st.total++;if(ok)st.right++;
@@ -298,6 +366,7 @@ function downloadSummary(scope){
 }
 function forward(){
   const s=session;
+  if(s?.mixed)return MistakeRun.next();
   if(!s||s.finished||s.results.length<=s.i)return;
   if(s.results.length<s.deck.length){s.i++;s.picks=[];persist();quiz();window.scrollTo(0,0);return;}
   s.finished=true;
@@ -450,6 +519,7 @@ document.addEventListener('click',e=>{
     case 'mentor':return Mentor.handle(arg);
     case 'sense':return Sense.handle(arg);
     case 'house':return House.handle(arg);
+    case 'mixed':return arg==='next'?MistakeRun.next():MistakeRun.handle(arg);
     case 'mistake':return Mistakes.handle(arg);
     case 'desk':return Desk.handle(arg);
     case 'blind':return Blind.handle(arg);

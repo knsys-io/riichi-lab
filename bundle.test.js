@@ -2099,3 +2099,99 @@ test('mobile recovery handles failed profile downloads without losing the live s
   assert.match(run('modal.innerHTML'),/backup-exportMatch/);
   assert.deepEqual(store,before);
 });
+
+function mixedFixture(){
+  const h=retryFixture();
+  h.run(`let mixSeed=42;
+    Math.random=()=>(mixSeed=(Math.imul(mixSeed,1664525)+1013904223)>>>0)/4294967296;
+    const launchMix=()=>click('start','mixed'),nextMix=()=>click('next','mixed');
+    const mixQuiz=()=>{launchMix();Replay.handle('answer');nextMix();Mistakes.handle('reveal');nextMix()}`);
+  return h;
+}
+test('mixed launch uses the recorded snapshot after archive rotation without answer leakage',()=>{
+  const {run}=mixedFixture();
+  assert.match(run('Replay.daily()'),/Train my mistakes/);
+  assert.match(run('Mistakes.dashboard()'),/mixed-start/);
+  run('saved.films=[];launchMix()');
+  assert.match(run('page.innerHTML'),/Train my mistakes · 1 of 5/);
+  assert.doesNotMatch(run('page.innerHTML'),hiddenReview);
+});
+test('mixed real retries use the 1/3/7/30 schedule and graduate only once',()=>{
+  const {run}=mixedFixture();
+  for(const days of [1,3,7,30]){
+    run('item.due=day();launchMix();answerWith(bestCut);answerWith(bestCut)');
+    assert.equal(run('item.due'),run('Practice.nextDay(day(),'+days+')'));
+  }
+  run('item.due=day();launchMix();answerWith(bestCut);answerWith(bestCut)');
+  assert.equal(run('saved.masteredMoves'),1);assert.equal(run('saved.redo.length'),0);
+});
+test('mixed early practice and reveal cannot advance real mastery',()=>{
+  const {run}=mixedFixture();
+  run("item.due=Practice.nextDay(day(),3);item.stage=4;launchMix();answerWith(bestCut);item.due=day();launchMix();Replay.handle('answer')");
+  assert.equal(run('item.stage'),4);assert.equal(run('saved.masteredMoves||0'),0);
+  assert.equal(run('saved.conceptPractice?.[Report.concept(item.n)]?.attempts||0'),0);
+});
+test('mixed wrong retry resets only that position',()=>{
+  const {run}=mixedFixture();
+  run('item.stage=3;launchMix();answerWith(badCut)');
+  assert.equal(run('item.stage'),0);assert.equal(run('item.due===day()'),true);
+  assert.equal(run('saved.conceptPractice[Report.concept(item.n)].attempts'),1);
+});
+test('mixed variation records one independent answer without advancing the source',()=>{
+  const {run}=mixedFixture();
+  run("launchMix();Replay.handle('answer');nextMix()");
+  assert.match(run('page.innerHTML'),/Train my mistakes · 2 of 5/);
+  assert.doesNotMatch(run('page.innerHTML'),/ORIGINAL_EXPLANATION|What changed/);
+  run("Mistakes.handle('answer_0');Mistakes.handle('answer_0')");
+  assert.equal(run('saved.conceptPractice[Report.concept(item.n)].variants'),1);
+  assert.equal(run('item.stage'),0);
+  assert.match(run('page.innerHTML'),/What changed/);
+});
+test('mixed reveal-only completion awards no credit and writes no session fields',()=>{
+  const {run}=mixedFixture();
+  run("const beforeMixed=JSON.stringify(saved);mixQuiz();for(let i=0;i<3;i++){click('reveal','mixed');nextMix()}");
+  assert.match(run('page.innerHTML'),/0 attempted · 5 revealed/);
+  assert.equal(run('JSON.stringify(saved)'),run('beforeMixed'));
+});
+test('mixed fresh submission records once and preserves all unfinished decks',()=>{
+  const {run}=mixedFixture();
+  run(`start('daily');start('personal');start('rules');
+    const decks=()=>JSON.stringify([saved.daily,saved.personal,saved.paused]),beforeDecks=decks();
+    mixQuiz();const generated=session.deck[0],oldTotal=statsFor(generated.topic).total;
+    session.picks=generated.answers.slice();grade();grade()`);
+  assert.equal(run('statsFor(generated.topic).total-oldTotal'),1);
+  assert.equal(run('saved.history[generated.topic].includes(Practice.key(generated))'),true);
+  assert.equal(run('decks()===beforeDecks'),true);
+  assert.equal(run('Backup.decode(Backup.encode(saved)).data.paused.kind'),'rules');
+});
+test('mixed due question follows review scheduling without fresh mastery',()=>{
+  const {run}=mixedFixture();
+  run(`const topicMix=Report.training(saved).topics[0],dueMix=Drills.generate(topicMix,Math.random,0,1);
+    saved.missed=[{...dueMix,due:day(),stage:2}];const beforeRanks=JSON.stringify(saved.mastery);
+    mixQuiz();session.picks=session.deck[0].answers.slice();grade();grade()`);
+  assert.equal(run('session.kind'),'review');
+  assert.equal(run('saved.missed[0].stage'),3);
+  assert.equal(run('saved.missed[0].due===Practice.nextDay(day(),7)'),true);
+  assert.equal(run('JSON.stringify(saved.mastery)===beforeRanks'),true);
+});
+test('mixed navigation cancels stale answers and next cannot skip a decision',()=>{
+  const {run}=mixedFixture();
+  run("launchMix();nextMix();shortcut('R');shortcut('R')");
+  assert.match(run('page.innerHTML'),/Train my mistakes · 1 of 5/);
+  run("go('home');answerWith(bestCut);nextMix()");
+  assert.equal(run('item.stage'),0);
+  assert.doesNotMatch(run('page.innerHTML'),/Train my mistakes · [12]/);
+});
+test('mixed profile switch blocks stale submissions and reload forgets the lineup',()=>{
+  const {run,open,store}=mixedFixture();
+  store.set('riichi-lab-players-v1',JSON.stringify({active:0,players:[{id:0,name:'A'},{id:1,name:'B'}]}));
+  run("launchMix();window.location={reload(){}};Profiles.handle('switch1');answerWith(bestCut);nextMix()");
+  assert.equal(run('item.stage'),0);
+  const other=open(()=>0);
+  assert.equal(other('saved.redo?.length||0'),0);
+  assert.doesNotMatch(other('page.innerHTML'),/mixed-start|ORIGINAL_EXPLANATION/);
+  other("window.location={reload(){}};Profiles.handle('switch0')");
+  const back=open(()=>0);
+  assert.equal(back('saved.redo[0].stage'),0);
+  assert.doesNotMatch(back('page.innerHTML'),/Train my mistakes · 1/);
+});

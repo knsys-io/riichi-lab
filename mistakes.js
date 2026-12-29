@@ -22,7 +22,7 @@ const Mistakes=(()=>{
     const items=all.map((q,i)=>({q,i})).filter(({q})=>filter==='all'||Report.concept(q.n)===filter).sort((a,b)=>a.q.due.localeCompare(b.q.due));
     if(offset>=items.length)offset=0;
     return '<section class="panel block mistake-head"><div class="eyebrow">Mistake laboratory</div><h2>'+due.length+' due · '+(saved.masteredMoves||0)+' mastered</h2><p>Retry the recorded decision now, then after gaps of 1, 3, 7 and 30 days. A miss restarts the schedule. One-tile variations have their own scores.</p>'+
-      (due.length?btn('film-daily','Review due moves','primary'):btn('go-play','Play a hand','primary'))+'</section>'+
+      (all.length?btn('mixed-start','Train my mistakes','primary'):'')+(due.length?btn('film-daily','Review due moves','primary'):btn('go-play','Play a hand','primary'))+'</section>'+
       '<div class="film-tools">'+act('filter_all','All topics',filter==='all'?'primary':'text-btn')+keys.map(k=>act('filter_'+k,name(k),k===filter?'primary':'text-btn')).join('')+'</div>'+
       '<div class="drill-grid">'+keys.filter(k=>filter==='all'||filter===k).map(k=>{
         const d=saved.conceptPractice?.[k];
@@ -53,8 +53,9 @@ const Mistakes=(()=>{
     if(choices[0]?.label==='Tsumo')choices.slice(1).forEach(x=>x.yes=false);
     return {rows,choices,best:choices.find(x=>x.yes)};
   }
-  function variant(g,random=Math.random){
+  function variant(g,random=Math.random,firstValid=false){
     const base=analyze(g),p=g.players[0];
+    if(!base.best)return;
     const bag=M.remaining(Match.publicState(g,0));
     const changes=[];
     for(let i=0;i<p.hand.length;i++){
@@ -69,7 +70,7 @@ const Mistakes=(()=>{
       const next=analyze(board);
       if(!next.best||next.choices.length<2)continue;
       trial={board,old,x,base,next};
-      if(next.best.label!==base.best.label&&next.choices.some(c=>c.label===base.best.label))break;
+      if(firstValid||next.best.label!==base.best.label&&next.choices.some(c=>c.label===base.best.label))break;
     }
     return trial;
   }
@@ -94,13 +95,13 @@ const Mistakes=(()=>{
   }
   function paint(){
     const {q,board,base,next,old,x,answer,index}=active;
-    const after=answer!=null,mine=next.choices[answer];
-    const result=after?'<h2>'+(mine.yes?'Good choice':'Review')+' · '+next.best.label+'</h2><p>Your move · '+mine.label+'</p><p>'+((next.best.r&&mine.r&&Decision.compare(next.best.r,mine.r))||next.best.text||'This is the balanced choice.')+'</p>'+
+    const {step}=active,after=answer!=null,mine=next.choices[answer];
+    const result=after?'<h2>'+(mine?(mine.yes?'Good choice':'Review'):'Revealed')+' · '+next.best.label+'</h2><p>'+(mine?'Your move · '+mine.label:'No practice credit.')+'</p><p>'+((next.best.r&&mine?.r&&Decision.compare(next.best.r,mine.r))||next.best.text||'This is the balanced choice.')+'</p>'+
       '<h3>What changed?</h3>'+strip(q.n.hand)+'<p>Original · '+base.best.label+'. '+q.n.reason+'</p>'+compare(base)+
       '<p>With '+M.code(x)+' instead of '+M.code(old)+' the recommendation '+(base.best.label===next.best.label?'stays the same.':'changes to '+next.best.label+'.')+'</p>'+explainChange(base,next)+compare(next)+
-      (next.best.r?forecast(next.best.r):'')+act('vary_'+index,'Another variation','primary'):'<h2>What would you do?</h2><p>The other public tiles and scores are unchanged. This is a new practice position.</p>';
-    page.innerHTML='<div class="title"><h1>Change one tile</h1>'+act('home','Mistake laboratory')+'</div><div class="match-layout"><section class="mat">'+Felt.board(board,'Swap · '+M.code(old)+' → '+M.code(x))+'<div class="my-rack">'+board.players[0].hand.map(t=>'<button disabled>'+tile(t)+'</button>').join('')+'</div>'+
-      (!after?'<div class="match-moves">'+next.choices.map((c,i)=>act('answer_'+i,c.label,'ghost')).join('')+'</div>':'')+'</section><aside class="panel match-coach">'+result+'</aside></div>';
+      (next.best.r?forecast(next.best.r):'')+(step?step.advance():act('vary_'+index,'Another variation','primary')):'<h2>What would you do?</h2><p>The other public tiles and scores are unchanged. This is a new practice position.</p>';
+    page.innerHTML='<div class="title"><h1>'+(step?step.label:'Change one tile')+'</h1>'+act('home','Mistake laboratory')+'</div><div class="match-layout"><section class="mat">'+Felt.board(board,'Swap · '+M.code(old)+' → '+M.code(x))+'<div class="my-rack">'+board.players[0].hand.map(t=>'<button disabled>'+tile(t)+'</button>').join('')+'</div>'+
+      (!after?'<div class="match-moves">'+next.choices.map((c,i)=>act('answer_'+i,c.label,'ghost')).join('')+'</div>':'')+'</section><aside class="panel match-coach">'+result+(step&&!after?act('reveal','Reveal without credit'):'')+'</aside></div>';
   }
   function handle(a){
     const [id,arg]=a.split('_');
@@ -109,6 +110,15 @@ const Mistakes=(()=>{
       const v=variant(Replay.restore(q.snapshot,0));
       if(!v)return show('No alternate decision','<p>There is no suitable one-tile choice here. Try the original position.</p>'+btn('film-assignment_'+q.id,'Retry position','primary'));
       active={...v,q,index:+arg};paint();window.scrollTo(0,0);return;
+    }
+    if(active?.step&&['answer','reveal'].includes(id)){
+      if(!active.step.valid()||active.answer!=null)return;
+      if(id==='reveal'){
+        active.answer=-1;active.step.finish(null);return paint();
+      }
+      const choice=active.next.choices[+arg];
+      if(!choice)return;
+      active.step.finish(choice.yes);
     }
     if(id==='answer'&&active&&active.answer==null){
       const d=stats(Report.concept(active.q.n));
@@ -120,5 +130,6 @@ const Mistakes=(()=>{
     if(id==='prev')offset=Math.max(0,offset-8);
     progressTab='mistakes';go('stats');
   }
-  return {dashboard,handle,schedule,variant};
+  function train(q,trial,step){active={...trial,q,step};paint();}
+  return {dashboard,handle,schedule,variant,train};
 })();
