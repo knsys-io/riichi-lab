@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-CVEOSyrLdfCJuVp/+UuR3D0vV0vu4KW8o2Y+Xj1TVeM='; frame-src 'self' file:; connect-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-BhxBg34CtHbHuLTz3fM04xwXl6YZ8KSE4RIXV0SyMn0='; frame-src 'self' file:; connect-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
   <title>Riichi Lab · Training</title>
   <style>*{box-sizing:border-box}
 :root{--ink:#192e2b;--muted:#60736f;--green:#096b58;--line:#e1e7e3;--pale:#e6f5ee;font:15px/1.45 "Segoe UI",system-ui,sans-serif;color:var(--ink);background:#f5f7f5}
@@ -1912,6 +1912,44 @@ header{background:var(--paper)}
 }
 @media(prefers-reduced-motion:reduce){
   .bg-guide *,.bg-banner *{animation:none;transition:none}
+}
+
+/* A public table diagram, independent of the live table and its controls. */
+.bg-mini,.bg-hand{background:#0b473d;color:#fff;border-radius:16px;text-align:center;padding:16px;min-width:0}
+.bg-compass{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-areas:". across ." "left wall right" ". self .";gap:6px;max-width:490px;margin:auto}
+.bg-seat0{grid-area:self}
+.bg-seat1{grid-area:right}
+.bg-seat2{grid-area:across}
+.bg-seat3{grid-area:left}
+.bg-seat,.bg-wall{border-radius:10px;padding:5px 2px;line-height:1.25;font-size:14px;display:grid;align-content:center;gap:2px}
+.bg-seat{background:#ffffff0c;border:1px solid #ffffff30}
+.bg-seat.active{border-color:#ffda84;color:#ffdf9e}
+.bg-wall{grid-area:wall;background:#072e29;color:#ffdf9e}
+.bg-wall strong{font-size:26px}
+.bg-mini small,.bg-hand small{color:#e3f4ee;font-size:13px}
+.bg-river{min-height:20px;padding-bottom:3px}
+.bg-river .tile{width:24px}
+.bg-caption{margin:10px 0;font-weight:700;color:#ffdf9e}
+.bg-rack,.bg-rack>span,.bg-exposed,.bg-bonus{display:flex;justify-content:center;align-items:center;gap:3px}
+.bg-rack{flex-wrap:wrap;row-gap:10px;margin-bottom:5px}
+.bg-rack .tile,.bg-exposed .tile,.bg-bonus .tile{width:clamp(25px,6.6vw,41px)}
+.bg-draw{margin-left:6px;outline:2px solid #ffda84;border-radius:6px}
+.bg-exposed,.bg-bonus{margin-top:10px;gap:6px}
+.bg-comparison{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,315px),1fr));gap:12px}
+.bg-hand .bg-faces{max-width:480px;margin:16px auto;gap:16px 12px}
+.bg-hand .bg-set .tile{width:clamp(26px,6vw,34px)}
+.bg-hand p{margin:8px 0 0;font-weight:700;color:#ffdf9e}
+.bg-difference{outline:2px solid #ffda84;outline-offset:4px;border-radius:5px}
+.bg-warning{border-left:4px solid var(--seal);padding:10px 14px;background:var(--pale);color:var(--ink)}
+.bg-option:not(:has(.tile)){padding-inline:24px}
+@media(max-width:600px){
+  .bg-mini,.bg-hand{padding:10px 6px}
+  .bg-compass{gap:4px}
+  .bg-seat small,.bg-wall small{font-size:12px}
+  .bg-seat0{grid-column:1/-1;justify-self:center;min-width:110px}
+  .bg-rack>span:first-child{flex-basis:100%}
+  .bg-hand .bg-set .tile{width:clamp(26px,8vw,34px)}
+  .bg-option:not(:has(.tile)){padding-inline:18px}
 }
 </style>
 </head>
@@ -10477,7 +10515,7 @@ const Blind=(()=>{
 
 ;
 // The guide has no profile, timers or match. Examples use physical tile IDs.
-const Beginner=((m)=>{
+const Beginner=((m,match,sc)=>{
   const groups=text=>text.split(' ').map(m.parse);
   const standard=groups('123m 456p 789s 555z 22p');
   const pairs=groups('11m 66m 22p 44p 88s 33z 77z');
@@ -10540,7 +10578,156 @@ const Beginner=((m)=>{
         hint:'Compare the first and last tiles.',why:'The 1 of Characters appears twice. All twelve other terminal and honor types appear once.'}
     ]}
   ];
+  // All examples use separate, deterministic tables. Only the public rivers,
+  // the player's own tiles and the current prompt are sent to the renderer.
+  const shapes={
+    plain:'123m 456p 789s 55z 456m',
+    dragons:'123m 456p 777z 55z 456m',
+    simples:'234m 345p 678s 66p 456m',
+    seven:'11m 66m 22p 44p 88s 33z 77z'
+  };
+  const cases={
+    plain:{shape:'plain'},dragons:{shape:'dragons'},riichi:{shape:'plain',riichi:true},
+    tsumo:{shape:'plain',tsumo:true},simples:{shape:'simples',open:true},seven:{shape:'seven'}
+  };
+  const indicator=m.parse('3p')[0];
+  function example(id){
+    const {shape,open,riichi=false,tsumo=false}=cases[id];
+    const parts=groups(shapes[shape]),melds=open?[parts[0]]:[],hand=parts.slice(melds.length).flat();
+    const input={hand,melds,riichi,tsumo,indicators:[indicator]};
+    return {parts,input,score:sc.score(input)};
+  }
+  const calls={
+    chi:['349m678p234s1155z','5m',3],
+    pass:['349m678p234s1155z','5m',2],
+    pon:['123m456p789s77z24s','7z',2],
+    kan:['123m456p789s777z2s','7z',1]
+  };
+  function table(id){
+    const g=match.create(4,()=>0.42,false),p=g.players[0],bag=m.wall(false);
+    function take(t){
+      const i=bag.indexOf(t);
+      if(i<0)throw Error('Invalid lesson tile inventory');
+      return bag.splice(i,1)[0];
+    }
+    const call=calls[id],demo=cases[id]?example(id).input:null;
+    const from=call?call[2]:demo&&!demo.tsumo?2:0;
+    const hand=call?m.parse(call[0]):demo?demo.hand.slice():m.parse('12345m456p789s55z9p');
+    const offered=call?m.parse(call[1])[0]:from?hand.pop():null;
+    p.hand=hand.map(take);
+    p.melds=demo?.melds.map(g=>g.map(take))||[];
+    p.riichi=!!demo?.riichi;
+    if(p.riichi){p.declared=0;g.scores[0]-=1000;g.sticks=1;}
+    if(from){
+      for(let i=0;i<from;i++)g.players[i].river.push(take(m.parse('19s1p')[i]));
+      g.players[from].river.push(take(offered));
+      g.last={from,tile:offered};g.turn=from;g.phase='react';
+    }
+    const visible=take(indicator);
+    for(const opponent of g.players.slice(1))opponent.hand=bag.splice(0,13);
+    g.dead=bag.splice(0,13);g.dead.splice(4,0,visible);
+    g.wall=bag;
+    if(id==='start'){g.wall.push(p.hand.pop());g.phase='beforeDraw';}
+    if(id==='response')match.discard(g,p.hand.at(-1));
+    return g;
+  }
+  function scene(id,after=false){
+    const g=table(id);
+    const legal=g.phase==='react'&&g.last.from!==0?match.reactions(g,0):[];
+    if(after){
+      if(id==='start')return scene('check');
+      if(id==='discard')return scene('response');
+      if(id==='response'||calls[id]){
+        const choice=legal.find(a=>a.type===({chi:'Chi',pon:'Pon',kan:'Kan'})[id]);
+        match.resolve(g,choice,false,()=>null);
+      }
+    }
+    const p=g.players[0];
+    return {seat:match.winds[match.seat(g,0)],turn:g.turn,phase:g.phase,remaining:g.wall.length,
+      rivers:g.players.map(p=>p.river.filter((t,i)=>!p.taken.includes(i))),
+      hand:p.hand,melds:p.melds,last:g.phase==='react'?g.last:null,replacement:g.replacement,
+      drawn:g.phase==='turn'&&g.turn===0&&!g.called};
+  }
+  const turns=[
+    {title:'Take your seat',scene:'start',
+      text:'Each player starts with 13 tiles. East is the dealer and draws first. Turns run counterclockwise, from East to South, West, North and back to East.',
+      ask:'You are East. What do you do first?',answers:['Discard','Draw'],answer:'Draw',
+      hint:'A normal turn adds one tile before you choose a discard.',why:'Draw from the live wall, the stack of tiles for ordinary draws. You now have 14 tiles.'},
+    {title:'Check for a win',scene:'check',
+      text:'Look at the new tile before discarding. If your own draw completes a legal winning hand, you can declare Tsumo and end the hand.',
+      ask:'Does the drawn 9 of Circles give you a legal win?',answers:['Tsumo','No, choose a discard'],answer:'No, choose a discard',
+      hint:'Can the new tile fit into a complete hand?',why:'The 9 of Circles is isolated. You still need a fourth meld, so you cannot declare Tsumo.'},
+    {title:'Make a discard',scene:'discard',
+      text:'Choose one tile to put face up in front of you. This row of discards is your river. Keep the two White dragons together as a pair.',
+      ask:'Which tile can you return without breaking the pair or the 4–5 of Characters?',choices:'5z 9p 4m',target:'9p',
+      hint:'Look for the new tile that does not connect to the others.',why:'The 9 of Circles goes into your river. You have 13 tiles again. Opponents can now respond.'},
+    {title:'Wait for responses',scene:'response',
+      text:'Other players can claim your discard. A legal Ron takes priority over Pon or Kan, which take priority over Chii. If nobody calls, play continues in seat order.',
+      ask:'Everyone passes. Who draws next?',answers:['West','East','South'],answer:'South',
+      hint:'Follow East → South → West → North.',why:'South draws from the live wall. Each normal turn repeats the same cycle.'},
+    {title:'Chii from the left',scene:'chi',
+      text:'Chii (also written Chi) takes a discard from the player to your left to make a sequence. A discard call opens your hand. After Chii, discard without drawing.',
+      ask:'North discards 5 Characters. Which call joins it to your 3 and 4?',answers:['Pon','Chii','Kan'],answer:'Chii',
+      hint:'Three consecutive ranks in one suit form a sequence.',why:'Show 3–4–5 Characters as one open meld. You must now discard.'},
+    {title:'When to pass',scene:'pass',
+      text:'The same 5 Characters now comes from West, across the table. You can pass on a discard and keep your hand closed.',
+      ask:'Can you claim this discard?',answers:['Chii','Pon','Pass'],answer:'Pass',
+      hint:'Only North sits immediately to your left here.',why:'Chii is unavailable across the table. You have no matching pair for Pon. After everyone passes, North draws.'},
+    {title:'Pon from any opponent',scene:'pon',
+      text:'With two matching tiles, you can take a third from any opponent for Pon. You take the turn immediately and discard without drawing. Players in between are skipped.',
+      ask:'West discards a Red dragon. Which call makes a triplet?',answers:['Kan','Pass','Pon'],answer:'Pon',
+      hint:'You hold two Red dragons and need one more.',why:'Your three Red dragons are now open. North was skipped. Discard, then South is next if nobody calls.'},
+    {title:'Kan and the replacement draw',scene:'kan',
+      text:'With three identical tiles, an open Kan can take the fourth from any opponent. Four tiles still count as one meld. You take a replacement tile from the dead wall, a separate reserve.',
+      ask:'South discards the fourth Red dragon. Which call makes a quad?',answers:['Kan','Pon','Chii'],answer:'Kan',
+      hint:'Pon would use only two of your three dragons.',why:'Kan interrupts the usual turn order. A live tile replenishes the reserve. Check your replacement draw for a win before discarding.'},
+    {title:'Win on a discard',scene:'dragons',
+      text:'Ron claims a winning discard from any opponent. The hand needs a complete shape and a qualifying pattern called a yaku. Here your three Red dragons provide one.',
+      ask:'West discards the 6 of Characters that completes your hand. What declares the win?',answers:['Tsumo','Ron','Chii'],answer:'Ron',
+      hint:'Another player supplied the winning tile.',why:'Ron ends the hand immediately. You do not take a normal draw or discard again.'},
+    {title:'Win on your own draw',scene:'tsumo',
+      text:'Here the winning 6 of Characters came from the live wall. Your hand is closed and complete.',
+      ask:'Which declaration ends the hand?',answers:['Tsumo','Ron','Pon'],answer:'Tsumo',
+      hint:'Ron requires another player’s discard.',why:'Tsumo declares a self-drawn win. A closed self-draw is itself a yaku.'}
+  ];
+  const yaku=[
+    {title:'A shape still needs a yaku',examples:['plain','dragons'],
+      text:'A yaku is a scoring pattern or a qualifying way to win. These closed hands both finish on a discarded 6 of Characters without a declaration. Compare their third melds.',
+      ask:'Which hand can win by Ron?',answers:['Hand A','Hand B','Both'],answer:'Hand B',
+      hint:'Look for a triplet of dragons. A pair alone does not qualify.',why:'Only B has Yakuhai from the three Red dragons. A has a White dragon pair and four sequences but no qualifying yaku.'},
+    {title:'Dora is a bonus',examples:['plain'],bonus:true,
+      text:'The indicator is 3 Circles, so each 4 Circles is dora. Hand A has one. You are still claiming a discard without a qualifying pattern.',
+      ask:'Can that one dora make Ron legal?',answers:['Yes','No'],answer:'No',
+      hint:'A bonus adds value only after the hand qualifies.',why:'The 4 of Circles adds a bonus only to a legal win. This hand still has zero yaku.'},
+    {title:'Riichi',examples:['riichi'],
+      text:'With a closed hand one tile from completion, you can declare Riichi when eligible. Riichi gives you a yaku. Here you already declared before the 6 of Characters was discarded.',
+      ask:'Which yaku makes this Ron legal?',answers:['Tanyao','Riichi','Yakuhai'],answer:'Riichi',
+      hint:'The same hand had no yaku before the declaration.',why:'The accepted Riichi declaration qualifies the hand. The dora adds value afterward.'},
+    {title:'Menzen Tsumo',examples:['tsumo'],
+      text:'Menzen means closed. Drawing your own winning tile with a closed hand earns Menzen Tsumo, even without declaring Riichi.',
+      ask:'What earns the yaku in this example?',answers:['A closed self-draw','A dragon pair','The dora'],answer:'A closed self-draw',
+      hint:'Look at the source of the last tile.',why:'You drew the 6 of Characters yourself. An open hand can still win by Tsumo with another yaku, but it cannot earn Menzen Tsumo.'},
+    {title:'Tanyao · All simples',examples:['simples'],
+      text:'Every tile must be a number from 2 through 8. No terminals or honors. Riichi Lab allows open Tanyao. Some tables require the hand to be closed.',
+      ask:'The first group is open. Does this hand qualify here?',answers:['No','Yes'],answer:'Yes',
+      hint:'Check every group, including the pair.',why:'Every tile is a simple. The open 2–3–4 of Characters is allowed here.'},
+    {title:'Yakuhai · Value tiles',examples:['dragons'],
+      text:'A triplet or quad of any dragon, your seat wind or the round wind earns Yakuhai. The group can be open or closed.',
+      ask:'Which group supplies Yakuhai?',choices:'55z 456m 777z',target:'777z',
+      hint:'The White dragons are only a pair.',why:'Three Red dragons earn Yakuhai. A sequence or a pair cannot earn this yaku.'},
+    {title:'Chiitoitsu · Seven Pairs',examples:['seven'],
+      text:'Seven distinct pairs form a special closed hand and give you a yaku. Four identical tiles cannot count as two separate pairs.',
+      ask:'Does this hand need four melds to win?',answers:['Yes','No'],answer:'No',
+      hint:'Count the different pairs in the hand.',why:'Seven Pairs is both a complete shape and a yaku. You can win without a standard four-meld hand.'}
+  ];
+  lessons.push({title:'How a turn works',summary:'Draw, discard, call or pass at a miniature table.',steps:turns},
+    {title:'Why can’t I win? Understanding Yaku',summary:'Compare complete hands and find five ways to qualify for a win.',steps:yaku});
+  const options=step=>step.answers||groups(step.choices);
   function check(step,group){
+    if(step.answers){
+      const ok=group===step.answer;
+      return {ok,text:ok?step.why:step.hint};
+    }
     const kind=groupKind(group);
     if(step.target){
       const wanted=m.parse(step.target);
@@ -10564,9 +10751,9 @@ const Beginner=((m)=>{
       Object.assign(state,{lesson,step,hint:false,pick:null});return true;
     }
     function choose(i){
-      const options=groups(current().choices);
-      if(state.pick?.ok||!Number.isInteger(i)||!options[i])return;
-      state.pick={i,...check(current(),options[i])};
+      const choices=options(current());
+      if(state.pick?.ok||!Number.isInteger(i)||!choices[i])return;
+      state.pick={i,...check(current(),choices[i])};
       if(state.pick.ok&&state.step===lessons[state.lesson].steps.length-1)state.completed.add(state.lesson);
     }
     function next(){
@@ -10575,8 +10762,10 @@ const Beginner=((m)=>{
     }
     return {state,current,open,choose,next};
   }
-  return {lessons,examples,standard,pairs,orphans,groups,groupKind,standardShape,check,create};
-})(typeof module==='undefined'?Mahjong:require('./engine'));
+  return {options,example,table,scene,lessons,examples,standard,pairs,orphans,groups,groupKind,standardShape,check,create};
+})(typeof module==='undefined'?Mahjong:require('./engine'),
+  typeof module==='undefined'?Match:require('./match'),
+  typeof module==='undefined'?Scoring:require('./score'));
 if(typeof module!=='undefined')module.exports=Beginner;
 
 ;
@@ -10591,7 +10780,7 @@ const BeginnerUI=(()=>{
         <span>New to Mahjong? Start Here</span>${icon('down')}</button>
       <div id="bg-intro" ${s.collapsed?'hidden':''}>
         <span class="bg-art" aria-hidden="true">${tiles(M.parse('1s5p7z'))}</span>
-        <span>Learn the tiles and build your first hand in two short lessons.</span>
+        <span>Explore tiles, turns, calls and winning hands in four short lessons.</span>
         ${action('home','Start learning '+icon('arrow'),'primary')}
       </div></section>`;
   }
@@ -10607,7 +10796,7 @@ const BeginnerUI=(()=>{
       <p>Choose a lesson. You can try each example as often as you like. Checkmarks last until you reload.</p>
       <div class="bg-lessons">${lessons.map((l,i)=>`<article class="panel block">
         <div class="eyebrow">Lesson ${i+1} · ${l.steps.length} steps${s.completed.has(i)?' · Complete':''}</div>
-        <h2>${l.title}</h2><div class="bg-sample" aria-hidden="true">${tiles(M.parse(i?'456p77z':'1m2p3s1z'))}</div>
+        <h2>${l.title}</h2><div class="bg-sample" aria-hidden="true">${tiles(M.parse(['1m2p3s1z','456p77z','345m1z','777z'][i]))}</div>
         <p>${l.summary}</p>${action('lesson_'+i,s.completed.has(i)?'Practice again':'Start lesson '+(i+1),'primary')}</article>`).join('')}</div>
       <div class="film-tools">${btn('course-home','Explore the Learning Path','text-btn')}</div>`);
   }
@@ -10615,20 +10804,61 @@ const BeginnerUI=(()=>{
     return '<div class="bg-example"><strong>'+name+'</strong><div class="bg-faces">'+sets.map(g=>
       '<span class="bg-set'+(g.length>4?' wide':'')+'">'+tiles(g)+'</span>').join('')+'</div></div>';
   }
+  function miniature(id,after){
+    const b=Beginner.scene(id,after),won=after&&['dragons','tsumo'].includes(id);
+    const winds=Match.winds,labels=['You','Right','Across','Left'];
+    const river=(r,i)=>`<div class="bg-seat bg-seat${i}${i===b.turn?' active':''}">
+      <strong>${winds[i]}</strong><small>${labels[i]}${i===0?' · Dealer':''}</small>
+      <div class="bg-river">${r.length?tiles(r):'—'}</div></div>`;
+    const hand=b.hand.slice(),draw=b.drawn?hand.pop():null;
+    const status=won?'Hand complete · '+(id==='dragons'?'Ron':'Tsumo'):
+      b.last?winds[b.last.from]+' discarded '+M.name(b.last.tile):
+      b.replacement?'Replacement draw':b.melds.length?'Your discard':
+      b.turn===0?(b.drawn?'Your draw':'East to draw'):winds[b.turn]+' draws';
+    return `<div class="bg-mini">
+      <div class="bg-compass" aria-label="Seat winds and discard rivers">
+        ${b.rivers.map(river).join('')}
+        <div class="bg-wall"><strong>${b.remaining}</strong>Live wall<small>tiles left</small></div>
+      </div>
+      <div class="bg-caption">${status}</div>
+      <div class="bg-rack">${[hand.slice(0,7),hand.slice(7)].map(g=>'<span>'+tiles(g)+'</span>').join('')}
+        ${draw==null?'':'<span class="bg-draw">'+tile(draw)+'</span>'}</div>
+      <small>${b.hand.length} tiles in hand${b.drawn?' · New tile outlined':''}</small>
+      ${b.melds.map(g=>'<div class="bg-exposed">Open meld '+tiles(g)+'</div>').join('')}
+    </div>`;
+  }
+  function compareHands(step,after){
+    const cards=step.examples.map((id,i)=>{
+      const {parts,input,score}=Beginner.example(id);
+      const title=step.examples.length===2?'Hand '+(i?'B':'A'):step.bonus?'Hand A':'Example';
+      const source=input.tsumo?'Own draw':'Discard';
+      const context=input.riichi?'Riichi':input.melds.length?'Open':'Closed';
+      const groups=parts.map((g,j)=>'<span class="bg-set'+(j===2&&step.examples.length===2?' bg-difference':'')+'">'+tiles(g)+'</span>').join('');
+      const label=score.valid?score.yaku.map(y=>y.name).join(' + '):'No yaku';
+      return `<div class="bg-hand"><strong>${title} · ${context}</strong>
+        <div class="bg-faces">${groups}</div>
+        <small>${source} · ${M.name(input.hand.at(-1))}</small>
+        ${after?'<p>'+label+' · '+(score.valid?'Legal win':'Cannot win')+'</p>':''}</div>`;
+    }).join('');
+    return (step.bonus?'<p class="bg-warning"><b>Dora alone cannot satisfy the yaku requirement.</b></p>':'')+
+      '<div class="bg-comparison">'+cards+'</div>'+
+      (step.bonus?'<div class="bg-bonus">Indicator '+tile(M.parse('3p')[0])+' → Dora '+tile(M.parse('4p')[0])+'</div>':'');
+  }
   function lesson(focus){
     const l=lessons[s.lesson],step=guide.current(),n=s.step+1,last=n===l.steps.length,done=last&&s.lesson===lessons.length-1;
     const result=s.pick;
     const show=step.kind==='finish'&&result?.ok?step.show.concat([['Fourth meld',groups(step.choices)[result.i]]]):step.show;
-    const choices=groups(step.choices).map((g,i)=>{
+    const choices=Beginner.options(step).map((g,i)=>{
       const chosen=result?.i===i;
       return `<button data-action="beginner-pick_${i}" class="bg-option${chosen?result.ok?' correct':' wrong':''}" ${result?.ok?'disabled':''}>
-        ${tiles(g)}${chosen?icon(result.ok?'check':'close'):''}</button>`;
+        ${typeof g==='string'?g:tiles(g)}${chosen?icon(result.ok?'check':'close'):''}</button>`;
     }).join('');
-    const advance=done?btn('course-home','Continue to Learning Path','primary'):action('next',last?'Start lesson 2':'Next step '+icon('arrow'),'primary');
+    const advance=done?btn('course-home','Continue to Learning Path','primary'):action('next',last?'Start lesson '+(s.lesson+2):'Next step '+icon('arrow'),'primary');
     render(`<div class="section-title">${action('home','← Beginner guide')}<span>Lesson ${s.lesson+1} · Step ${n} of ${l.steps.length}</span></div>
       <section class="panel block chapter"><progress max="${l.steps.length}" value="${s.step+Number(!!result?.ok)}" aria-label="Lesson progress"></progress>
       <h1 tabindex="-1">${step.title}</h1><p>${step.text}</p>
-      <div class="bg-table">${show.map(example).join('')}</div>
+      ${step.scene?miniature(step.scene,result?.ok):step.examples?compareHands(step,result?.ok):
+        '<div class="bg-table">'+show.map(example).join('')+'</div>'}
       <h2 id="bg-question">${step.ask}</h2>
       <div class="bg-options" data-no-hints role="group" aria-labelledby="bg-question">${choices}</div>
       ${s.hint&&!result?.ok?'<p id="bg-hint" tabindex="-1"><b>Hint</b> · '+step.hint+'</p>':''}
@@ -10642,7 +10872,7 @@ const BeginnerUI=(()=>{
       page.querySelector?.('.bg-toggle')?.focus({preventScroll:true});return;
     }
     if(arg==='home'){go('home',false);return menu();}
-    if(/^lesson_[01]$/.test(arg)){guide.open(Number(arg.slice(7)));return lesson();}
+    if(/^lesson_[0-9]+$/.test(arg)&&guide.open(Number(arg.slice(7))))return lesson();
     if(arg==='back'&&guide.open(s.lesson,s.step-1))return lesson();
     if(arg==='next'&&guide.next())return lesson();
     if(arg==='hint'){s.hint=!s.hint;return lesson(s.hint?'#bg-hint':'[data-action="beginner-hint"]');}

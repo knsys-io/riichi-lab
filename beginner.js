@@ -1,5 +1,5 @@
 // The guide has no profile, timers or match. Examples use physical tile IDs.
-const Beginner=((m)=>{
+const Beginner=((m,match,sc)=>{
   const groups=text=>text.split(' ').map(m.parse);
   const standard=groups('123m 456p 789s 555z 22p');
   const pairs=groups('11m 66m 22p 44p 88s 33z 77z');
@@ -62,7 +62,156 @@ const Beginner=((m)=>{
         hint:'Compare the first and last tiles.',why:'The 1 of Characters appears twice. All twelve other terminal and honor types appear once.'}
     ]}
   ];
+  // All examples use separate, deterministic tables. Only the public rivers,
+  // the player's own tiles and the current prompt are sent to the renderer.
+  const shapes={
+    plain:'123m 456p 789s 55z 456m',
+    dragons:'123m 456p 777z 55z 456m',
+    simples:'234m 345p 678s 66p 456m',
+    seven:'11m 66m 22p 44p 88s 33z 77z'
+  };
+  const cases={
+    plain:{shape:'plain'},dragons:{shape:'dragons'},riichi:{shape:'plain',riichi:true},
+    tsumo:{shape:'plain',tsumo:true},simples:{shape:'simples',open:true},seven:{shape:'seven'}
+  };
+  const indicator=m.parse('3p')[0];
+  function example(id){
+    const {shape,open,riichi=false,tsumo=false}=cases[id];
+    const parts=groups(shapes[shape]),melds=open?[parts[0]]:[],hand=parts.slice(melds.length).flat();
+    const input={hand,melds,riichi,tsumo,indicators:[indicator]};
+    return {parts,input,score:sc.score(input)};
+  }
+  const calls={
+    chi:['349m678p234s1155z','5m',3],
+    pass:['349m678p234s1155z','5m',2],
+    pon:['123m456p789s77z24s','7z',2],
+    kan:['123m456p789s777z2s','7z',1]
+  };
+  function table(id){
+    const g=match.create(4,()=>0.42,false),p=g.players[0],bag=m.wall(false);
+    function take(t){
+      const i=bag.indexOf(t);
+      if(i<0)throw Error('Invalid lesson tile inventory');
+      return bag.splice(i,1)[0];
+    }
+    const call=calls[id],demo=cases[id]?example(id).input:null;
+    const from=call?call[2]:demo&&!demo.tsumo?2:0;
+    const hand=call?m.parse(call[0]):demo?demo.hand.slice():m.parse('12345m456p789s55z9p');
+    const offered=call?m.parse(call[1])[0]:from?hand.pop():null;
+    p.hand=hand.map(take);
+    p.melds=demo?.melds.map(g=>g.map(take))||[];
+    p.riichi=!!demo?.riichi;
+    if(p.riichi){p.declared=0;g.scores[0]-=1000;g.sticks=1;}
+    if(from){
+      for(let i=0;i<from;i++)g.players[i].river.push(take(m.parse('19s1p')[i]));
+      g.players[from].river.push(take(offered));
+      g.last={from,tile:offered};g.turn=from;g.phase='react';
+    }
+    const visible=take(indicator);
+    for(const opponent of g.players.slice(1))opponent.hand=bag.splice(0,13);
+    g.dead=bag.splice(0,13);g.dead.splice(4,0,visible);
+    g.wall=bag;
+    if(id==='start'){g.wall.push(p.hand.pop());g.phase='beforeDraw';}
+    if(id==='response')match.discard(g,p.hand.at(-1));
+    return g;
+  }
+  function scene(id,after=false){
+    const g=table(id);
+    const legal=g.phase==='react'&&g.last.from!==0?match.reactions(g,0):[];
+    if(after){
+      if(id==='start')return scene('check');
+      if(id==='discard')return scene('response');
+      if(id==='response'||calls[id]){
+        const choice=legal.find(a=>a.type===({chi:'Chi',pon:'Pon',kan:'Kan'})[id]);
+        match.resolve(g,choice,false,()=>null);
+      }
+    }
+    const p=g.players[0];
+    return {seat:match.winds[match.seat(g,0)],turn:g.turn,phase:g.phase,remaining:g.wall.length,
+      rivers:g.players.map(p=>p.river.filter((t,i)=>!p.taken.includes(i))),
+      hand:p.hand,melds:p.melds,last:g.phase==='react'?g.last:null,replacement:g.replacement,
+      drawn:g.phase==='turn'&&g.turn===0&&!g.called};
+  }
+  const turns=[
+    {title:'Take your seat',scene:'start',
+      text:'Each player starts with 13 tiles. East is the dealer and draws first. Turns run counterclockwise, from East to South, West, North and back to East.',
+      ask:'You are East. What do you do first?',answers:['Discard','Draw'],answer:'Draw',
+      hint:'A normal turn adds one tile before you choose a discard.',why:'Draw from the live wall, the stack of tiles for ordinary draws. You now have 14 tiles.'},
+    {title:'Check for a win',scene:'check',
+      text:'Look at the new tile before discarding. If your own draw completes a legal winning hand, you can declare Tsumo and end the hand.',
+      ask:'Does the drawn 9 of Circles give you a legal win?',answers:['Tsumo','No, choose a discard'],answer:'No, choose a discard',
+      hint:'Can the new tile fit into a complete hand?',why:'The 9 of Circles is isolated. You still need a fourth meld, so you cannot declare Tsumo.'},
+    {title:'Make a discard',scene:'discard',
+      text:'Choose one tile to put face up in front of you. This row of discards is your river. Keep the two White dragons together as a pair.',
+      ask:'Which tile can you return without breaking the pair or the 4–5 of Characters?',choices:'5z 9p 4m',target:'9p',
+      hint:'Look for the new tile that does not connect to the others.',why:'The 9 of Circles goes into your river. You have 13 tiles again. Opponents can now respond.'},
+    {title:'Wait for responses',scene:'response',
+      text:'Other players can claim your discard. A legal Ron takes priority over Pon or Kan, which take priority over Chii. If nobody calls, play continues in seat order.',
+      ask:'Everyone passes. Who draws next?',answers:['West','East','South'],answer:'South',
+      hint:'Follow East → South → West → North.',why:'South draws from the live wall. Each normal turn repeats the same cycle.'},
+    {title:'Chii from the left',scene:'chi',
+      text:'Chii (also written Chi) takes a discard from the player to your left to make a sequence. A discard call opens your hand. After Chii, discard without drawing.',
+      ask:'North discards 5 Characters. Which call joins it to your 3 and 4?',answers:['Pon','Chii','Kan'],answer:'Chii',
+      hint:'Three consecutive ranks in one suit form a sequence.',why:'Show 3–4–5 Characters as one open meld. You must now discard.'},
+    {title:'When to pass',scene:'pass',
+      text:'The same 5 Characters now comes from West, across the table. You can pass on a discard and keep your hand closed.',
+      ask:'Can you claim this discard?',answers:['Chii','Pon','Pass'],answer:'Pass',
+      hint:'Only North sits immediately to your left here.',why:'Chii is unavailable across the table. You have no matching pair for Pon. After everyone passes, North draws.'},
+    {title:'Pon from any opponent',scene:'pon',
+      text:'With two matching tiles, you can take a third from any opponent for Pon. You take the turn immediately and discard without drawing. Players in between are skipped.',
+      ask:'West discards a Red dragon. Which call makes a triplet?',answers:['Kan','Pass','Pon'],answer:'Pon',
+      hint:'You hold two Red dragons and need one more.',why:'Your three Red dragons are now open. North was skipped. Discard, then South is next if nobody calls.'},
+    {title:'Kan and the replacement draw',scene:'kan',
+      text:'With three identical tiles, an open Kan can take the fourth from any opponent. Four tiles still count as one meld. You take a replacement tile from the dead wall, a separate reserve.',
+      ask:'South discards the fourth Red dragon. Which call makes a quad?',answers:['Kan','Pon','Chii'],answer:'Kan',
+      hint:'Pon would use only two of your three dragons.',why:'Kan interrupts the usual turn order. A live tile replenishes the reserve. Check your replacement draw for a win before discarding.'},
+    {title:'Win on a discard',scene:'dragons',
+      text:'Ron claims a winning discard from any opponent. The hand needs a complete shape and a qualifying pattern called a yaku. Here your three Red dragons provide one.',
+      ask:'West discards the 6 of Characters that completes your hand. What declares the win?',answers:['Tsumo','Ron','Chii'],answer:'Ron',
+      hint:'Another player supplied the winning tile.',why:'Ron ends the hand immediately. You do not take a normal draw or discard again.'},
+    {title:'Win on your own draw',scene:'tsumo',
+      text:'Here the winning 6 of Characters came from the live wall. Your hand is closed and complete.',
+      ask:'Which declaration ends the hand?',answers:['Tsumo','Ron','Pon'],answer:'Tsumo',
+      hint:'Ron requires another player’s discard.',why:'Tsumo declares a self-drawn win. A closed self-draw is itself a yaku.'}
+  ];
+  const yaku=[
+    {title:'A shape still needs a yaku',examples:['plain','dragons'],
+      text:'A yaku is a scoring pattern or a qualifying way to win. These closed hands both finish on a discarded 6 of Characters without a declaration. Compare their third melds.',
+      ask:'Which hand can win by Ron?',answers:['Hand A','Hand B','Both'],answer:'Hand B',
+      hint:'Look for a triplet of dragons. A pair alone does not qualify.',why:'Only B has Yakuhai from the three Red dragons. A has a White dragon pair and four sequences but no qualifying yaku.'},
+    {title:'Dora is a bonus',examples:['plain'],bonus:true,
+      text:'The indicator is 3 Circles, so each 4 Circles is dora. Hand A has one. You are still claiming a discard without a qualifying pattern.',
+      ask:'Can that one dora make Ron legal?',answers:['Yes','No'],answer:'No',
+      hint:'A bonus adds value only after the hand qualifies.',why:'The 4 of Circles adds a bonus only to a legal win. This hand still has zero yaku.'},
+    {title:'Riichi',examples:['riichi'],
+      text:'With a closed hand one tile from completion, you can declare Riichi when eligible. Riichi gives you a yaku. Here you already declared before the 6 of Characters was discarded.',
+      ask:'Which yaku makes this Ron legal?',answers:['Tanyao','Riichi','Yakuhai'],answer:'Riichi',
+      hint:'The same hand had no yaku before the declaration.',why:'The accepted Riichi declaration qualifies the hand. The dora adds value afterward.'},
+    {title:'Menzen Tsumo',examples:['tsumo'],
+      text:'Menzen means closed. Drawing your own winning tile with a closed hand earns Menzen Tsumo, even without declaring Riichi.',
+      ask:'What earns the yaku in this example?',answers:['A closed self-draw','A dragon pair','The dora'],answer:'A closed self-draw',
+      hint:'Look at the source of the last tile.',why:'You drew the 6 of Characters yourself. An open hand can still win by Tsumo with another yaku, but it cannot earn Menzen Tsumo.'},
+    {title:'Tanyao · All simples',examples:['simples'],
+      text:'Every tile must be a number from 2 through 8. No terminals or honors. Riichi Lab allows open Tanyao. Some tables require the hand to be closed.',
+      ask:'The first group is open. Does this hand qualify here?',answers:['No','Yes'],answer:'Yes',
+      hint:'Check every group, including the pair.',why:'Every tile is a simple. The open 2–3–4 of Characters is allowed here.'},
+    {title:'Yakuhai · Value tiles',examples:['dragons'],
+      text:'A triplet or quad of any dragon, your seat wind or the round wind earns Yakuhai. The group can be open or closed.',
+      ask:'Which group supplies Yakuhai?',choices:'55z 456m 777z',target:'777z',
+      hint:'The White dragons are only a pair.',why:'Three Red dragons earn Yakuhai. A sequence or a pair cannot earn this yaku.'},
+    {title:'Chiitoitsu · Seven Pairs',examples:['seven'],
+      text:'Seven distinct pairs form a special closed hand and give you a yaku. Four identical tiles cannot count as two separate pairs.',
+      ask:'Does this hand need four melds to win?',answers:['Yes','No'],answer:'No',
+      hint:'Count the different pairs in the hand.',why:'Seven Pairs is both a complete shape and a yaku. You can win without a standard four-meld hand.'}
+  ];
+  lessons.push({title:'How a turn works',summary:'Draw, discard, call or pass at a miniature table.',steps:turns},
+    {title:'Why can’t I win? Understanding Yaku',summary:'Compare complete hands and find five ways to qualify for a win.',steps:yaku});
+  const options=step=>step.answers||groups(step.choices);
   function check(step,group){
+    if(step.answers){
+      const ok=group===step.answer;
+      return {ok,text:ok?step.why:step.hint};
+    }
     const kind=groupKind(group);
     if(step.target){
       const wanted=m.parse(step.target);
@@ -86,9 +235,9 @@ const Beginner=((m)=>{
       Object.assign(state,{lesson,step,hint:false,pick:null});return true;
     }
     function choose(i){
-      const options=groups(current().choices);
-      if(state.pick?.ok||!Number.isInteger(i)||!options[i])return;
-      state.pick={i,...check(current(),options[i])};
+      const choices=options(current());
+      if(state.pick?.ok||!Number.isInteger(i)||!choices[i])return;
+      state.pick={i,...check(current(),choices[i])};
       if(state.pick.ok&&state.step===lessons[state.lesson].steps.length-1)state.completed.add(state.lesson);
     }
     function next(){
@@ -97,6 +246,8 @@ const Beginner=((m)=>{
     }
     return {state,current,open,choose,next};
   }
-  return {lessons,examples,standard,pairs,orphans,groups,groupKind,standardShape,check,create};
-})(typeof module==='undefined'?Mahjong:require('./engine'));
+  return {options,example,table,scene,lessons,examples,standard,pairs,orphans,groups,groupKind,standardShape,check,create};
+})(typeof module==='undefined'?Mahjong:require('./engine'),
+  typeof module==='undefined'?Match:require('./match'),
+  typeof module==='undefined'?Scoring:require('./score'));
 if(typeof module!=='undefined')module.exports=Beginner;
