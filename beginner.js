@@ -109,9 +109,12 @@ const Beginner=((m,match,sc)=>{
       g.last={from,tile:offered};g.turn=from;g.phase='react';
     }
     const visible=take(indicator);
-    const draws=practice?m.parse(id==='river'?'6m8p1s6m':id==='lockDraw'?'7p8s1s8p':'36m1s6m').map(take):[];
+    const script={guidedSix:'2s6m',guidedThree:'8p3m'}[id];
+    const ura=script?take(tile('4p')):null;
+    const draws=script?m.parse(script).map(take):practice?m.parse(id==='river'?'6m8p1s6m':id==='lockDraw'?'7p8s1s8p':'36m1s6m').map(take):[];
     for(const opponent of g.players.slice(1))opponent.hand=bag.splice(0,13);
-    g.dead=bag.splice(0,13);g.dead.splice(4,0,visible);
+    g.dead=bag.splice(0,script?12:13);g.dead.splice(4,0,visible);
+    if(script)g.dead.splice(9,0,ura);
     g.wall=bag.concat(draws.reverse());
     if(id==='start'){g.wall.push(p.hand.pop());g.phase='beforeDraw';}
     if(id==='response')match.discard(g,p.hand.at(-1));
@@ -128,8 +131,11 @@ const Beginner=((m,match,sc)=>{
         match.resolve(g,choice,false,()=>null);
       }
     }
+    return publicScene(g);
+  }
+  function publicScene(g){
     const p=g.players[0];
-    return {seat:match.winds[match.seat(g,0)],turn:g.turn,phase:g.phase,remaining:g.wall.length,
+    return {riichi:p.riichi,seat:match.winds[match.seat(g,0)],turn:g.turn,phase:g.phase,remaining:g.wall.length,
       rivers:g.players.map(p=>p.river.filter((t,i)=>!p.taken.includes(i))),
       hand:p.hand,melds:p.melds,last:g.phase==='react'?g.last:null,replacement:g.replacement,
       drawn:g.phase==='turn'&&g.turn===0&&!g.called};
@@ -296,10 +302,67 @@ const Beginner=((m,match,sc)=>{
   ];
   lessons.push({title:'Tenpai and Riichi',summary:'Find your waits and make a sideways declaration discard.',steps:readySteps},
     {title:'Furiten and basic safety',summary:'Know when Ron is blocked and find safe discards.',steps:safety});
+  // Rebuild each checkpoint from a fresh deal. Back and retry never advance a live game.
+  function guidedHand(stage,alternate=false){
+    const g=table(alternate?'guidedThree':'guidedSix'),p=g.players[0];
+    if(stage==='start'){g.wall.push(p.hand.pop());g.phase='beforeDraw';return g;}
+    if(stage==='draw')return g;
+    const resolve=claim=>match.resolve(g,claim,false,()=>null);
+    match.discard(g,tile('9p'),true);
+    if(stage==='pending')return g;
+    resolve();
+    if(stage==='accepted')return g;
+    for(const seat of [1,2]){
+      match.discard(g,g.players[seat].hand.at(-1));
+      if(stage===(seat===1?'south':'west'))return g;
+      if(seat===1)resolve();
+    }
+    const ron=match.reactions(g,0).find(a=>a.type==='Ron');
+    if(stage!=='score'||!ron)throw Error('Invalid guided hand checkpoint');
+    resolve(ron);
+    return g;
+  }
+  const firstHand=[
+    {title:'Sit down as East',stage:'start',after:'draw',
+      text:'This practice hand stays separate from your matches. You are the dealer. Start by looking for sets you can keep.',
+      ask:'Which three tiles already form a meld?',choices:'456p 12m5z 79s5z',target:'456p',
+      hint:'Look for consecutive ranks in one suit.',why:'4–5–6 of Circles is complete. Now draw the first tile from the wall.'},
+    {title:'Find your pair',stage:'draw',
+      text:'You drew 9p. The new tile sits apart from your starting hand. Look for two identical tiles to keep as your pair.',
+      ask:'Which pair do you have?',choices:'55z 45m 79s',target:'55z',
+      hint:'A pair needs the same face twice. The two blank frames are white dragons.',why:'The two white dragons form your pair. You need a third dragon to earn Yakuhai.'},
+    {title:'Plan your discard',stage:'draw',preview:true,
+      text:'Keep 123m, 456p, 789s and the two white dragons. Leave 4m and 5m together so either end can grow into a sequence.',
+      ask:'Which tile would you set aside?',choices:'5z 9p 4m',target:'9p',
+      hint:'Breaking the pair or separating 4m and 5m costs you the ready shape.',why:'9p is isolated. Preview the 13 tiles left after that cut before committing to Riichi.'},
+    {title:'Read your waits',stage:'draw',preview:true,multi:true,choices:'2m 3m 4m 6m 7m',
+      text:'With 9p set aside, you are in tenpai. Count every tile that can finish 4m and 5m.',
+      ask:'Select all winning tiles.',hint:'Check the number just below 4 and just above 5. Do not include tiles that leave a gap.',
+      why:'3m works even though you already hold one. A second copy finishes 345m. A 6m finishes 456m.'},
+    {title:'Commit to the discard',stage:'draw',after:'accepted',
+      text:'You have a closed ready hand and 25,000 points. Without a yaku you cannot win by ordinary Ron here. Declare before releasing 9p.',
+      ask:'Which action gives you a yaku?',answers:['Discard quietly','Declare Riichi'],answer:'Declare Riichi',
+      hint:'A quiet discard keeps the shape, but a dragon pair and dora alone give no yaku.',why:'Nobody wins on 9p. Your sideways discard marks Riichi and the deposit leaves you with 24,000 points. South draws next.'},
+    {title:'Watch South discard',stage:'south',after:'west',
+      text:'South draws and discards. Compare that tile with your two waits before you respond.',
+      ask:'What do you do?',answers:['Ron','Pass'],answer:'Pass',
+      hint:'Only 3m or 6m completes this hand. You cannot declare Ron on a different tile.',why:'South did not offer a winning tile. Passing causes no furiten. West now draws and discards.'},
+    {title:'Claim the winning tile',stage:'west',after:'score',
+      text:'Check West’s discard. Your only discard was 9p and you have not passed a legal win.',
+      ask:'How do you win on this discard?',answers:['Tsumo','Ron','Pass'],answer:'Ron',
+      hint:'Tsumo needs your own draw. Passing a winning tile after Riichi would block later Ron.',why:'Ron completes your fourth meld. You won before your next draw with no calls, so Ippatsu adds one han.'},
+    {title:'Count your first win',stage:'score',
+      text:'Han count yaku and bonuses. Fu measure details of the hand. Round the fu total up to the next ten. Four han and 40 fu reach Mangan.',
+      ask:'Who pays the Ron amount?',answers:['All three opponents','West','South'],answer:'West',
+      hint:'Only the player who discarded your winning tile pays for this Ron. The table returns your stick separately.',
+      why:'West pays 12,000. The other 1,000 was yours, so your gain from the starting 25,000 is 12,000.'}
+  ];
+  lessons.push({title:'Play your first guided hand',summary:'Take the dealer seat, call Ron and see where the points come from.',steps:firstHand});
   const options=step=>step.answers||groups(step.choices);
   function check(step,group){
     if(step.multi){
-      const ok=group.length===waits.length&&waits.every(t=>group.includes(t));
+      const winning=step.stage?match.waits(guidedHand('pending').players[0]):waits;
+      const ok=group.length===winning.length&&winning.every(t=>group.includes(t));
       return {ok,text:ok?step.why:step.hint};
     }
     if(step.answers){
@@ -352,7 +415,7 @@ const Beginner=((m,match,sc)=>{
     }
     return {state,current,open,choose,checkWaits,next};
   }
-  return {options,practiceTable,example,table,scene,lessons,examples,standard,pairs,orphans,groups,groupKind,standardShape,check,create};
+  return {options,guidedHand,publicScene,practiceTable,example,table,scene,lessons,examples,standard,pairs,orphans,groups,groupKind,standardShape,check,create};
 })(typeof module==='undefined'?Mahjong:require('./engine'),
   typeof module==='undefined'?Match:require('./match'),
   typeof module==='undefined'?Scoring:require('./score'));

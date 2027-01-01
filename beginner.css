@@ -109,3 +109,16 @@
   @keyframes bg-declare{from{transform:rotate(0deg)}}
   .bg-declaration .bg-sideways{animation:bg-declare .4s ease-out}
 }
+
+/* First-hand recap and exits */
+.bg-guide .bg-tally,.bg-guide .bg-handoff{display:grid;gap:10px;margin-top:14px;padding:14px;background:var(--pale);border-radius:12px;color:var(--ink)}
+.bg-tally{font-variant-numeric:tabular-nums}
+.bg-guide .bg-handoff{width:100%;grid-template-columns:repeat(2,minmax(0,1fr))}
+.bg-handoff p{grid-column:1/-1;margin:0}
+.bg-guide .bg-handoff button{min-width:0;line-height:1.4;padding:10px}
+.bg-guide .bg-marked .tile{transform:rotate(90deg);margin:2px 8px}
+.bg-guide .bg-marked::after{content:'';display:block;width:48px;height:6px;background:radial-gradient(circle,#ba222d 2px,#fff 2.5px);margin:5px auto 0;border-radius:2px}
+@media(max-width:600px){
+  .bg-guide .bg-handoff{grid-template-columns:minmax(0,1fr);padding:10px}
+  .bg-guide .bg-tally{padding:10px;font-size:14px}
+}

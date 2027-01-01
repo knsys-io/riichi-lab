@@ -9,7 +9,7 @@ const BeginnerUI=(()=>{
         <span>New to Mahjong? Start Here</span>${icon('down')}</button>
       <div id="bg-intro" ${s.collapsed?'hidden':''}>
         <span class="bg-art" aria-hidden="true">${tiles(M.parse('1s5p7z'))}</span>
-        <span>Explore tiles, calls, winning hands, Riichi and safety in six short lessons.</span>
+        <span>Explore tiles, calls, winning hands, Riichi and safety in seven short lessons.</span>
         ${action('home','Start learning '+icon('arrow'),'primary')}
       </div></section>`;
   }
@@ -25,7 +25,7 @@ const BeginnerUI=(()=>{
       <p>Choose a lesson. You can try each example as often as you like. Checkmarks last until you reload.</p>
       <div class="bg-lessons">${lessons.map((l,i)=>`<article class="panel block">
         <div class="eyebrow">Lesson ${i+1} · ${l.steps.length} steps${s.completed.has(i)?' · Complete':''}</div>
-        <h2>${l.title}</h2><div class="bg-sample" aria-hidden="true">${tiles(M.parse(['1m2p3s1z','456p77z','345m1z','777z','3456m','3m6m9p'][i]))}</div>
+        <h2>${l.title}</h2><div class="bg-sample" aria-hidden="true">${tiles(M.parse(['1m2p3s1z','456p77z','345m1z','777z','3456m','3m6m9p','123m9p'][i]))}</div>
         <p>${l.summary}</p>${action('lesson_'+i,s.completed.has(i)?'Practice again':'Start lesson '+(i+1),'primary')}</article>`).join('')}</div>
       <div class="film-tools">${btn('course-home','Explore the Learning Path','text-btn')}</div>`);
   }
@@ -33,12 +33,12 @@ const BeginnerUI=(()=>{
     return '<div class="bg-example"><strong>'+name+'</strong><div class="bg-faces">'+sets.map(g=>
       '<span class="bg-set'+(g.length>4?' wide':'')+'">'+tiles(g)+'</span>').join('')+'</div></div>';
   }
-  function miniature(id,after){
-    const b=Beginner.scene(id,after),won=after&&['dragons','tsumo'].includes(id);
+  function miniature(id,after,b=Beginner.scene(id,after)){
+    const won=after&&['dragons','tsumo'].includes(id);
     const winds=Match.winds,labels=['You','Right','Across','Left'];
     const river=(r,i)=>`<div class="bg-seat bg-seat${i}${i===b.turn?' active':''}">
       <strong>${winds[i]}</strong><small>${labels[i]}${i===0?' · Dealer':''}</small>
-      <div class="bg-river">${r.length?tiles(r):'—'}</div></div>`;
+      <div class="bg-river${i===0&&b.riichi?' bg-marked':''}">${r.length?tiles(r):'—'}</div></div>`;
     const hand=b.hand.slice(),draw=b.drawn?hand.pop():null;
     const status=won?'Hand complete · '+(id==='dragons'?'Ron':'Tsumo'):
       b.last?winds[b.last.from]+' discarded '+M.name(b.last.tile):
@@ -82,6 +82,39 @@ const BeginnerUI=(()=>{
       <small>9p sideways · 1,000 points deposited</small>
     </div>`;
   }
+  let alternate=false;
+  function walkthrough(step,after){
+    const stage=after&&step.after||step.stage;
+    const g=Beginner.guidedHand(stage,alternate);
+    if(stage==='score'){
+      const {score,before,awards}=g.result;
+      const fmt=n=>n.toLocaleString('en-US');
+      const paid=awards[0].charges[2],raw=score.parts.reduce((sum,x)=>sum+x.points,0);
+      return `<div class="bg-table">${example(['Ron · '+M.code(g.last.tile),[],score.groups])}</div>
+        <div class="bg-tally">
+          <strong>Dealer ${score.payment.limit} · ${score.han} han · ${score.fu} fu</strong>
+          <span>${score.yaku.map(y=>y.name+' +'+y.han).join(' · ')} · Bonuses +${score.bonus}</span>
+          <span>3p points to 4p as dora. The hidden 4p points to 5p as ura-dora. You have one of each.</span>
+          <span>${score.parts.map(x=>x.reason+' '+x.points).join(' + ')} = ${raw} → ${score.fu} fu</span>
+          <strong>${fmt(before[0])} + ${fmt(paid)} Ron + ${fmt(score.payment.total-paid)} stick = ${fmt(g.scores[0])}</strong>
+        </div>`;
+    }
+    if(step.preview&&(step.multi||after)){
+      const hand=g.players[0].hand.slice(0,-1);
+      return '<div class="bg-table">'+example(['Preview · 13 tiles',hand,[hand.slice(0,3),hand.slice(3,5),hand.slice(5,8),hand.slice(8,11),hand.slice(11)]])+
+        example(['Set aside',g.players[0].hand.slice(-1)])+'</div>';
+    }
+    return miniature(null,false,Beginner.publicScene(g));
+  }
+  function handoffs(){
+    return `<div class="bg-handoff">
+      <p>${saved.match?'Your existing match is safe. Play returns to that table.':'Start a single hand with your current table settings.'}</p>
+      ${action('real','Play my first real hand','primary')}
+      ${action('again','Try another guided example')}
+      ${btn('course-home','Continue to the Learning Path','text-btn')}
+      ${action('drills','Explore beginner drills')}
+    </div>`;
+  }
   function lesson(focus){
     const l=lessons[s.lesson],step=guide.current(),n=s.step+1,last=n===l.steps.length,done=last&&s.lesson===lessons.length-1;
     const result=s.pick;
@@ -92,11 +125,11 @@ const BeginnerUI=(()=>{
       return `<button data-action="beginner-pick_${i}" ${pressed} class="bg-option${chosen&&result&&!step.multi?result.ok?' correct':' wrong':''}" ${result?.ok?'disabled':''}>
         ${typeof g==='string'?g:tiles(g)}${chosen?icon(result&&!result.ok&&!step.multi?'close':'check'):''}</button>`;
     }).join('');
-    const advance=done?btn('course-home','Continue to Learning Path','primary'):action('next',last?'Start lesson '+(s.lesson+2):'Next step '+icon('arrow'),'primary');
+    const advance=done&&result?.ok?handoffs():action('next',last?'Start lesson '+(s.lesson+2):'Next step '+icon('arrow'),'primary');
     render(`<div class="section-title">${action('home','← Beginner guide')}<span>Lesson ${s.lesson+1} · Step ${n} of ${l.steps.length}</span></div>
       <section class="panel block chapter"><progress max="${l.steps.length}" value="${s.step+Number(!!result?.ok)}" aria-label="Lesson progress"></progress>
       <h1 tabindex="-1">${step.title}</h1><p>${step.text}</p>
-      ${step.scene?miniature(step.scene,result?.ok):step.examples?compareHands(step,result?.ok):
+      ${step.stage?walkthrough(step,result?.ok):step.scene?miniature(step.scene,result?.ok):step.examples?compareHands(step,result?.ok):
         '<div class="bg-table">'+(step.declaration&&result?.ok?show.slice(0,1):show).map(example).join('')+'</div>'}
       ${step.declaration&&result?.ok?declaration():''}
       <h2 id="bg-question">${step.ask}</h2>
@@ -113,7 +146,19 @@ const BeginnerUI=(()=>{
       page.querySelector?.('.bg-toggle')?.focus({preventScroll:true});return;
     }
     if(arg==='home'){go('home',false);return menu();}
-    if(/^lesson_[0-9]+$/.test(arg)&&guide.open(Number(arg.slice(7))))return lesson();
+    if(/^lesson_[0-9]+$/.test(arg)&&guide.open(Number(arg.slice(7)))){alternate=false;return lesson();}
+    if(['again','real','drills'].includes(arg)){
+      if(view!=='home'||!s.pick?.ok||guide.current()!==lessons.at(-1).steps.at(-1))return;
+      if(arg==='again'){alternate=!alternate;guide.open(s.lesson);return lesson();}
+      if(arg==='drills'){
+        go('home');
+        $('drills').scrollIntoView?.({block:'start'});
+        return $('drill-heading').focus({preventScroll:true});
+      }
+      if(saved.match)return Play.handle('resume');
+      go('play');
+      return Play.handle('start1');
+    }
     if(arg==='back'&&guide.open(s.lesson,s.step-1))return lesson();
     if(arg==='next'&&guide.next())return lesson();
     if(arg==='hint'){s.hint=!s.hint;return lesson(s.hint?'#bg-hint':'[data-action="beginner-hint"]');}

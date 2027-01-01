@@ -23,7 +23,7 @@ test('all red fives have distinct physical codes and artwork examples',()=>{
   }
 });
 test('every step has one valid answer and useful guidance',()=>{
-  assert.equal(B.lessons.length,6);
+  assert.equal(B.lessons.length,7);
   for(const s of steps){
     const choices=B.options(s);
     const groups=s.multi?choices.reduce((sets,g)=>sets.concat(sets.map(a=>a.concat(g))),[[]]):choices;
@@ -88,13 +88,13 @@ test('lesson state rejects invalid destinations and resets hints on movement',()
   g.choose(90);assert.equal(g.state.pick,null);
   g.open(1);assert.equal(g.state.hint,false);
 });
-test('completion is scoped to this guide instance and stops after lesson six',()=>{
+test('completion is scoped to this guide instance and stops after lesson seven',()=>{
   const g=B.create();
   for(const step of steps){assert.equal(g.current(),step);
     if(step.multi){g.choose(1);g.choose(3);g.checkWaits();}
     else g.choose(right(step));
     g.next();}
-  assert.deepEqual([...g.state.completed],[0,1,2,3,4,5]);assert.equal(g.next(),false);
+  assert.deepEqual([...g.state.completed],[0,1,2,3,4,5,6]);assert.equal(g.next(),false);
   assert.equal(B.create().state.completed.size,0);
 });
 
@@ -161,7 +161,7 @@ test('all lessons preserve active match, paused decks, course and profile storag
     run(clickAnswer(s));
     if(s!==steps.at(-1))run("click('beginner-next')");
   }
-  assert.match(run('page.innerHTML'),/Continue to Learning Path/);
+  assert.match(run('page.innerHTML'),/Continue to the Learning Path/);
   assert.ok(run('prior===JSON.stringify(saved)&&disk===localStorage.getItem(saveKey)'));
 });
 test('theme, labels and quick reference retain the current lesson',()=>{
@@ -433,4 +433,139 @@ test('scripted practice draws conserve every physical tile and isolate state',()
     assert.deepEqual(tiles.sort(M.compare),M.wall(false).sort(M.compare));
     g.players[0].hand.pop();assert.equal(position(id).players[0].hand.length,id==='open'?11:14);
   }
+});
+
+const walk=B.lessons[6].steps;
+const guided=B.guidedHand;
+function walkTo(run,index=walk.length,again=false){
+  if(!again)run("click('beginner-home');click('beginner-lesson_6')");
+  for(const [i,s] of walk.slice(0,index).entries()){
+    run(clickAnswer(s));
+    if(i<walk.length-1)run("click('beginner-next')");
+  }
+  return run('page.innerHTML');
+}
+test('first hand starts with the specified 13 tiles and 9p next',()=>{
+  const g=guided('start');assert.deepEqual(g.players[0].hand,M.parse('12345m456p789s55z'));
+  assert.equal(g.wall.length,70);assert.equal(g.wall.at(-1),parsed('9p'));
+});
+test('guided draw adds only 9p and cannot win',()=>{
+  const g=guided('draw');assert.deepEqual(g.players[0].hand,guided('start').players[0].hand.concat(parsed('9p')));
+  assert.ok(!Match.win(g,0,true)?.valid);
+});
+test('guided meld and pair choices identify actual groups in the deal',()=>{
+  for(const [i,kind] of ['sequence','pair'].entries()){
+    const group=M.parse(walk[i].target),hand=guided('start').players[0].hand;
+    assert.equal(B.groupKind(group),kind);
+    for(const t of group){assert.ok(hand.includes(t));hand.splice(hand.indexOf(t),1);}
+  }
+});
+test('only 9p among proposed cuts keeps both waits',()=>{
+  for(const option of B.options(walk[2])){
+    const g=guided('draw');Match.discard(g,option[0]);
+    assert.equal(Match.waits(g.players[0]).length===2,B.check(walk[2],option).ok);
+  }
+});
+test('preview and actual declaration wait on exactly 3m and 6m',()=>{
+  for(const stage of ['pending','accepted','west'])assert.deepEqual(Match.waits(guided(stage).players[0]),waits);
+  assert.ok(B.check(walk[3],waits).ok);assert.ok(!B.check(walk[3],M.parse('3m')).ok);
+});
+test('declaring gives the hand a yaku otherwise missing on ron',()=>{
+  const g=guided('west');assert.equal(Match.win(g,0,false).valid,true);
+  g.players[0].riichi=false;assert.equal(Match.win(g,0,false).valid,false);
+});
+test('pending declaration waits for responses before charging the stick',()=>{
+  const g=guided('pending');assert.ok(g.pending);assert.equal(g.sticks,0);assert.equal(g.scores[0],25000);
+  assert.equal(g.last.tile,parsed('9p'));
+});
+test('accepted guided riichi rotates 9p and conserves table points',()=>{
+  const g=guided('accepted'),p=g.players[0];assert.ok(p.riichi&&p.ippatsu);
+  assert.equal(p.river[p.declared],parsed('9p'));assert.equal(g.sticks,1);
+  assert.equal(g.scores.reduce((a,b)=>a+b)+1000*g.sticks,100000);
+});
+test('South draws first and offers no legal win in either example',()=>{
+  for(const alt of [false,true]){
+    const g=guided('south',alt);assert.equal(g.last.from,1);assert.equal(g.wall.length,68);
+    assert.deepEqual(Match.reactions(g,0),[]);
+  }
+});
+test('West offers legal ron without temporary or riichi furiten',()=>{
+  const g=guided('west');assert.equal(g.last.from,2);assert.equal(g.last.tile,parsed('6m'));
+  assert.equal(g.wall.length,67);assert.ok(!Match.win(g,0,false).blocked);
+  assert.deepEqual(Match.reactions(g,0).map(a=>a.type),['Ron']);
+});
+test('alternate example wins on the other end',()=>{
+  const g=guided('west',true);assert.equal(g.last.tile,parsed('3m'));
+  assert.ok(Match.reactions(g,0).some(a=>a.type==='Ron'));
+});
+test('guided scoring counts riichi, ippatsu and two bonus tiles',()=>{
+  const r=guided('score').result.score;
+  assert.deepEqual(r.yaku.map(y=>y.name),['Riichi','Ippatsu']);
+  assert.equal(r.bonus,2);assert.equal(r.han,4);assert.equal(r.fu,40);
+  assert.equal(r.payment.limit,'Mangan');
+});
+test('different wait interpretations round to the same 40 fu',()=>{
+  for(const alt of [false,true]){
+    const r=guided('score',alt).result.score;
+    assert.equal(r.parts.reduce((n,x)=>n+x.points,0),alt?34:32);assert.equal(r.fu,40);
+  }
+});
+test('West pays 12000 and East recovers the separate deposit once',()=>{
+  const g=guided('score');assert.deepEqual(g.result.awards[0].charges,[0,0,12000,0]);
+  assert.equal(g.result.score.payment.total,13000);assert.equal(g.sticks,0);
+  assert.deepEqual(g.scores,[37000,25000,13000,25000]);
+});
+test('every guided checkpoint preserves all physical tiles',()=>{
+  for(const alt of [false,true])for(const stage of ['start','draw','pending','accepted','south','west','score']){
+    const g=guided(stage,alt),all=g.players.flatMap(p=>p.hand.concat(p.river)).concat(g.dead,g.wall);
+    assert.deepEqual(all.sort(M.compare),M.wall(false).sort(M.compare));
+  }
+});
+test('fresh checkpoints resist mutation and expose only the public table',()=>{
+  const g=guided('west');g.players[0].hand.pop();const scene=B.publicScene(guided('west'));
+  assert.equal(scene.hand.length,13);assert.ok(!('players' in scene||'dead' in scene||'wall' in scene));
+  assert.deepEqual(scene.rivers,[M.parse('9p'),M.parse('2s'),M.parse('6m'),[]]);
+});
+test('wrong discard and hints do not advance or declare',()=>{
+  const run=portable();walkTo(run,2);
+  const html=run("click('beginner-hint');click('beginner-pick_0');click('beginner-next');page.innerHTML");
+  assert.match(html,/Breaking the pair/);assert.match(html,/Try another choice/);assert.doesNotMatch(html,/bg-marked/);
+});
+test('guided declaration preview can be revisited without committing',()=>{
+  const run=portable();assert.match(walkTo(run,3),/Preview · 13 tiles/);
+  assert.match(run("click('beginner-back');page.innerHTML"),/Plan your discard/);
+  assert.doesNotMatch(run('page.innerHTML'),/bg-marked/);
+});
+test('score and handoffs remain hidden until their respective answers',()=>{
+  const run=portable();const html=walkTo(run,6);
+  assert.match(html,/bg-marked/);assert.doesNotMatch(html,/bg-tally|beginner-real/);
+  run("click('beginner-pick_2')");assert.doesNotMatch(run('page.innerHTML'),/bg-tally/);
+  run(clickAnswer(walk[6]));assert.match(run('page.innerHTML'),/32 → 40 fu/);
+  assert.doesNotMatch(run('page.innerHTML'),/beginner-real/);
+});
+test('repeat handoff uses different draws and no saved credit',()=>{
+  const run=portable();run("const initialGuide=JSON.stringify(saved)");walkTo(run);
+  assert.match(run("click('beginner-again');page.innerHTML"),/Sit down as East/);
+  const html=walkTo(run,walk.length,true);assert.match(html,/Ron · 3m/);assert.match(html,/34 → 40 fu/);
+  assert.ok(run("initialGuide===JSON.stringify(saved)"));
+});
+test('real hand handoff starts one new single round only when empty',()=>{
+  const run=portable();run('saved.step=true');walkTo(run);run("click('beginner-real')");
+  assert.ok(run("view==='play'&&saved.match.length===1"));
+  assert.ok(run("const started=saved.match;click('beginner-real');saved.match===started"));
+});
+test('real hand handoff preserves an existing match and its exact wall',()=>{
+  const run=portable();run('saved.step=true;const existing=saved.match=Match.create(8,()=>.42),wallBefore=JSON.stringify(existing.wall)');
+  assert.match(walkTo(run),/existing match/);run("click('beginner-real')");
+  assert.ok(run("view==='play'&&existing===saved.match&&wallBefore===JSON.stringify(saved.match.wall)"));
+});
+test('learning path handoff opens course without granting completion',()=>{
+  const run=portable();walkTo(run);run('const priorCourse=JSON.stringify(saved.course)');
+  assert.match(run("click('course-home');page.innerHTML"),/Learning path/);
+  assert.ok(run("priorCourse===JSON.stringify(saved.course)"));
+});
+test('drill handoff opens skill choices and leaves paused decks intact',()=>{
+  const run=portable();run("start('daily');start('rules');go('home');const decks=JSON.stringify([saved.paused,saved.daily])");
+  walkTo(run);assert.match(run("click('beginner-drills');page.innerHTML"),/Skill drills/);
+  assert.ok(run('decks===JSON.stringify([saved.paused,saved.daily])'));
 });

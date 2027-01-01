@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-D6aluQ2emg+A6XneF8hj8ktFqdcO4Kbn56psmAYOHkU='; frame-src 'self' file:; connect-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-aNR7CCL15X373Ts6sC2fcRrjJRnb7HMGTpjVLSKQslU='; frame-src 'self' file:; connect-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
   <title>Riichi Lab · Training</title>
   <style>*{box-sizing:border-box}
 :root{--ink:#192e2b;--muted:#60736f;--green:#096b58;--line:#e1e7e3;--pale:#e6f5ee;font:15px/1.45 "Segoe UI",system-ui,sans-serif;color:var(--ink);background:#f5f7f5}
@@ -1963,6 +1963,19 @@ header{background:var(--paper)}
 @media(prefers-reduced-motion:no-preference){
   @keyframes bg-declare{from{transform:rotate(0deg)}}
   .bg-declaration .bg-sideways{animation:bg-declare .4s ease-out}
+}
+
+/* First-hand recap and exits */
+.bg-guide .bg-tally,.bg-guide .bg-handoff{display:grid;gap:10px;margin-top:14px;padding:14px;background:var(--pale);border-radius:12px;color:var(--ink)}
+.bg-tally{font-variant-numeric:tabular-nums}
+.bg-guide .bg-handoff{width:100%;grid-template-columns:repeat(2,minmax(0,1fr))}
+.bg-handoff p{grid-column:1/-1;margin:0}
+.bg-guide .bg-handoff button{min-width:0;line-height:1.4;padding:10px}
+.bg-guide .bg-marked .tile{transform:rotate(90deg);margin:2px 8px}
+.bg-guide .bg-marked::after{content:'';display:block;width:48px;height:6px;background:radial-gradient(circle,#ba222d 2px,#fff 2.5px);margin:5px auto 0;border-radius:2px}
+@media(max-width:600px){
+  .bg-guide .bg-handoff{grid-template-columns:minmax(0,1fr);padding:10px}
+  .bg-guide .bg-tally{padding:10px;font-size:14px}
 }
 </style>
 </head>
@@ -10638,9 +10651,12 @@ const Beginner=((m,match,sc)=>{
       g.last={from,tile:offered};g.turn=from;g.phase='react';
     }
     const visible=take(indicator);
-    const draws=practice?m.parse(id==='river'?'6m8p1s6m':id==='lockDraw'?'7p8s1s8p':'36m1s6m').map(take):[];
+    const script={guidedSix:'2s6m',guidedThree:'8p3m'}[id];
+    const ura=script?take(tile('4p')):null;
+    const draws=script?m.parse(script).map(take):practice?m.parse(id==='river'?'6m8p1s6m':id==='lockDraw'?'7p8s1s8p':'36m1s6m').map(take):[];
     for(const opponent of g.players.slice(1))opponent.hand=bag.splice(0,13);
-    g.dead=bag.splice(0,13);g.dead.splice(4,0,visible);
+    g.dead=bag.splice(0,script?12:13);g.dead.splice(4,0,visible);
+    if(script)g.dead.splice(9,0,ura);
     g.wall=bag.concat(draws.reverse());
     if(id==='start'){g.wall.push(p.hand.pop());g.phase='beforeDraw';}
     if(id==='response')match.discard(g,p.hand.at(-1));
@@ -10657,8 +10673,11 @@ const Beginner=((m,match,sc)=>{
         match.resolve(g,choice,false,()=>null);
       }
     }
+    return publicScene(g);
+  }
+  function publicScene(g){
     const p=g.players[0];
-    return {seat:match.winds[match.seat(g,0)],turn:g.turn,phase:g.phase,remaining:g.wall.length,
+    return {riichi:p.riichi,seat:match.winds[match.seat(g,0)],turn:g.turn,phase:g.phase,remaining:g.wall.length,
       rivers:g.players.map(p=>p.river.filter((t,i)=>!p.taken.includes(i))),
       hand:p.hand,melds:p.melds,last:g.phase==='react'?g.last:null,replacement:g.replacement,
       drawn:g.phase==='turn'&&g.turn===0&&!g.called};
@@ -10825,10 +10844,67 @@ const Beginner=((m,match,sc)=>{
   ];
   lessons.push({title:'Tenpai and Riichi',summary:'Find your waits and make a sideways declaration discard.',steps:readySteps},
     {title:'Furiten and basic safety',summary:'Know when Ron is blocked and find safe discards.',steps:safety});
+  // Rebuild each checkpoint from a fresh deal. Back and retry never advance a live game.
+  function guidedHand(stage,alternate=false){
+    const g=table(alternate?'guidedThree':'guidedSix'),p=g.players[0];
+    if(stage==='start'){g.wall.push(p.hand.pop());g.phase='beforeDraw';return g;}
+    if(stage==='draw')return g;
+    const resolve=claim=>match.resolve(g,claim,false,()=>null);
+    match.discard(g,tile('9p'),true);
+    if(stage==='pending')return g;
+    resolve();
+    if(stage==='accepted')return g;
+    for(const seat of [1,2]){
+      match.discard(g,g.players[seat].hand.at(-1));
+      if(stage===(seat===1?'south':'west'))return g;
+      if(seat===1)resolve();
+    }
+    const ron=match.reactions(g,0).find(a=>a.type==='Ron');
+    if(stage!=='score'||!ron)throw Error('Invalid guided hand checkpoint');
+    resolve(ron);
+    return g;
+  }
+  const firstHand=[
+    {title:'Sit down as East',stage:'start',after:'draw',
+      text:'This practice hand stays separate from your matches. You are the dealer. Start by looking for sets you can keep.',
+      ask:'Which three tiles already form a meld?',choices:'456p 12m5z 79s5z',target:'456p',
+      hint:'Look for consecutive ranks in one suit.',why:'4–5–6 of Circles is complete. Now draw the first tile from the wall.'},
+    {title:'Find your pair',stage:'draw',
+      text:'You drew 9p. The new tile sits apart from your starting hand. Look for two identical tiles to keep as your pair.',
+      ask:'Which pair do you have?',choices:'55z 45m 79s',target:'55z',
+      hint:'A pair needs the same face twice. The two blank frames are white dragons.',why:'The two white dragons form your pair. You need a third dragon to earn Yakuhai.'},
+    {title:'Plan your discard',stage:'draw',preview:true,
+      text:'Keep 123m, 456p, 789s and the two white dragons. Leave 4m and 5m together so either end can grow into a sequence.',
+      ask:'Which tile would you set aside?',choices:'5z 9p 4m',target:'9p',
+      hint:'Breaking the pair or separating 4m and 5m costs you the ready shape.',why:'9p is isolated. Preview the 13 tiles left after that cut before committing to Riichi.'},
+    {title:'Read your waits',stage:'draw',preview:true,multi:true,choices:'2m 3m 4m 6m 7m',
+      text:'With 9p set aside, you are in tenpai. Count every tile that can finish 4m and 5m.',
+      ask:'Select all winning tiles.',hint:'Check the number just below 4 and just above 5. Do not include tiles that leave a gap.',
+      why:'3m works even though you already hold one. A second copy finishes 345m. A 6m finishes 456m.'},
+    {title:'Commit to the discard',stage:'draw',after:'accepted',
+      text:'You have a closed ready hand and 25,000 points. Without a yaku you cannot win by ordinary Ron here. Declare before releasing 9p.',
+      ask:'Which action gives you a yaku?',answers:['Discard quietly','Declare Riichi'],answer:'Declare Riichi',
+      hint:'A quiet discard keeps the shape, but a dragon pair and dora alone give no yaku.',why:'Nobody wins on 9p. Your sideways discard marks Riichi and the deposit leaves you with 24,000 points. South draws next.'},
+    {title:'Watch South discard',stage:'south',after:'west',
+      text:'South draws and discards. Compare that tile with your two waits before you respond.',
+      ask:'What do you do?',answers:['Ron','Pass'],answer:'Pass',
+      hint:'Only 3m or 6m completes this hand. You cannot declare Ron on a different tile.',why:'South did not offer a winning tile. Passing causes no furiten. West now draws and discards.'},
+    {title:'Claim the winning tile',stage:'west',after:'score',
+      text:'Check West’s discard. Your only discard was 9p and you have not passed a legal win.',
+      ask:'How do you win on this discard?',answers:['Tsumo','Ron','Pass'],answer:'Ron',
+      hint:'Tsumo needs your own draw. Passing a winning tile after Riichi would block later Ron.',why:'Ron completes your fourth meld. You won before your next draw with no calls, so Ippatsu adds one han.'},
+    {title:'Count your first win',stage:'score',
+      text:'Han count yaku and bonuses. Fu measure details of the hand. Round the fu total up to the next ten. Four han and 40 fu reach Mangan.',
+      ask:'Who pays the Ron amount?',answers:['All three opponents','West','South'],answer:'West',
+      hint:'Only the player who discarded your winning tile pays for this Ron. The table returns your stick separately.',
+      why:'West pays 12,000. The other 1,000 was yours, so your gain from the starting 25,000 is 12,000.'}
+  ];
+  lessons.push({title:'Play your first guided hand',summary:'Take the dealer seat, call Ron and see where the points come from.',steps:firstHand});
   const options=step=>step.answers||groups(step.choices);
   function check(step,group){
     if(step.multi){
-      const ok=group.length===waits.length&&waits.every(t=>group.includes(t));
+      const winning=step.stage?match.waits(guidedHand('pending').players[0]):waits;
+      const ok=group.length===winning.length&&winning.every(t=>group.includes(t));
       return {ok,text:ok?step.why:step.hint};
     }
     if(step.answers){
@@ -10881,7 +10957,7 @@ const Beginner=((m,match,sc)=>{
     }
     return {state,current,open,choose,checkWaits,next};
   }
-  return {options,practiceTable,example,table,scene,lessons,examples,standard,pairs,orphans,groups,groupKind,standardShape,check,create};
+  return {options,guidedHand,publicScene,practiceTable,example,table,scene,lessons,examples,standard,pairs,orphans,groups,groupKind,standardShape,check,create};
 })(typeof module==='undefined'?Mahjong:require('./engine'),
   typeof module==='undefined'?Match:require('./match'),
   typeof module==='undefined'?Scoring:require('./score'));
@@ -10899,7 +10975,7 @@ const BeginnerUI=(()=>{
         <span>New to Mahjong? Start Here</span>${icon('down')}</button>
       <div id="bg-intro" ${s.collapsed?'hidden':''}>
         <span class="bg-art" aria-hidden="true">${tiles(M.parse('1s5p7z'))}</span>
-        <span>Explore tiles, calls, winning hands, Riichi and safety in six short lessons.</span>
+        <span>Explore tiles, calls, winning hands, Riichi and safety in seven short lessons.</span>
         ${action('home','Start learning '+icon('arrow'),'primary')}
       </div></section>`;
   }
@@ -10915,7 +10991,7 @@ const BeginnerUI=(()=>{
       <p>Choose a lesson. You can try each example as often as you like. Checkmarks last until you reload.</p>
       <div class="bg-lessons">${lessons.map((l,i)=>`<article class="panel block">
         <div class="eyebrow">Lesson ${i+1} · ${l.steps.length} steps${s.completed.has(i)?' · Complete':''}</div>
-        <h2>${l.title}</h2><div class="bg-sample" aria-hidden="true">${tiles(M.parse(['1m2p3s1z','456p77z','345m1z','777z','3456m','3m6m9p'][i]))}</div>
+        <h2>${l.title}</h2><div class="bg-sample" aria-hidden="true">${tiles(M.parse(['1m2p3s1z','456p77z','345m1z','777z','3456m','3m6m9p','123m9p'][i]))}</div>
         <p>${l.summary}</p>${action('lesson_'+i,s.completed.has(i)?'Practice again':'Start lesson '+(i+1),'primary')}</article>`).join('')}</div>
       <div class="film-tools">${btn('course-home','Explore the Learning Path','text-btn')}</div>`);
   }
@@ -10923,12 +10999,12 @@ const BeginnerUI=(()=>{
     return '<div class="bg-example"><strong>'+name+'</strong><div class="bg-faces">'+sets.map(g=>
       '<span class="bg-set'+(g.length>4?' wide':'')+'">'+tiles(g)+'</span>').join('')+'</div></div>';
   }
-  function miniature(id,after){
-    const b=Beginner.scene(id,after),won=after&&['dragons','tsumo'].includes(id);
+  function miniature(id,after,b=Beginner.scene(id,after)){
+    const won=after&&['dragons','tsumo'].includes(id);
     const winds=Match.winds,labels=['You','Right','Across','Left'];
     const river=(r,i)=>`<div class="bg-seat bg-seat${i}${i===b.turn?' active':''}">
       <strong>${winds[i]}</strong><small>${labels[i]}${i===0?' · Dealer':''}</small>
-      <div class="bg-river">${r.length?tiles(r):'—'}</div></div>`;
+      <div class="bg-river${i===0&&b.riichi?' bg-marked':''}">${r.length?tiles(r):'—'}</div></div>`;
     const hand=b.hand.slice(),draw=b.drawn?hand.pop():null;
     const status=won?'Hand complete · '+(id==='dragons'?'Ron':'Tsumo'):
       b.last?winds[b.last.from]+' discarded '+M.name(b.last.tile):
@@ -10972,6 +11048,39 @@ const BeginnerUI=(()=>{
       <small>9p sideways · 1,000 points deposited</small>
     </div>`;
   }
+  let alternate=false;
+  function walkthrough(step,after){
+    const stage=after&&step.after||step.stage;
+    const g=Beginner.guidedHand(stage,alternate);
+    if(stage==='score'){
+      const {score,before,awards}=g.result;
+      const fmt=n=>n.toLocaleString('en-US');
+      const paid=awards[0].charges[2],raw=score.parts.reduce((sum,x)=>sum+x.points,0);
+      return `<div class="bg-table">${example(['Ron · '+M.code(g.last.tile),[],score.groups])}</div>
+        <div class="bg-tally">
+          <strong>Dealer ${score.payment.limit} · ${score.han} han · ${score.fu} fu</strong>
+          <span>${score.yaku.map(y=>y.name+' +'+y.han).join(' · ')} · Bonuses +${score.bonus}</span>
+          <span>3p points to 4p as dora. The hidden 4p points to 5p as ura-dora. You have one of each.</span>
+          <span>${score.parts.map(x=>x.reason+' '+x.points).join(' + ')} = ${raw} → ${score.fu} fu</span>
+          <strong>${fmt(before[0])} + ${fmt(paid)} Ron + ${fmt(score.payment.total-paid)} stick = ${fmt(g.scores[0])}</strong>
+        </div>`;
+    }
+    if(step.preview&&(step.multi||after)){
+      const hand=g.players[0].hand.slice(0,-1);
+      return '<div class="bg-table">'+example(['Preview · 13 tiles',hand,[hand.slice(0,3),hand.slice(3,5),hand.slice(5,8),hand.slice(8,11),hand.slice(11)]])+
+        example(['Set aside',g.players[0].hand.slice(-1)])+'</div>';
+    }
+    return miniature(null,false,Beginner.publicScene(g));
+  }
+  function handoffs(){
+    return `<div class="bg-handoff">
+      <p>${saved.match?'Your existing match is safe. Play returns to that table.':'Start a single hand with your current table settings.'}</p>
+      ${action('real','Play my first real hand','primary')}
+      ${action('again','Try another guided example')}
+      ${btn('course-home','Continue to the Learning Path','text-btn')}
+      ${action('drills','Explore beginner drills')}
+    </div>`;
+  }
   function lesson(focus){
     const l=lessons[s.lesson],step=guide.current(),n=s.step+1,last=n===l.steps.length,done=last&&s.lesson===lessons.length-1;
     const result=s.pick;
@@ -10982,11 +11091,11 @@ const BeginnerUI=(()=>{
       return `<button data-action="beginner-pick_${i}" ${pressed} class="bg-option${chosen&&result&&!step.multi?result.ok?' correct':' wrong':''}" ${result?.ok?'disabled':''}>
         ${typeof g==='string'?g:tiles(g)}${chosen?icon(result&&!result.ok&&!step.multi?'close':'check'):''}</button>`;
     }).join('');
-    const advance=done?btn('course-home','Continue to Learning Path','primary'):action('next',last?'Start lesson '+(s.lesson+2):'Next step '+icon('arrow'),'primary');
+    const advance=done&&result?.ok?handoffs():action('next',last?'Start lesson '+(s.lesson+2):'Next step '+icon('arrow'),'primary');
     render(`<div class="section-title">${action('home','← Beginner guide')}<span>Lesson ${s.lesson+1} · Step ${n} of ${l.steps.length}</span></div>
       <section class="panel block chapter"><progress max="${l.steps.length}" value="${s.step+Number(!!result?.ok)}" aria-label="Lesson progress"></progress>
       <h1 tabindex="-1">${step.title}</h1><p>${step.text}</p>
-      ${step.scene?miniature(step.scene,result?.ok):step.examples?compareHands(step,result?.ok):
+      ${step.stage?walkthrough(step,result?.ok):step.scene?miniature(step.scene,result?.ok):step.examples?compareHands(step,result?.ok):
         '<div class="bg-table">'+(step.declaration&&result?.ok?show.slice(0,1):show).map(example).join('')+'</div>'}
       ${step.declaration&&result?.ok?declaration():''}
       <h2 id="bg-question">${step.ask}</h2>
@@ -11003,7 +11112,19 @@ const BeginnerUI=(()=>{
       page.querySelector?.('.bg-toggle')?.focus({preventScroll:true});return;
     }
     if(arg==='home'){go('home',false);return menu();}
-    if(/^lesson_[0-9]+$/.test(arg)&&guide.open(Number(arg.slice(7))))return lesson();
+    if(/^lesson_[0-9]+$/.test(arg)&&guide.open(Number(arg.slice(7)))){alternate=false;return lesson();}
+    if(['again','real','drills'].includes(arg)){
+      if(view!=='home'||!s.pick?.ok||guide.current()!==lessons.at(-1).steps.at(-1))return;
+      if(arg==='again'){alternate=!alternate;guide.open(s.lesson);return lesson();}
+      if(arg==='drills'){
+        go('home');
+        $('drills').scrollIntoView?.({block:'start'});
+        return $('drill-heading').focus({preventScroll:true});
+      }
+      if(saved.match)return Play.handle('resume');
+      go('play');
+      return Play.handle('start1');
+    }
     if(arg==='back'&&guide.open(s.lesson,s.step-1))return lesson();
     if(arg==='next'&&guide.next())return lesson();
     if(arg==='hint'){s.hint=!s.hint;return lesson(s.hint?'#bg-hint':'[data-action="beginner-hint"]');}
