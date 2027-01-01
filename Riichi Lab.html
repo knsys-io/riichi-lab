@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-mgCZFph+2K8Zy3Qx4s9VWnnUggvDhvItI05Cds6rIKE='; frame-src 'self' file:; connect-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-htxVen2lrCZPsclN9qGZln6FRRtWPtvfMPBUt7Hhl9I='; frame-src 'self' file:; connect-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
   <title>Riichi Lab · Training</title>
   <style>*{box-sizing:border-box}
 :root{--ink:#192e2b;--muted:#60736f;--green:#096b58;--line:#e1e7e3;--pale:#e6f5ee;font:15px/1.45 "Segoe UI",system-ui,sans-serif;color:var(--ink);background:#f5f7f5}
@@ -1980,6 +1980,69 @@ header{background:var(--paper)}
 
 .bg-guide :focus-visible,.bg-banner :focus-visible{outline:3px solid var(--green);outline-offset:3px}
 .bg-guide :is(.bg-mini,.bg-table) :focus-visible{outline-color:#ffdf9e}
+
+/* Keep navigation available on the lesson list and give active questions the viewport. */
+.bg-progress{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+.bg-banner #bg-intro{flex-wrap:wrap}
+.bg-guide .chapter{padding:14px 18px;line-height:1.38}
+.bg-guide .chapter progress{display:block;height:5px}
+.bg-guide .chapter h1{margin:8px 0;font-size:clamp(21px,3vw,28px)}
+.bg-guide .chapter p{margin:7px 0;line-height:1.45}
+.bg-guide .chapter h2{margin:10px 0 7px;font-size:18px}
+.bg-guide .section-title{margin:0 0 5px}
+.bg-guide .bg-mini{padding:8px}
+.bg-guide .bg-compass{gap:3px}
+.bg-guide .bg-seat,.bg-guide .bg-wall{padding:3px;gap:1px}
+.bg-guide .bg-river{min-height:0;padding-bottom:1px}
+.bg-guide .bg-caption{margin:5px 0}
+.bg-guide .bg-controls{margin-top:8px}
+.bg-guide .bg-option{padding-block:7px 10px}
+@media(max-width:760px){
+  body:has(#page:not([hidden]) .bg-guide .chapter) #nav{display:none}
+  .bg-guide .chapter{padding:10px;padding-bottom:calc(12px + env(safe-area-inset-bottom))}
+  .bg-guide .bg-mini{padding:6px 3px}
+  .bg-guide .bg-seat,.bg-guide .bg-wall{font-size:13px;line-height:1.15;padding:2px}
+  .bg-guide .bg-wall strong{font-size:20px}
+  .bg-guide .bg-seat0{grid-column:2;min-width:0;justify-self:stretch}
+  .bg-guide .bg-seat0 small{font-size:11px}
+  .bg-guide .bg-rack{row-gap:6px}
+  .bg-guide .bg-rack>span{gap:2px}
+  .bg-guide .bg-draw{margin-left:2px}
+  .bg-guide .bg-rack .tile{width:clamp(24px,6.7vw,34px)}
+  .bg-guide .chapter h2{font-size:16px}
+  .bg-banner #bg-intro .primary{width:100%}
+}
+@media(min-width:761px) and (max-height:900px){
+  #page:has(.bg-guide .chapter){padding-top:6px;margin-top:0}
+  .bg-guide .bg-seat{grid-template-columns:auto auto;justify-content:center;align-items:center;column-gap:6px}
+  .bg-guide .bg-river{grid-column:1/-1}
+  .bg-guide .bg-wall{display:flex;justify-content:center;align-items:center;gap:4px}
+  .bg-guide .bg-wall strong{font-size:19px}
+  .bg-guide .bg-wall small{display:none}
+  .bg-guide .bg-rack .tile{width:36px}
+}
+
+@media(max-width:760px){
+  #page:has(.bg-guide .chapter){margin-top:0;padding-top:2px}
+  .bg-guide .bg-river:not(:has(.tile)){display:none}
+  .bg-guide :is(.bg-seat0,.bg-seat2){
+    display:flex;align-items:center;justify-content:center;gap:6px;
+    grid-column:1/-1;justify-self:center;min-width:50%;padding:3px 6px
+  }
+  .bg-guide .bg-seat0 small{font-size:12px}
+  .bg-guide .bg-wall small{display:none}
+  .bg-guide .bg-wall{align-self:center}
+  .bg-guide .bg-river .tile{width:22px}
+}
+@media(max-width:360px){
+  .bg-guide .chapter{padding-inline:7px;padding-top:6px}
+  .bg-guide .chapter h1{margin:5px 0;font-size:20px}
+  .bg-guide .chapter p{line-height:1.34;margin:5px 0}
+  .bg-guide .bg-caption{margin:3px 0;font-size:13px}
+  .bg-guide .bg-mini{padding:4px 2px}
+  .bg-guide .bg-rack{margin-bottom:2px}
+  .bg-guide .bg-option:not(:has(.tile)){padding-inline:10px}
+}
 </style>
 </head>
 <body>
@@ -10971,6 +11034,30 @@ const BeginnerUI=(()=>{
   const {lessons,groups}=Beginner;
   const guide=Beginner.create(),s=guide.state;
   const action=(key,text,style='text-btn')=>btn('beginner-'+key,text,style);
+  const progressKey='riichi-lab-guide-v1-'+Profiles.key;
+  let last=null,storageError=false;
+  try{
+    const data=JSON.parse(localStorage.getItem(progressKey));
+    if(data&&Array.isArray(data.completed)&&guide.open(data.lesson,data.step)){
+      last={lesson:s.lesson,step:s.step,alternate:s.lesson===6&&data.alternate===true};
+      for(const i of data.completed)if(Number.isInteger(i)&&i>=0&&i<lessons.length)s.completed.add(i);
+    }
+  }catch{ /* Missing storage or malformed progress never blocks a lesson. */ }
+  function remember(){
+    const variant=s.lesson===6&&alternate;
+    const completed=s.pick?.ok&&s.step===lessons[s.lesson].steps.length-1;
+    if(last?.lesson===s.lesson&&last.step===s.step&&last.alternate===variant&&!completed)return;
+    last={lesson:s.lesson,step:s.step,alternate:variant};
+    try{
+      localStorage.setItem(progressKey,JSON.stringify({...last,completed:[...s.completed]}));
+      storageError=false;
+    }catch{storageError=true;}
+  }
+  function clearProgress(){
+    localStorage.removeItem(progressKey);
+    last=null;storageError=false;s.completed.clear();guide.open(0);alternate=false;
+  }
+  const resume=()=>last?action('continue','Continue · Lesson '+(last.lesson+1)+' · Step '+(last.step+1),'primary'):'';
   const link=()=>action('home','Beginner guide '+icon('arrow'),'text-btn bg-link');
   function banner(){
     return `<section class="bg-banner panel${s.collapsed?' compact':''}">
@@ -10979,7 +11066,7 @@ const BeginnerUI=(()=>{
       <div id="bg-intro" ${s.collapsed?'hidden':''}>
         <span class="bg-art" aria-hidden="true">${tiles(M.parse('1s5p7z'))}</span>
         <span>Explore tiles, calls, winning hands, Riichi and safety in seven short lessons.</span>
-        ${action('home','Start learning '+icon('arrow'),'primary')}
+        ${resume()}${action('home',last?'All lessons':'Start learning '+icon('arrow'),last?'text-btn':'primary')}
       </div></section>`;
   }
   function render(html,focus='h1'){
@@ -10991,7 +11078,9 @@ const BeginnerUI=(()=>{
   }
   function menu(){
     render(`<div class="title"><h1 tabindex="-1">Beginner guide</h1>${btn('go-home','Back to Training','text-btn')}</div>
-      <p>Choose a lesson. You can try each example as often as you like. Checkmarks last until you reload.</p>
+      <p>Choose a lesson. You can try each example as often as you like. Your place and checkmarks are saved separately on this device.</p>
+      <div class="bg-progress" data-no-hints>${resume()}${last?action('reset','Reset guide progress'):''}</div>
+      ${storageError?'<p role="alert">Browser storage is unavailable. Changes may not survive a reload.</p>':''}
       <div class="bg-lessons">${lessons.map((l,i)=>`<article class="panel block">
         <div class="eyebrow">Lesson ${i+1} · ${l.steps.length} steps${s.completed.has(i)?' · Complete':''}</div>
         <h2>${l.title}</h2><div class="bg-sample" aria-hidden="true">${tiles(M.parse(['1m2p3s1z','456p77z','345m1z','777z','3456m','3m6m9p','123m9p'][i]))}</div>
@@ -11077,7 +11166,7 @@ const BeginnerUI=(()=>{
   }
   function handoffs(){
     return `<div class="bg-handoff">
-      <p>${saved.match?'Your existing match is safe. Play returns to that table.':'Start a single hand with your current table settings.'}</p>
+      <p>${saved.match?'Your existing match is safe. Play returns to that table.':'Start a single hand against Beginner bots. Your usual difficulty stays the same.'}</p>
       ${action('real','Play my first real hand','primary')}
       ${action('again','Try another guided example')}
       ${btn('course-home','Continue to the Learning Path','text-btn')}
@@ -11085,6 +11174,7 @@ const BeginnerUI=(()=>{
     </div>`;
   }
   function lesson(focus){
+    remember();
     const l=lessons[s.lesson],step=guide.current(),n=s.step+1,last=n===l.steps.length,done=last&&s.lesson===lessons.length-1;
     const result=s.pick;
     const show=step.kind==='finish'&&result?.ok?step.show.concat([['Fourth meld',groups(step.choices)[result.i]]]):step.show;
@@ -11110,6 +11200,13 @@ const BeginnerUI=(()=>{
         ${result?.ok?advance:'<button class="text-btn" data-action="beginner-hint" aria-expanded="'+s.hint+'">'+(s.hint?'Hide hint':'Show hint')+'</button>'}</div></section>`,focus);
   }
   function handle(arg){
+    if(arg==='continue'&&last&&guide.open(last.lesson,last.step)){
+      alternate=last.alternate;go('home',false);return lesson();
+    }
+    if(arg==='reset'&&last){
+      try{clearProgress();}catch{storageError=true;}
+      return menu();
+    }
     if(arg==='toggle'){
       s.collapsed=!s.collapsed;home();
       page.querySelector?.('.bg-toggle')?.focus({preventScroll:true});return;
@@ -11126,7 +11223,7 @@ const BeginnerUI=(()=>{
       }
       if(saved.match)return Play.handle('resume');
       go('play');
-      return Play.handle('start1');
+      return Play.handle('firstHand');
     }
     if(arg==='back'&&guide.open(s.lesson,s.step-1))return lesson();
     if(arg==='next'&&guide.next())return lesson();
@@ -11137,7 +11234,7 @@ const BeginnerUI=(()=>{
       lesson(s.pick?'.study-feedback':'[data-action="beginner-'+arg+'"]');
     }
   }
-  return {handle,banner,link};
+  return {handle,banner,link,clearProgress};
 })();
 
 ;
@@ -11815,7 +11912,7 @@ document.addEventListener('click',e=>{
         <div class="wipe-actions"><button data-action="close" autofocus>Cancel</button>
         <button class="wipe-button" data-action="wipe-confirm">Permanently wipe data</button></div>`);
       if(arg!=='confirm'||!modal.open||!modal.innerHTML.includes('data-action="wipe-confirm"'))return;
-      try{localStorage.removeItem(saveKey);Dojo.clearDraft();}
+      try{BeginnerUI.clearProgress();localStorage.removeItem(saveKey);Dojo.clearDraft();}
       catch{return show('Could not wipe data','<p>Browser storage is unavailable. Allow site storage and try again.</p>');}
       modal.close();
       window.location.reload();
@@ -12166,6 +12263,37 @@ const Play=(()=>{
           ${a.safer?'Your choice had lower estimated risk.':''}</p></details>`).join('')}</section>`:''}
       <section class="panel block"><h2>Review the table</h2>${g.players.map((a,i)=>`<details><summary>${G.roster(g)[i]} · ${wind(g,i)}</summary>${zone(a.hand)}<p>Calls · ${a.melds.map(format).join(' ')||'None'}</p><p>Discards</p>${zone(a.river)}</details>`).join('')}</section></div></div>`;
   }
+  // The guide hand uses the normal recommendations. Only their presentation changes.
+  const firstHands=new WeakSet();
+  function beginnerTip(g,rows,r,w,noYaku){
+    const best=rows[0],p=g.players[0];
+    if(w?.valid)return '<h2>Choose Tsumo to win</h2><p>You drew the tile you needed. Claim the win before discarding.</p>';
+    if(p.riichi)return '<h2>Your hand is locked</h2><p>Discard the tile you just drew and keep waiting for a winning tile.'+
+      (G.canRiichiAnkan(g)?' You may also make a concealed group of four.':'')+'</p>';
+    const next=r.shanten>0?'You need '+r.shanten+' more '+(r.shanten===1?'improvement':'improvements')+' before you are one tile from winning.':
+      'Your hand is ready. One more tile can complete it.';
+    const draws=r.draws.filter(d=>d.left>0).map(d=>M.name(d.tile));
+    const extra=draws.length>4?' and '+(draws.length-4)+' other tile types':'';
+    const help=draws.length?'Look for '+draws.slice(0,4).join(', ')+extra+'.':'No helpful tiles are left unseen for this shape. Try changing a group.';
+    const reason=r.furiten?'One of your winning tiles is in your discards. You need to draw the winning tile yourself or change your waits.':
+      r.declare?'Riichi gives you a scoring pattern for 1,000 points, but locks your hand.':
+      noYaku.length?'Some tiles finish the shape without giving you a scoring pattern. You need one to win.':
+      r.bonus?'This discard gives up a bonus tile.':'Keep matching pairs and runs of consecutive numbers together.';
+    return '<h2>Try discarding '+M.name(best.tile)+'</h2>'+
+      (w?'<p>Your tiles fit together, but you still need a scoring pattern to win.</p>':'')+
+      (r!==best?action('best','Select suggestion','text-btn'):'')+
+      '<h3>After discarding '+M.name(r.tile)+'</h3><p>'+next+' '+help+'</p><p>'+reason+'</p>'+
+      '<p>Estimated risk of helping an opponent win · '+M.label(r.danger)+'</p>';
+  }
+  function beginnerCall(g,choices){
+    if(choices.some(a=>a.type==='Ron'))return '<h2>Choose Ron to win</h2><p>That discard completes your hand. Claim it now before play moves on.</p>';
+    return choices.map(a=>{
+      const take=G.callAdvice(g,0,a).yes;
+      const group=a.type==='Chi'?'a run of three':a.type==='Kan'?'four identical tiles':'three identical tiles';
+      return '<h3>'+a.type+' · '+(take?'Consider calling':'Consider passing')+'</h3><p>This makes '+group+
+        '. '+(a.type==='Kan'?'Draw a replacement tile before discarding. ':'')+'Calling rules out Riichi. Make sure you have another scoring pattern.</p>';
+    }).join('');
+  }
   function advice(g,rows,r,w){
     const opening=w?.yaku.find(y=>y.id==='tenhou'||y.id==='chiihou');
     if(opening)return '<h2>Declare tsumo · '+opening.name+'</h2><p>'+Scoring.book[opening.id][3]+
@@ -12186,6 +12314,7 @@ const Play=(()=>{
     const after=p.hand.slice();after.splice(after.indexOf(r.tile),1);
     const hasValue=after.concat(p.melds.flat()).some((t,_,a)=>value(g,t)&&a.filter(x=>x===t).length>=3);
     const noYaku=r.shanten===0?r.draws.filter(d=>!Scoring.score({hand:after.concat(d.tile),melds:p.melds,concealedKans:p.concealedKans,seat:27+G.seat(g,0),round:27+Math.floor(g.round/4),riichi:p.riichi})?.valid):[];
+    if(firstHands.has(g))return beginnerTip(g,rows,r,w,noYaku);
     return `<div class="eyebrow">${icon('star')}Table coach</div>${coach==='Balanced'?'<small>'+Decision.confidence(rows)+'</small>':''}
       <div class="switch">${['Efficiency','Balanced','Defense','Value'].map((k,i)=>action('mode'+i,k,k===coach?'on':'')).join('')}</div>
       <h2>${w?.valid?'Declare tsumo':p.riichi?'Riichi locked':'Suggested · '+M.name(best.tile)}</h2>
@@ -12277,15 +12406,17 @@ const Play=(()=>{
       held===g&&!saved.step?action('continueTurns','Continue turns','gold'):action('step',saved.step?'Next action':'Skip delay','ghost');
     let help='';
     if(!hidden&&own&&r)help=advice(g,rows,r,w);
+    else if(!hidden&&pause&&firstHands.has(g))help=beginnerCall(g,choices);
     else if(!hidden&&pause)help='<h2>'+G.roster(g)[g.last.from]+' · '+M.name(g.last.tile)+'</h2>'+choices.map(a=>{
       const advice=G.callAdvice(g,0,a);
       return '<h3>'+a.type+(a.tiles?' with '+format(a.tiles):'')+' · '+(advice.yes?'Recommended':'Consider passing')+'</h3><p>'+advice.text+'</p>';
     }).join('')+'<p>'+(g.rob?'':'Ron takes priority over pon and kan, then chi. ')+'Passing a legal ron causes furiten.</p>';
     else help='<h2>Watch the discards</h2><p>Play moves to the right. Compare each discard with your waits and look for tiles you could safely discard later.</p>';
+    const simple=firstHands.has(g);
     const waits=!own?G.waits(p):[];
-    if(waits.length)help+='<p>Waiting on '+waits.map(M.code).join(', ')+(p.temporary||p.locked||waits.some(t=>p.river.includes(t))?' · Furiten':'')+'</p>';
-    if(own&&(p.locked||p.temporary))help+='<p>Furiten blocks ron. You can still win by tsumo.</p>';
-    if(own&&g.called)help+='<p>Kuikae prevents an immediate swap. The called rank and any forbidden opposite end are disabled.</p>';
+    if(waits.length)help+='<p>Waiting on '+waits.map(simple?M.name:M.code).join(', ')+(p.temporary||p.locked||waits.some(t=>p.river.includes(t))?(simple?' · You must draw the winning tile yourself.':' · Furiten'):'')+'</p>';
+    if(own&&(p.locked||p.temporary))help+=simple?'<p>You can still win by drawing the tile yourself.</p>':'<p>Furiten blocks ron. You can still win by tsumo.</p>';
+    if(own&&g.called)help+=simple?'<p>After a call, you cannot immediately swap the tile you took. Choose an enabled tile.</p>':'<p>Kuikae prevents an immediate swap. The called rank and any forbidden opposite end are disabled.</p>';
     page.innerHTML=storageWarning()+`<div class="title game-title"><h1>${G.title(g)} <small>· ${g.length===1?'Single round · You are '+wind(g,0):g.length===4?'East only':'East–South'} · ${G.levels[g.difficulty??2]} · Red fives ${g.aka?'on':'off'}</small></h1>
       <div>${canSpeed(g)?'<button class="text-btn" data-action="play-quick" aria-pressed="'+quick+'" title="Shorter delays on quiet automatic turns until reload">Quick turns '+(quick?'on':'off')+'</button>':''}${Dojo.tools()}${action('lesson','Table guide','text-btn')}${action('history','History','text-btn')}${action('saveExit','Save &amp; Exit','text-btn')}${action('exit','Restart','text-btn')}</div></div>
       <div class="match-layout live-table"><section class="mat">
@@ -12297,7 +12428,7 @@ const Play=(()=>{
       <aside class="panel match-coach">${g.blind?Blind.prompt(g):g.physical?'<h2>Physical table</h2><p>Check every draw and discard yourself. Announce a win or pass. Passing a legal ron causes furiten.</p>':hidden?'<h2>Independent practice</h2><p>Your decisions are saved for review after each hand. You’ll get a full breakdown when the match ends.</p>':help}
       ${(own||pause)&&!hidden?action('sim','Simulation Lab','text-btn'):''}
       ${saved.lastReview?action('previous','Review last match','text-btn'):''}
-      ${hidden?'':Dojo.feed(g)}
+      ${hidden||simple?'':Dojo.feed(g)}
       <h3>Recent actions</h3><p>${g.log.slice(-4).join('<br>')||'East begins with 14 tiles. Select a tile to compare moves, then confirm the discard.'}</p></aside></div>`;
     Blind.rack(g,own);
     if(failed!==g)Blind.start(g,own,pause,options,handle);
@@ -12403,8 +12534,11 @@ const Play=(()=>{
     else if(a==='lobbycoach'&&!g){saved.hideCoach=!saved.hideCoach;persist();return paint();}
     else if(a==='aka'){saved.aka=saved.aka===false;persist();paint();return;}
     else if(a.startsWith('difficulty')){saved.botLevel=Number(a.slice(10));persist();return paint();}
-    else if(a.startsWith('start')){
-      saved.match=G.create(Number(a.slice(5)),Math.random,saved.aka!==false,saved.botLevel??2,preferences(),!!(saved.unsorted||saved.blind));
+    else if(a==='firstHand'||a.startsWith('start')){
+      const first=a==='firstHand';
+      if(first&&g)return;
+      saved.match=G.create(first?1:Number(a.slice(5)),Math.random,saved.aka!==false,first?0:saved.botLevel??2,preferences(),!!(saved.unsorted||saved.blind));
+      if(first)firstHands.add(saved.match);
       Blind.configure(saved.match);
       saved.match.physical=!!(saved.physical||saved.blind);saved.match.rules={...saved.rules};
     }

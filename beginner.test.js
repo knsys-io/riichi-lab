@@ -675,3 +675,90 @@ test('guided review and reference keep a pending reaction byte-identical',()=>{
   walkTo(run);run("shiftR();shiftR();click('beginner-again');click('beginner-hint')");
   assert.ok(run("saved.match.phase==='react'&&JSON.stringify(saved)===frozen&&localStorage.getItem(saveKey)===slot"));
 });
+
+const guideKey='riichi-lab-guide-v1-riichi-lab-v2';
+test('Continue restores the exact step without hints or answer selections',()=>{
+  const disk=new Map(),run=portable(disk);openWaits(run);run("click('beginner-hint')");
+  const reload=portable(disk);
+  assert.match(reload('page.innerHTML'),/Continue · Lesson 5 · Step 2/);
+  const html=reload("click('beginner-continue');page.innerHTML");
+  assert.match(html,/Find both ends/);assert.doesNotMatch(html,/aria-pressed="true"|id="bg-hint"/);
+});
+test('guide progress contains only a cursor, variant and checkmarks',()=>{
+  const disk=new Map(),run=portable(disk);
+  run('persist();const originalSave=localStorage.getItem(saveKey)');
+  walkTo(run);
+  assert.deepEqual(JSON.parse(disk.get(guideKey)),{lesson:6,step:7,alternate:false,completed:[6]});
+  assert.ok(run('localStorage.getItem(saveKey)===originalSave'));
+});
+test('finished lessons retain checkmarks even during another lesson',()=>{
+  const disk=new Map(),run=portable(disk);walkTo(run);openWaits(run);
+  const html=portable(disk)("click('beginner-home');page.innerHTML");
+  assert.match(html,/Lesson 7 · 8 steps · Complete/);assert.match(html,/Continue · Lesson 5 · Step 2/);
+});
+test('Continue reconstructs the alternate hand before the winning claim',()=>{
+  const disk=new Map(),run=portable(disk);walkTo(run);run("click('beginner-again')");walkTo(run,6,true);
+  const restored=portable(disk);
+  assert.match(restored("click('beginner-continue');page.innerHTML"),/West discarded 3 Characters/);
+});
+test('previous step replaces the saved location',()=>{
+  const disk=new Map(),run=portable(disk);openWaits(run);run("click('beginner-back')");
+  assert.match(portable(disk)("click('beginner-continue');page.innerHTML"),/One tile from winning/);
+});
+test('reset removes just this player’s guide and leaves live progress untouched',()=>{
+  const disk=new Map(),run=portable(disk);
+  run("saved.match=Match.create(4,()=>.42);persist();const old=JSON.stringify(saved)");
+  walkTo(run);disk.set(guideKey+'-player-1','untouched');
+  const html=run("click('beginner-home');click('beginner-reset');page.innerHTML");
+  assert.doesNotMatch(html,/steps · Complete|beginner-continue/);
+  assert.ok(!disk.has(guideKey));assert.equal(disk.get(guideKey+'-player-1'),'untouched');
+  assert.ok(run("old===JSON.stringify(saved)"));
+});
+test('guide cursors stay independent across actual profile switches',()=>{
+  const disk=new Map(),a=portable(disk);openWaits(a);
+  a("$('player-name').value='Guest';click('player-add')");
+  const b=portable(disk);assert.doesNotMatch(b('page.innerHTML'),/beginner-continue/);
+  walkTo(b);b("click('player-switch0')");
+  const html=portable(disk)("click('beginner-home');page.innerHTML");
+  assert.match(html,/Continue · Lesson 5 · Step 2/);assert.doesNotMatch(html,/steps · Complete/);
+});
+test('corrupt and out-of-range guide records cannot break training',()=>{
+  for(const raw of ['{','null','{"lesson":10,"step":0,"completed":[]}','{"lesson":1,"step":999,"completed":[]}']){
+    const run=portable(new Map([[guideKey,raw]]));
+    assert.doesNotMatch(run('page.innerHTML'),/beginner-continue/);
+    assert.match(run("click('beginner-home');page.innerHTML"),/Start lesson 1/);
+  }
+});
+test('blocked guide storage retains in-memory navigation',()=>{
+  const disk=new Map(),run=portable(disk);
+  disk.set=()=>{throw Error('full')};openWaits(run);
+  assert.match(run("click('beginner-home');page.innerHTML"),/storage is unavailable/);
+  assert.match(run("click('beginner-continue');page.innerHTML"),/Find both ends/);
+});
+test('Lesson 7 overrides the bot level for one hand without changing preferences',()=>{
+  const run=portable();run('saved.botLevel=3;saved.step=true;Math.random=()=>.12');walkTo(run);
+  run("click('beginner-real')");
+  assert.ok(run("saved.match.length===1&&saved.match.difficulty===0&&saved.botLevel===3"));
+});
+test('first hand coach explains draws without technical counts',()=>{
+  const run=portable();run('saved.step=true;Math.random=()=>.12');walkTo(run);
+  const html=run("click('beginner-real');page.innerHTML").split('class="panel match-coach"')[1];
+  assert.match(html,/Try discarding/);assert.match(html,/Look for/);
+  assert.doesNotMatch(html,/shanten|improving (copies|tiles)|ukeire/i);
+});
+test('normal lobby keeps selected bot level and full coach',()=>{
+  const run=portable();run('saved.step=true;saved.botLevel=2;Math.random=()=>.12');
+  const html=run("go('play');click('play-start1');page.innerHTML");
+  assert.equal(run('saved.match.difficulty'),2);assert.match(html,/Table coach/);
+});
+test('beginner handoff keeps a saved advanced table intact',()=>{
+  const run=portable();run('saved.step=true;const tableBefore=saved.match=Match.create(4,()=>.42,true,2)');
+  walkTo(run);run("click('beginner-real')");
+  assert.ok(run('saved.match===tableBefore&&saved.match.difficulty===2'));
+});
+test('fixed mobile nav suppression only applies to visible lessons',()=>{
+  const css=fs.readFileSync('beginner.css','utf8');
+  assert.ok(css.includes('body:has(#page:not([hidden]) .bg-guide .chapter) #nav{display:none}'));
+  const run=portable();assert.doesNotMatch(run("click('beginner-home');page.innerHTML"),/panel block chapter/);
+  assert.match(run("click('beginner-lesson_2');page.innerHTML"),/panel block chapter/);
+});

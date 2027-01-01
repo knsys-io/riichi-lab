@@ -538,7 +538,7 @@ document.addEventListener('click',e=>{
         <div class="wipe-actions"><button data-action="close" autofocus>Cancel</button>
         <button class="wipe-button" data-action="wipe-confirm">Permanently wipe data</button></div>`);
       if(arg!=='confirm'||!modal.open||!modal.innerHTML.includes('data-action="wipe-confirm"'))return;
-      try{localStorage.removeItem(saveKey);Dojo.clearDraft();}
+      try{BeginnerUI.clearProgress();localStorage.removeItem(saveKey);Dojo.clearDraft();}
       catch{return show('Could not wipe data','<p>Browser storage is unavailable. Allow site storage and try again.</p>');}
       modal.close();
       window.location.reload();

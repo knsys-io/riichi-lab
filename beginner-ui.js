@@ -2,6 +2,30 @@ const BeginnerUI=(()=>{
   const {lessons,groups}=Beginner;
   const guide=Beginner.create(),s=guide.state;
   const action=(key,text,style='text-btn')=>btn('beginner-'+key,text,style);
+  const progressKey='riichi-lab-guide-v1-'+Profiles.key;
+  let last=null,storageError=false;
+  try{
+    const data=JSON.parse(localStorage.getItem(progressKey));
+    if(data&&Array.isArray(data.completed)&&guide.open(data.lesson,data.step)){
+      last={lesson:s.lesson,step:s.step,alternate:s.lesson===6&&data.alternate===true};
+      for(const i of data.completed)if(Number.isInteger(i)&&i>=0&&i<lessons.length)s.completed.add(i);
+    }
+  }catch{ /* Missing storage or malformed progress never blocks a lesson. */ }
+  function remember(){
+    const variant=s.lesson===6&&alternate;
+    const completed=s.pick?.ok&&s.step===lessons[s.lesson].steps.length-1;
+    if(last?.lesson===s.lesson&&last.step===s.step&&last.alternate===variant&&!completed)return;
+    last={lesson:s.lesson,step:s.step,alternate:variant};
+    try{
+      localStorage.setItem(progressKey,JSON.stringify({...last,completed:[...s.completed]}));
+      storageError=false;
+    }catch{storageError=true;}
+  }
+  function clearProgress(){
+    localStorage.removeItem(progressKey);
+    last=null;storageError=false;s.completed.clear();guide.open(0);alternate=false;
+  }
+  const resume=()=>last?action('continue','Continue · Lesson '+(last.lesson+1)+' · Step '+(last.step+1),'primary'):'';
   const link=()=>action('home','Beginner guide '+icon('arrow'),'text-btn bg-link');
   function banner(){
     return `<section class="bg-banner panel${s.collapsed?' compact':''}">
@@ -10,7 +34,7 @@ const BeginnerUI=(()=>{
       <div id="bg-intro" ${s.collapsed?'hidden':''}>
         <span class="bg-art" aria-hidden="true">${tiles(M.parse('1s5p7z'))}</span>
         <span>Explore tiles, calls, winning hands, Riichi and safety in seven short lessons.</span>
-        ${action('home','Start learning '+icon('arrow'),'primary')}
+        ${resume()}${action('home',last?'All lessons':'Start learning '+icon('arrow'),last?'text-btn':'primary')}
       </div></section>`;
   }
   function render(html,focus='h1'){
@@ -22,7 +46,9 @@ const BeginnerUI=(()=>{
   }
   function menu(){
     render(`<div class="title"><h1 tabindex="-1">Beginner guide</h1>${btn('go-home','Back to Training','text-btn')}</div>
-      <p>Choose a lesson. You can try each example as often as you like. Checkmarks last until you reload.</p>
+      <p>Choose a lesson. You can try each example as often as you like. Your place and checkmarks are saved separately on this device.</p>
+      <div class="bg-progress" data-no-hints>${resume()}${last?action('reset','Reset guide progress'):''}</div>
+      ${storageError?'<p role="alert">Browser storage is unavailable. Changes may not survive a reload.</p>':''}
       <div class="bg-lessons">${lessons.map((l,i)=>`<article class="panel block">
         <div class="eyebrow">Lesson ${i+1} · ${l.steps.length} steps${s.completed.has(i)?' · Complete':''}</div>
         <h2>${l.title}</h2><div class="bg-sample" aria-hidden="true">${tiles(M.parse(['1m2p3s1z','456p77z','345m1z','777z','3456m','3m6m9p','123m9p'][i]))}</div>
@@ -108,7 +134,7 @@ const BeginnerUI=(()=>{
   }
   function handoffs(){
     return `<div class="bg-handoff">
-      <p>${saved.match?'Your existing match is safe. Play returns to that table.':'Start a single hand with your current table settings.'}</p>
+      <p>${saved.match?'Your existing match is safe. Play returns to that table.':'Start a single hand against Beginner bots. Your usual difficulty stays the same.'}</p>
       ${action('real','Play my first real hand','primary')}
       ${action('again','Try another guided example')}
       ${btn('course-home','Continue to the Learning Path','text-btn')}
@@ -116,6 +142,7 @@ const BeginnerUI=(()=>{
     </div>`;
   }
   function lesson(focus){
+    remember();
     const l=lessons[s.lesson],step=guide.current(),n=s.step+1,last=n===l.steps.length,done=last&&s.lesson===lessons.length-1;
     const result=s.pick;
     const show=step.kind==='finish'&&result?.ok?step.show.concat([['Fourth meld',groups(step.choices)[result.i]]]):step.show;
@@ -141,6 +168,13 @@ const BeginnerUI=(()=>{
         ${result?.ok?advance:'<button class="text-btn" data-action="beginner-hint" aria-expanded="'+s.hint+'">'+(s.hint?'Hide hint':'Show hint')+'</button>'}</div></section>`,focus);
   }
   function handle(arg){
+    if(arg==='continue'&&last&&guide.open(last.lesson,last.step)){
+      alternate=last.alternate;go('home',false);return lesson();
+    }
+    if(arg==='reset'&&last){
+      try{clearProgress();}catch{storageError=true;}
+      return menu();
+    }
     if(arg==='toggle'){
       s.collapsed=!s.collapsed;home();
       page.querySelector?.('.bg-toggle')?.focus({preventScroll:true});return;
@@ -157,7 +191,7 @@ const BeginnerUI=(()=>{
       }
       if(saved.match)return Play.handle('resume');
       go('play');
-      return Play.handle('start1');
+      return Play.handle('firstHand');
     }
     if(arg==='back'&&guide.open(s.lesson,s.step-1))return lesson();
     if(arg==='next'&&guide.next())return lesson();
@@ -168,5 +202,5 @@ const BeginnerUI=(()=>{
       lesson(s.pick?'.study-feedback':'[data-action="beginner-'+arg+'"]');
     }
   }
-  return {handle,banner,link};
+  return {handle,banner,link,clearProgress};
 })();

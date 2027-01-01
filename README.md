@@ -16,7 +16,7 @@ Open **Training → New to Mahjong? Start Here → Start learning**. Collapse th
 
 Tap an underlined term or focus it with Tab for a definition. Escape dismisses the definition. Use **Shift+R** outside text fields to open or close Reference without losing your place. Use Tab to move between controls and Enter or Space to activate them. Select a wait again to remove it, then choose **Check waits**. The guide respects light and dark themes and your device’s reduced-motion setting.
 
-Lesson answers and checkmarks last only until reload or a profile switch. Practice adds no mastery, ranking or match-history credit. **Play my first real hand** starts a single hand with your current settings when the table is empty. If you already have a match, it returns you to that table. You can also continue to the Learning Path or explore skill drills.
+Choose **Continue** to return to your last lesson and step. Checkmarks and your place are saved locally per player, separately from profile backups. Answers reset on reload. **Reset guide progress** on the lesson list clears only that player’s guide progress. Practice adds no mastery, ranking or match-history credit. **Play my first real hand** starts a single hand against Beginner bots with plain-English tips when the live coach is on when the table is empty. If you already have a match, it returns you to that table. You can also continue to the Learning Path or explore skill drills.
 
 ## Simulation Lab and match review
 

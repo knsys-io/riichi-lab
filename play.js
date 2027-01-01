@@ -250,6 +250,37 @@ const Play=(()=>{
           ${a.safer?'Your choice had lower estimated risk.':''}</p></details>`).join('')}</section>`:''}
       <section class="panel block"><h2>Review the table</h2>${g.players.map((a,i)=>`<details><summary>${G.roster(g)[i]} · ${wind(g,i)}</summary>${zone(a.hand)}<p>Calls · ${a.melds.map(format).join(' ')||'None'}</p><p>Discards</p>${zone(a.river)}</details>`).join('')}</section></div></div>`;
   }
+  // The guide hand uses the normal recommendations. Only their presentation changes.
+  const firstHands=new WeakSet();
+  function beginnerTip(g,rows,r,w,noYaku){
+    const best=rows[0],p=g.players[0];
+    if(w?.valid)return '<h2>Choose Tsumo to win</h2><p>You drew the tile you needed. Claim the win before discarding.</p>';
+    if(p.riichi)return '<h2>Your hand is locked</h2><p>Discard the tile you just drew and keep waiting for a winning tile.'+
+      (G.canRiichiAnkan(g)?' You may also make a concealed group of four.':'')+'</p>';
+    const next=r.shanten>0?'You need '+r.shanten+' more '+(r.shanten===1?'improvement':'improvements')+' before you are one tile from winning.':
+      'Your hand is ready. One more tile can complete it.';
+    const draws=r.draws.filter(d=>d.left>0).map(d=>M.name(d.tile));
+    const extra=draws.length>4?' and '+(draws.length-4)+' other tile types':'';
+    const help=draws.length?'Look for '+draws.slice(0,4).join(', ')+extra+'.':'No helpful tiles are left unseen for this shape. Try changing a group.';
+    const reason=r.furiten?'One of your winning tiles is in your discards. You need to draw the winning tile yourself or change your waits.':
+      r.declare?'Riichi gives you a scoring pattern for 1,000 points, but locks your hand.':
+      noYaku.length?'Some tiles finish the shape without giving you a scoring pattern. You need one to win.':
+      r.bonus?'This discard gives up a bonus tile.':'Keep matching pairs and runs of consecutive numbers together.';
+    return '<h2>Try discarding '+M.name(best.tile)+'</h2>'+
+      (w?'<p>Your tiles fit together, but you still need a scoring pattern to win.</p>':'')+
+      (r!==best?action('best','Select suggestion','text-btn'):'')+
+      '<h3>After discarding '+M.name(r.tile)+'</h3><p>'+next+' '+help+'</p><p>'+reason+'</p>'+
+      '<p>Estimated risk of helping an opponent win · '+M.label(r.danger)+'</p>';
+  }
+  function beginnerCall(g,choices){
+    if(choices.some(a=>a.type==='Ron'))return '<h2>Choose Ron to win</h2><p>That discard completes your hand. Claim it now before play moves on.</p>';
+    return choices.map(a=>{
+      const take=G.callAdvice(g,0,a).yes;
+      const group=a.type==='Chi'?'a run of three':a.type==='Kan'?'four identical tiles':'three identical tiles';
+      return '<h3>'+a.type+' · '+(take?'Consider calling':'Consider passing')+'</h3><p>This makes '+group+
+        '. '+(a.type==='Kan'?'Draw a replacement tile before discarding. ':'')+'Calling rules out Riichi. Make sure you have another scoring pattern.</p>';
+    }).join('');
+  }
   function advice(g,rows,r,w){
     const opening=w?.yaku.find(y=>y.id==='tenhou'||y.id==='chiihou');
     if(opening)return '<h2>Declare tsumo · '+opening.name+'</h2><p>'+Scoring.book[opening.id][3]+
@@ -270,6 +301,7 @@ const Play=(()=>{
     const after=p.hand.slice();after.splice(after.indexOf(r.tile),1);
     const hasValue=after.concat(p.melds.flat()).some((t,_,a)=>value(g,t)&&a.filter(x=>x===t).length>=3);
     const noYaku=r.shanten===0?r.draws.filter(d=>!Scoring.score({hand:after.concat(d.tile),melds:p.melds,concealedKans:p.concealedKans,seat:27+G.seat(g,0),round:27+Math.floor(g.round/4),riichi:p.riichi})?.valid):[];
+    if(firstHands.has(g))return beginnerTip(g,rows,r,w,noYaku);
     return `<div class="eyebrow">${icon('star')}Table coach</div>${coach==='Balanced'?'<small>'+Decision.confidence(rows)+'</small>':''}
       <div class="switch">${['Efficiency','Balanced','Defense','Value'].map((k,i)=>action('mode'+i,k,k===coach?'on':'')).join('')}</div>
       <h2>${w?.valid?'Declare tsumo':p.riichi?'Riichi locked':'Suggested · '+M.name(best.tile)}</h2>
@@ -361,15 +393,17 @@ const Play=(()=>{
       held===g&&!saved.step?action('continueTurns','Continue turns','gold'):action('step',saved.step?'Next action':'Skip delay','ghost');
     let help='';
     if(!hidden&&own&&r)help=advice(g,rows,r,w);
+    else if(!hidden&&pause&&firstHands.has(g))help=beginnerCall(g,choices);
     else if(!hidden&&pause)help='<h2>'+G.roster(g)[g.last.from]+' · '+M.name(g.last.tile)+'</h2>'+choices.map(a=>{
       const advice=G.callAdvice(g,0,a);
       return '<h3>'+a.type+(a.tiles?' with '+format(a.tiles):'')+' · '+(advice.yes?'Recommended':'Consider passing')+'</h3><p>'+advice.text+'</p>';
     }).join('')+'<p>'+(g.rob?'':'Ron takes priority over pon and kan, then chi. ')+'Passing a legal ron causes furiten.</p>';
     else help='<h2>Watch the discards</h2><p>Play moves to the right. Compare each discard with your waits and look for tiles you could safely discard later.</p>';
+    const simple=firstHands.has(g);
     const waits=!own?G.waits(p):[];
-    if(waits.length)help+='<p>Waiting on '+waits.map(M.code).join(', ')+(p.temporary||p.locked||waits.some(t=>p.river.includes(t))?' · Furiten':'')+'</p>';
-    if(own&&(p.locked||p.temporary))help+='<p>Furiten blocks ron. You can still win by tsumo.</p>';
-    if(own&&g.called)help+='<p>Kuikae prevents an immediate swap. The called rank and any forbidden opposite end are disabled.</p>';
+    if(waits.length)help+='<p>Waiting on '+waits.map(simple?M.name:M.code).join(', ')+(p.temporary||p.locked||waits.some(t=>p.river.includes(t))?(simple?' · You must draw the winning tile yourself.':' · Furiten'):'')+'</p>';
+    if(own&&(p.locked||p.temporary))help+=simple?'<p>You can still win by drawing the tile yourself.</p>':'<p>Furiten blocks ron. You can still win by tsumo.</p>';
+    if(own&&g.called)help+=simple?'<p>After a call, you cannot immediately swap the tile you took. Choose an enabled tile.</p>':'<p>Kuikae prevents an immediate swap. The called rank and any forbidden opposite end are disabled.</p>';
     page.innerHTML=storageWarning()+`<div class="title game-title"><h1>${G.title(g)} <small>· ${g.length===1?'Single round · You are '+wind(g,0):g.length===4?'East only':'East–South'} · ${G.levels[g.difficulty??2]} · Red fives ${g.aka?'on':'off'}</small></h1>
       <div>${canSpeed(g)?'<button class="text-btn" data-action="play-quick" aria-pressed="'+quick+'" title="Shorter delays on quiet automatic turns until reload">Quick turns '+(quick?'on':'off')+'</button>':''}${Dojo.tools()}${action('lesson','Table guide','text-btn')}${action('history','History','text-btn')}${action('saveExit','Save &amp; Exit','text-btn')}${action('exit','Restart','text-btn')}</div></div>
       <div class="match-layout live-table"><section class="mat">
@@ -381,7 +415,7 @@ const Play=(()=>{
       <aside class="panel match-coach">${g.blind?Blind.prompt(g):g.physical?'<h2>Physical table</h2><p>Check every draw and discard yourself. Announce a win or pass. Passing a legal ron causes furiten.</p>':hidden?'<h2>Independent practice</h2><p>Your decisions are saved for review after each hand. You’ll get a full breakdown when the match ends.</p>':help}
       ${(own||pause)&&!hidden?action('sim','Simulation Lab','text-btn'):''}
       ${saved.lastReview?action('previous','Review last match','text-btn'):''}
-      ${hidden?'':Dojo.feed(g)}
+      ${hidden||simple?'':Dojo.feed(g)}
       <h3>Recent actions</h3><p>${g.log.slice(-4).join('<br>')||'East begins with 14 tiles. Select a tile to compare moves, then confirm the discard.'}</p></aside></div>`;
     Blind.rack(g,own);
     if(failed!==g)Blind.start(g,own,pause,options,handle);
@@ -487,8 +521,11 @@ const Play=(()=>{
     else if(a==='lobbycoach'&&!g){saved.hideCoach=!saved.hideCoach;persist();return paint();}
     else if(a==='aka'){saved.aka=saved.aka===false;persist();paint();return;}
     else if(a.startsWith('difficulty')){saved.botLevel=Number(a.slice(10));persist();return paint();}
-    else if(a.startsWith('start')){
-      saved.match=G.create(Number(a.slice(5)),Math.random,saved.aka!==false,saved.botLevel??2,preferences(),!!(saved.unsorted||saved.blind));
+    else if(a==='firstHand'||a.startsWith('start')){
+      const first=a==='firstHand';
+      if(first&&g)return;
+      saved.match=G.create(first?1:Number(a.slice(5)),Math.random,saved.aka!==false,first?0:saved.botLevel??2,preferences(),!!(saved.unsorted||saved.blind));
+      if(first)firstHands.add(saved.match);
       Blind.configure(saved.match);
       saved.match.physical=!!(saved.physical||saved.blind);saved.match.rules={...saved.rules};
     }
