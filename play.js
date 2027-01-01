@@ -42,7 +42,7 @@ const Play=(()=>{
     ];
     page.innerHTML=`<div class="title game-title"><h1>Play &amp; learn</h1><div>
       ${saved.lastReview?action('previous','Review last match','text-btn'):''}
-      ${btn('backup-importMatch','Import match','text-btn')}${btn('felt-open','Table style','text-btn')}${action('lesson','Real table guide '+icon('book'),'text-btn')}</div></div>
+      ${btn('backup-importMatch','Import match','text-btn')}${btn('felt-open','Table style','text-btn')}${BeginnerUI.link()}${action('lesson','Real table guide '+icon('book'),'text-btn')}</div></div>
       <div class="match-options">${modes.map(([n,name,count,desc,label])=>`<section class="panel mode-card">
         <div class="mode-top"><span class="eyebrow">${count}</span><span aria-hidden="true">${tiles(n===1?[27]:n===4?[27,27]:[27,28])}</span></div>
         <h2>${name}</h2><p>${desc}</p>${action('start'+n,label+icon('arrow'),n===1?'gold':'primary')}</section>`).join('')}</div>

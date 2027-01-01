@@ -458,7 +458,7 @@ function reference(){
   const host=quick?$('quick-body'):page;
   if(quick)host.scrollTop=0;
   host.innerHTML=`<div class="title">${quick?'':'<h1>Reference</h1>'}<div class="switch">${['Yaku','Shapes','Calculator','Glossary','Books'].map(k=>btn('ref-'+k,k,ref===k?'on':'')).join('')}</div></div>
-    <div id="resource"></div>`;
+    ${BeginnerUI.link()}<div id="resource"></div>`;
   const dest=resourceElement('resource');
   if(ref==='Shapes')return ShapeGuide.render(dest);
   if(ref==='Books'){dest.innerHTML=Books.library();return;}
@@ -516,6 +516,7 @@ document.addEventListener('click',e=>{
   if(!a)return;
   const [id,arg]=a.split('-');
   switch(id){
+    case 'beginner':return BeginnerUI.handle(arg);
     case 'mentor':return Mentor.handle(arg);
     case 'sense':return Sense.handle(arg);
     case 'house':return House.handle(arg);

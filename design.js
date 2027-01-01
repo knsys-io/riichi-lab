@@ -20,7 +20,7 @@ const Desk=(()=>{
       due?['Spaced review',due+' missed questions ready to revisit.','start-review','Review now']:
       [Advanced.labels[k],Advanced.tips[k],'advanced-auto','Train with coach'];
     const mode=(ico,name,desc,a)=>btn(a,`<span class="desk-icon">${icon(ico)}</span><span><strong>${name}</strong><small>${desc}</small></span>${icon('chevron')}`,'panel desk-mode');
-    return `<div class="desk">
+    return `${BeginnerUI.banner()}<div class="desk">
       <section class="summit">
         <div class="eyebrow">${icon(done?'check':'sun')}${done?'Challenge complete':'Daily challenge'}</div>
         <h1>Mixed practice</h1><p>${subtitle} · 3 min</p>
@@ -61,6 +61,7 @@ const Desk=(()=>{
       return view==='learn'?reference():quickReference();
     }
     const links=[
+      ['New to Mahjong? Start Here','beginner-home','Beginner guide','tutorial basics how to play'],
       ['Play & learn','go-play'],['Discard puzzles · WWYD','wwyd-open'],['Shape trainer','sense-home'],
       ['Table drills','dojo-home'],['Defense Academy','defense-home'],['Push or fold','defense-sim'],
       ['Read opponents','dojo-read'],['Advanced WWYD','advanced-mix'],['Mixed practice','start-mix'],

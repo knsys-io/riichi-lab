@@ -26,7 +26,7 @@ const Course=(()=>{
   function overview(){
     const n=count();
     page.innerHTML='<div class="title"><h1>Learning path</h1>'+btn('go-home','Training','text-btn')+'</div>'+
-      '<p>Explore in any order. Solve both examples in each chapter to unlock a ten-question final. Score 8 or more to complete the course.</p>'+
+      BeginnerUI.link()+'<p>Explore in any order. Solve both examples in each chapter to unlock a ten-question final. Score 8 or more to complete the course.</p>'+
       '<div class="path-grid">'+units.map(([title,keys,extra],i)=>{
         const hits=keys.filter(k=>state().passed[k]).length;
         return '<section class="panel block"><div class="eyebrow">Chapter '+(i+1)+' · '+(hits===2?'Mastered':hits+' / 2')+'</div><h2>'+title+'</h2>'+
