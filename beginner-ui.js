@@ -4,20 +4,37 @@ const BeginnerUI=(()=>{
   const action=(key,text,style='text-btn')=>btn('beginner-'+key,text,style);
   const progressKey='riichi-lab-guide-v1-'+Profiles.key;
   let last=null,storageError=false;
+  // Phase 1 stored zero-based positions without a version. The first four
+  // steps of the old third lesson are Turns, the remaining six are Calls.
+  function readProgress(data){
+    if(!data||!Array.isArray(data.completed)||!Number.isInteger(data.lesson)||!Number.isInteger(data.step))return null;
+    if(data.version===2)return data;
+    if(data.version!==undefined)return null;
+    const {lesson,step}=data;
+    const calls=lesson===2&&step>=4;
+    const completed=new Set();
+    for(const i of data.completed){
+      if(!Number.isInteger(i)||i<0||i>6)continue;
+      if(i===2)completed.add(2);
+      completed.add(i>=2?i+1:i);
+    }
+    if(calls)completed.add(2);
+    return {lesson:lesson>2||calls?lesson+1:lesson,step:calls?step-4:step,completed:[...completed],alternate:data.alternate};
+  }
   try{
-    const data=JSON.parse(localStorage.getItem(progressKey));
+    const data=readProgress(JSON.parse(localStorage.getItem(progressKey)));
     if(data&&Array.isArray(data.completed)&&guide.open(data.lesson,data.step)){
-      last={lesson:s.lesson,step:s.step,alternate:s.lesson===6&&data.alternate===true};
+      last={lesson:s.lesson,step:s.step,alternate:s.lesson===lessons.length-1&&data.alternate===true};
       for(const i of data.completed)if(Number.isInteger(i)&&i>=0&&i<lessons.length)s.completed.add(i);
     }
   }catch{ /* Missing storage or malformed progress never blocks a lesson. */ }
   function remember(){
-    const variant=s.lesson===6&&alternate;
+    const variant=s.lesson===lessons.length-1&&alternate;
     const completed=s.pick?.ok&&s.step===lessons[s.lesson].steps.length-1;
     if(last?.lesson===s.lesson&&last.step===s.step&&last.alternate===variant&&!completed)return;
     last={lesson:s.lesson,step:s.step,alternate:variant};
     try{
-      localStorage.setItem(progressKey,JSON.stringify({...last,completed:[...s.completed]}));
+      localStorage.setItem(progressKey,JSON.stringify({version:2,...last,completed:[...s.completed]}));
       storageError=false;
     }catch{storageError=true;}
   }
@@ -33,7 +50,7 @@ const BeginnerUI=(()=>{
         <span>New to Mahjong? Start Here</span>${icon('down')}</button>
       <div id="bg-intro" ${s.collapsed?'hidden':''}>
         <span class="bg-art" aria-hidden="true">${tiles(M.parse('1s5p7z'))}</span>
-        <span>Explore tiles, calls, winning hands, Riichi and safety in seven short lessons.</span>
+        <span>Explore tiles, calls, winning hands, Riichi and safety in eight short lessons.</span>
         ${resume()}${action('home',last?'All lessons':'Start learning '+icon('arrow'),last?'text-btn':'primary')}
       </div></section>`;
   }
@@ -51,9 +68,19 @@ const BeginnerUI=(()=>{
       ${storageError?'<p role="alert">Browser storage is unavailable. Changes may not survive a reload.</p>':''}
       <div class="bg-lessons">${lessons.map((l,i)=>`<article class="panel block">
         <div class="eyebrow">Lesson ${i+1} · ${l.steps.length} steps${s.completed.has(i)?' · Complete':''}</div>
-        <h2>${l.title}</h2><div class="bg-sample" aria-hidden="true">${tiles(M.parse(['1m2p3s1z','456p77z','345m1z','777z','3456m','3m6m9p','123m9p'][i]))}</div>
+        <h2>${l.title}</h2><div class="bg-sample" aria-hidden="true">${tiles(M.parse(['1m2p3s1z','456p77z','345m1z','555z','777z','3456m','3m6m9p','123m9p'][i]))}</div>
         <p>${l.summary}</p>${action('lesson_'+i,s.completed.has(i)?'Practice again':'Start lesson '+(i+1),'primary')}</article>`).join('')}</div>
       <div class="film-tools">${btn('course-home','Explore the Learning Path','text-btn')}</div>`);
+  }
+  function intro(){
+    render(`<div class="section-title">${action('home','← All lessons')}<span>Before Lesson 1 · 20 seconds</span></div>
+      <section class="panel block chapter bg-goal">
+        <h1 tabindex="-1">What’s the goal?</h1>
+        <p>Draw a tile, then discard one. Most winning hands have <strong>4 groups + 1 pair</strong> and a scoring pattern called a yaku.</p>
+        <div class="bg-table">${Beginner.standard.map((g,i)=>example([i===4?'Pair':'Group '+(i+1),g])).join('')}</div>
+        <p>Look for runs of three in one suit or three matching tiles. A pair is two matching tiles. Learning the tile faces helps you spot what fits and what you can discard.</p>
+        <div class="bg-controls" data-no-hints>${action('begin','Meet the tiles '+icon('arrow'),'primary')}</div>
+      </section>`);
   }
   function example([name,ids,sets=[ids]]){
     return '<div class="bg-example"><strong>'+name+'</strong><div class="bg-faces">'+sets.map(g=>
@@ -117,13 +144,16 @@ const BeginnerUI=(()=>{
       const fmt=n=>n.toLocaleString('en-US');
       const paid=awards[0].charges[2],raw=score.parts.reduce((sum,x)=>sum+x.points,0);
       return `<div class="bg-table">${example(['Ron · '+M.code(g.last.tile),[],score.groups])}</div>
+        <div class="bg-celebrate"><strong>+ ${fmt(paid)} points</strong> · You finish with ${fmt(g.scores[0])}</div>
+        <details class="bg-score"><summary data-no-hints>How was this scored?</summary>
         <div class="bg-tally">
+          <span>Han count scoring patterns and bonuses. Fu measure details of the hand. Round fu up to the next ten.</span>
           <strong>Dealer ${score.payment.limit} · ${score.han} han · ${score.fu} fu</strong>
           <span>${score.yaku.map(y=>y.name+' +'+y.han).join(' · ')} · Bonuses +${score.bonus}</span>
           <span>3p points to 4p as dora. The hidden 4p points to 5p as ura-dora. You have one of each.</span>
           <span>${score.parts.map(x=>x.reason+' '+x.points).join(' + ')} = ${raw} → ${score.fu} fu</span>
           <strong>${fmt(before[0])} + ${fmt(paid)} Ron + ${fmt(score.payment.total-paid)} stick = ${fmt(g.scores[0])}</strong>
-        </div>`;
+        </div></details>`;
     }
     if(step.preview&&(step.multi||after)){
       const hand=g.players[0].hand.slice(0,-1);
@@ -156,6 +186,7 @@ const BeginnerUI=(()=>{
     render(`<div class="section-title">${action('home','← Beginner guide')}<span>Lesson ${s.lesson+1} · Step ${n} of ${l.steps.length}</span></div>
       <section class="panel block chapter"><progress max="${l.steps.length}" value="${s.step+Number(!!result?.ok)}" aria-label="Lesson progress"></progress>
       <h1 tabindex="-1">${step.title}</h1><p>${step.text}</p>
+      ${s.lesson===0&&s.step===0?'<p class="bg-label-tip">For reading help, turn on <strong>Tile labels</strong> at the top (<strong>#</strong> on phones).</p>':''}
       ${step.stage?walkthrough(step,result?.ok):step.scene?miniature(step.scene,result?.ok):step.examples?compareHands(step,result?.ok):
         '<div class="bg-table">'+(step.declaration&&result?.ok?show.slice(0,1):show).map(example).join('')+'</div>'}
       ${step.declaration&&result?.ok?declaration():''}
@@ -180,6 +211,8 @@ const BeginnerUI=(()=>{
       page.querySelector?.('.bg-toggle')?.focus({preventScroll:true});return;
     }
     if(arg==='home'){go('home',false);return menu();}
+    if(arg==='lesson_0')return intro();
+    if(arg==='begin'){alternate=false;guide.open(0);return lesson();}
     if(/^lesson_[0-9]+$/.test(arg)&&guide.open(Number(arg.slice(7)))){alternate=false;return lesson();}
     if(['again','real','drills'].includes(arg)){
       if(view!=='home'||!s.pick?.ok||guide.current()!==lessons.at(-1).steps.at(-1))return;

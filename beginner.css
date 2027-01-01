@@ -188,3 +188,18 @@
   .bg-guide .bg-rack{margin-bottom:2px}
   .bg-guide .bg-option:not(:has(.tile)){padding-inline:10px}
 }
+
+.bg-guide .bg-goal .bg-table{margin:16px 0}
+.bg-guide .bg-goal .bg-example{flex:0 1 auto}
+.bg-guide .bg-goal .tile{width:clamp(26px,6vw,38px)}
+.bg-guide .bg-label-tip{background:var(--pale);border-left:3px solid var(--green);padding:6px 10px;border-radius:5px}
+.bg-guide .bg-celebrate{margin:10px auto;text-align:center}
+.bg-guide .bg-celebrate strong{color:var(--green);font-size:1.25em}
+.bg-guide .bg-score summary{padding:11px 8px;min-height:44px;color:var(--green);cursor:pointer;font-weight:700}
+.bg-guide .bg-score .bg-tally{margin-top:0}
+
+@media(max-width:360px){
+  .bg-guide .chapter:has(.bg-label-tip) .bg-example{padding-block:3px 7px}
+  .bg-guide .chapter:has(.bg-label-tip) .bg-example strong{margin-bottom:3px}
+  .bg-guide .bg-label-tip{font-size:13px}
+}

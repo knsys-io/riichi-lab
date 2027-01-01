@@ -212,7 +212,8 @@ const Beginner=((m,match,sc)=>{
       ask:'Does this hand need four melds to win?',answers:['Yes','No'],answer:'No',
       hint:'Count the different pairs in the hand.',why:'Seven Pairs is both a complete shape and a yaku. You can win without a standard four-meld hand.'}
   ];
-  lessons.push({title:'How a turn works',summary:'Draw, discard, call or pass at a miniature table.',steps:turns},
+  lessons.push({title:'Turns',summary:'Take a seat, draw, check for a win and discard.',steps:turns.slice(0,4)},
+    {title:'Calls',summary:'Decide when to call, pass or claim a win.',steps:turns.slice(4)},
     {title:'Why can’t I win? Understanding Yaku',summary:'Compare complete hands and find five ways to qualify for a win.',steps:yaku});
   // The same ready shape runs through both lessons. Script the draws, then let
   // the normal discard/response loop handle deposits and furiten.
@@ -351,11 +352,11 @@ const Beginner=((m,match,sc)=>{
       text:'Check West’s discard. Your only discard was 9p and you have not passed a legal win.',
       ask:'How do you win on this discard?',answers:['Tsumo','Ron','Pass'],answer:'Ron',
       hint:'Tsumo needs your own draw. Passing a winning tile after Riichi would block later Ron.',why:'Ron completes your fourth meld. You won before your next draw with no calls, so Ippatsu adds one han.'},
-    {title:'Count your first win',stage:'score',
-      text:'Han count yaku and bonuses. Fu measure details of the hand. Round the fu total up to the next ten. Four han and 40 fu reach Mangan.',
+    {title:'You won your first guided hand!',stage:'score',
+      text:'You won on another player’s discard. One last question before you take your seat at the table.',
       ask:'Who pays the Ron amount?',answers:['All three opponents','West','South'],answer:'West',
       hint:'Only the player who discarded your winning tile pays for this Ron. The table returns your stick separately.',
-      why:'West pays 12,000. The other 1,000 was yours, so your gain from the starting 25,000 is 12,000.'}
+      why:'West pays 12,000 points. You also get your own Riichi stick back.'}
   ];
   lessons.push({title:'Play your first guided hand',summary:'Take the dealer seat, call Ron and see where the points come from.',steps:firstHand});
   const options=step=>step.answers||groups(step.choices);
