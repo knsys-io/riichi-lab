@@ -99,18 +99,23 @@ test('completion is scoped to this guide instance and stops after lesson seven',
 });
 
 // Execute the assembled offline app with a small DOM and storage stand-in.
-function portable(){
-  const nodes=new Map(),listeners=[],storage=new Map();
+function portable(storage=new Map()){
+  const nodes=new Map(),listeners=[],keys=[];
   function element(id){
-    if(!nodes.has(id))nodes.set(id,{classList:{toggle(){}},dataset:{},focus(){},addEventListener(){},setAttribute(){},
+    if(!nodes.has(id))nodes.set(id,{open:false,classList:{toggle(){}},dataset:{},focus(){},addEventListener(){},setAttribute(){},
       showModal(){this.open=true},close(){this.open=false}});
     return nodes.get(id);
   }
-  const ctx=vm.createContext({window:{scrollTo(){}},performance,structuredClone,clearTimeout,setTimeout:()=>0,
+  const ctx=vm.createContext({window:{scrollTo(){},location:{reload(){}}},performance,structuredClone,clearTimeout,setTimeout:()=>0,
     document:{documentElement:element('root'),body:element('body'),getElementById:element,
-      querySelector:()=>null,addEventListener(k,f){if(k==='click')listeners.push(f);}},
+      querySelector:()=>null,addEventListener(k,f){if(k==='click')listeners.push(f);if(k==='keydown')keys.push(f);}},
     localStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},
     sessionStorage:{getItem:()=>null,setItem(){},removeItem(){}},
+    shiftR:(typing=false)=>{
+      const e={key:'R',shiftKey:true,preventDefault(){this.defaultPrevented=true;},
+        target:{closest:selector=>typing&&selector.startsWith('input')}};
+      keys.forEach(f=>f(e));
+    },
     click:action=>listeners.forEach(f=>f({preventDefault(){},target:{closest:()=>({dataset:{action}})}}))});
   const run=code=>vm.runInContext(code,ctx);
   run(fs.readFileSync('Riichi Lab.html','utf8').split('<script>')[1].split('</script>')[0]);
@@ -568,4 +573,105 @@ test('drill handoff opens skill choices and leaves paused decks intact',()=>{
   const run=portable();run("start('daily');start('rules');go('home');const decks=JSON.stringify([saved.paused,saved.daily])");
   walkTo(run);assert.match(run("click('beginner-drills');page.innerHTML"),/Skill drills/);
   assert.ok(run('decks===JSON.stringify([saved.paused,saved.daily])'));
+});
+
+function openWaits(run){
+  run("click('beginner-home');click('beginner-lesson_4');click('beginner-pick_0');click('beginner-next');click('beginner-pick_1')");
+}
+test('banner button exposes the state of the controlled intro',()=>{
+  const run=portable();
+  for(const expanded of [true,false,true]){
+    assert.match(run('page.innerHTML'),new RegExp('aria-expanded="'+expanded+'" aria-controls="bg-intro"'));
+    assert.equal(run('page.innerHTML').includes('id="bg-intro" hidden'),!expanded);
+    run("click('beginner-toggle')");
+  }
+});
+test('all seven lessons have a native start button and focusable heading',()=>{
+  const run=portable();const menu=run("click('beginner-home');page.innerHTML");
+  assert.equal((menu.match(/<button [^>]*data-action="beginner-lesson_/g)||[]).length,7);
+  for(let i=0;i<7;i++)assert.match(run("click('beginner-lesson_"+i+"');page.innerHTML"),/<h1 tabindex="-1">/);
+});
+test('lesson progress is named and updates only after a correct answer',()=>{
+  const run=portable();run("click('beginner-home');click('beginner-lesson_4');click('beginner-pick_1')");
+  assert.match(run('page.innerHTML'),/value="0" aria-label="Lesson progress"/);
+  assert.match(run("click('beginner-pick_0');page.innerHTML"),/value="1" aria-label="Lesson progress"/);
+});
+test('every lesson labels its choice group and suppresses glossary activation in answers',()=>{
+  const run=portable();
+  for(let i=0;i<7;i++){
+    const html=run("click('beginner-lesson_"+i+"');page.innerHTML");
+    assert.match(html,/id="bg-question"/);
+    assert.match(html,/data-no-hints role="group" aria-labelledby="bg-question"/);
+  }
+});
+test('hint expansion is exposed and resets on navigation',()=>{
+  const run=portable();openWaits(run);
+  assert.match(run("click('beginner-hint');page.innerHTML"),/beginner-hint" aria-expanded="true"/);
+  assert.match(run("click('beginner-back');page.innerHTML"),/beginner-hint" aria-expanded="false"/);
+  assert.doesNotMatch(run('page.innerHTML'),/id="bg-hint"/);
+});
+test('check waits and navigation never intercept a first tap for definitions',()=>{
+  const run=portable();openWaits(run);const html=run('page.innerHTML');
+  assert.match(html,/class="bg-check" data-no-hints><button [^>]*beginner-check/);
+  assert.match(html,/class="bg-controls" data-no-hints/);
+  assert.doesNotMatch(html,/<div class="bg-guide" data-no-hints/);
+});
+test('incorrect and corrected responses expose focusable status feedback',()=>{
+  const run=portable();openWaits(run);
+  assert.match(run("click('beginner-check');page.innerHTML"),/role="status" tabindex="-1"><b>Try another choice/);
+  assert.match(run("click('beginner-pick_3');click('beginner-check');page.innerHTML"),/role="status" tabindex="-1"><b>Correct/);
+});
+test('completed selections stay pressed and disabled through hint dismissal',()=>{
+  const run=portable();openWaits(run);
+  const html=run("click('beginner-hint');click('beginner-pick_3');click('beginner-check');page.innerHTML");
+  assert.equal((html.match(/aria-pressed="true"[^>]+disabled/g)||[]).length,2);
+  assert.doesNotMatch(html,/id="bg-hint"/);
+});
+test('guide focus indicators and touch targets are scoped to guide controls',()=>{
+  const css=fs.readFileSync('beginner.css','utf8');
+  assert.match(css,/\.bg-guide :focus-visible,\.bg-banner :focus-visible\{outline:3px solid/);
+  assert.match(css,/\.bg-banner button\{min-height:44px/);
+  assert.match(css,/scroll-margin-block:[^}]*safe-area-inset-bottom/);
+});
+test('small-screen handoffs stack and reduced motion disables guide transitions',()=>{
+  const css=fs.readFileSync('beginner.css','utf8');
+  assert.match(css,/max-width:600px\)\{\s*\.bg-guide \.bg-handoff\{grid-template-columns:minmax\(0,1fr\)/);
+  assert.match(css,/prefers-reduced-motion:reduce\)\{\s*\.bg-guide \*,\.bg-banner \*\{animation:none;transition:none/);
+});
+test('Shift R opens and closes reference without losing an unfinished wait pick',()=>{
+  const run=portable();openWaits(run);run("const prev=page.innerHTML;shiftR()");
+  assert.ok(run('lookupPanel.open'));assert.ok(run('shiftR();!lookupPanel.open&&page.innerHTML===prev'));
+  assert.match(run("click('beginner-pick_3');click('beginner-check');page.innerHTML"),/Correct/);
+});
+test('glossary navigation keeps the guided Ron prompt unanswered',()=>{
+  const run=portable();const html=walkTo(run,6);
+  run("shiftR();click('ref-Glossary')");
+  assert.match(run("$('resource').innerHTML"),/Search glossary/);
+  assert.equal(run("shiftR();page.innerHTML"),html);
+});
+test('keyboard shortcut leaves text entry alone',()=>{
+  const run=portable();openWaits(run);
+  assert.equal(run('shiftR(true);lookupPanel.open'),false);
+});
+test('guide completion and banner collapse reset on profile switch',()=>{
+  const disk=new Map(),run=portable(disk);run("click('beginner-toggle')");walkTo(run);
+  run("$('player-name').value='Guest';click('player-add')");
+  const guest=portable(disk);
+  assert.equal(guest('Profiles.name()'),'Guest');
+  assert.match(guest('page.innerHTML'),/aria-expanded="true" aria-controls="bg-intro"/);
+  assert.doesNotMatch(guest("click('beginner-home');page.innerHTML"),/steps · Complete/);
+});
+test('switching back after practice restores the original match and no guest match',()=>{
+  const disk=new Map(),run=portable(disk);
+  const match=run("saved.match=Match.create(4,()=>.42);JSON.stringify(saved.match)");
+  openWaits(run);run("$('player-name').value='Second';click('player-add')");
+  const second=portable(disk);assert.ok(second('!saved.match'));walkTo(second);
+  second("click('player-switch0')");
+  const first=portable(disk);assert.equal(first('JSON.stringify(saved.match)'),match);
+  assert.doesNotMatch(first("click('beginner-home');page.innerHTML"),/steps · Complete/);
+});
+test('guided review and reference keep a pending reaction byte-identical',()=>{
+  const run=portable();run("saved.match=Beginner.guidedHand('west');persist();const frozen=JSON.stringify(saved),slot=localStorage.getItem(saveKey)");
+  walkTo(run);run("shiftR();shiftR();click('beginner-again');click('beginner-hint')");
+  assert.ok(run("saved.match.phase==='react'&&JSON.stringify(saved)===frozen&&localStorage.getItem(saveKey)===slot"));
 });

@@ -2,6 +2,22 @@
 
 Open [Riichi Lab.html](Riichi%20Lab.html) in a modern browser. This single file works offline without an install or account. [dev.html](dev.html) is the development version and needs its source files alongside it.
 
+## New to Mahjong? Start Here (v2.1)
+
+Open **Training → New to Mahjong? Start Here → Start learning**. Collapse the banner if you already know the basics. The **Beginner guide** is also available from Reference, the Learning Path and the Play lobby. Search for “beginner”, “tutorial”, “basics” or “how to play”.
+
+1. **Tiles and suits** — Identify Characters, Circles, Bamboo, winds, dragons and red fives. Read compact notation such as `0p`.
+2. **Building a hand** — Assemble four melds and a pair, spot invalid groups and meet Seven Pairs and Thirteen Orphans.
+3. **How a turn works** — Follow the dealer, live wall and discard rivers. Practice Chii, Pon, Kan, Ron, Tsumo and passing.
+4. **Why can’t I win?** — Compare complete hands, find five common yaku and see why dora alone cannot qualify a win.
+5. **Tenpai and Riichi** — Select all winning tiles, check eligibility and place a sideways discard and a 1,000-point stick.
+6. **Furiten and basic safety** — See how discarding one wait blocks Ron on both ends. Practice temporary and Riichi furiten and find safe tiles for each opponent.
+7. **Play your first guided hand** — Draw `9p`, plan a discard, declare Riichi and claim Ron. Review the dealer payment and returned deposit. Try another example to win on the other end of the wait.
+
+Tap an underlined term or focus it with Tab for a definition. Escape dismisses the definition. Use **Shift+R** outside text fields to open or close Reference without losing your place. Use Tab to move between controls and Enter or Space to activate them. Select a wait again to remove it, then choose **Check waits**. The guide respects light and dark themes and your device’s reduced-motion setting.
+
+Lesson answers and checkmarks last only until reload or a profile switch. Practice adds no mastery, ranking or match-history credit. **Play my first real hand** starts a single hand with your current settings when the table is empty. If you already have a match, it returns you to that table. You can also continue to the Learning Path or explore skill drills.
+
 ## Simulation Lab and match review
 
 Use **Simulation Lab** from a coached turn or call, a recorded decision, the Analyzer or graded WWYD discard feedback. Pick two moves or run all legal actions over 32, 128, 256 or 512 paired deals. A legal riichi and a silent discard appear separately. Watch the progress meter or stop early. Repeating a run uses the same deals.

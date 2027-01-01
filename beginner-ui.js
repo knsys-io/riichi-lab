@@ -5,7 +5,7 @@ const BeginnerUI=(()=>{
   const link=()=>action('home','Beginner guide '+icon('arrow'),'text-btn bg-link');
   function banner(){
     return `<section class="bg-banner panel${s.collapsed?' compact':''}">
-      <button class="bg-toggle" data-action="beginner-toggle" aria-expanded="${!s.collapsed}" aria-controls="bg-intro">
+      <button data-no-hints class="bg-toggle" data-action="beginner-toggle" aria-expanded="${!s.collapsed}" aria-controls="bg-intro">
         <span>New to Mahjong? Start Here</span>${icon('down')}</button>
       <div id="bg-intro" ${s.collapsed?'hidden':''}>
         <span class="bg-art" aria-hidden="true">${tiles(M.parse('1s5p7z'))}</span>
@@ -134,11 +134,11 @@ const BeginnerUI=(()=>{
       ${step.declaration&&result?.ok?declaration():''}
       <h2 id="bg-question">${step.ask}</h2>
       <div class="bg-options" data-no-hints role="group" aria-labelledby="bg-question">${choices}</div>
-      ${step.multi&&!result?.ok?'<div class="bg-check">'+action('check','Check waits','primary')+'</div>':''}
+      ${step.multi&&!result?.ok?'<div class="bg-check" data-no-hints>'+action('check','Check waits','primary')+'</div>':''}
       ${s.hint&&!result?.ok?'<p id="bg-hint" tabindex="-1"><b>Hint</b> · '+step.hint+'</p>':''}
       ${result?`<div class="study-feedback${result.ok?'':' bg-error'}" role="status" tabindex="-1"><b>${result.ok?'Correct':'Try another choice'}</b><p>${result.text}</p></div>`:''}
-      <div class="bg-controls">${s.step?action('back','Previous'):action('home','All lessons')}
-        ${result?.ok?advance:action('hint',s.hint?'Hide hint':'Show hint')}</div></section>`,focus);
+      <div class="bg-controls" data-no-hints>${s.step?action('back','Previous'):action('home','All lessons')}
+        ${result?.ok?advance:'<button class="text-btn" data-action="beginner-hint" aria-expanded="'+s.hint+'">'+(s.hint?'Hide hint':'Show hint')+'</button>'}</div></section>`,focus);
   }
   function handle(arg){
     if(arg==='toggle'){

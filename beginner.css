@@ -122,3 +122,6 @@
   .bg-guide .bg-handoff{grid-template-columns:minmax(0,1fr);padding:10px}
   .bg-guide .bg-tally{padding:10px;font-size:14px}
 }
+
+.bg-guide :focus-visible,.bg-banner :focus-visible{outline:3px solid var(--green);outline-offset:3px}
+.bg-guide :is(.bg-mini,.bg-table) :focus-visible{outline-color:#ffdf9e}

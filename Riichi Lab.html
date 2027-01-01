@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-aNR7CCL15X373Ts6sC2fcRrjJRnb7HMGTpjVLSKQslU='; frame-src 'self' file:; connect-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-mgCZFph+2K8Zy3Qx4s9VWnnUggvDhvItI05Cds6rIKE='; frame-src 'self' file:; connect-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
   <title>Riichi Lab · Training</title>
   <style>*{box-sizing:border-box}
 :root{--ink:#192e2b;--muted:#60736f;--green:#096b58;--line:#e1e7e3;--pale:#e6f5ee;font:15px/1.45 "Segoe UI",system-ui,sans-serif;color:var(--ink);background:#f5f7f5}
@@ -1977,6 +1977,9 @@ header{background:var(--paper)}
   .bg-guide .bg-handoff{grid-template-columns:minmax(0,1fr);padding:10px}
   .bg-guide .bg-tally{padding:10px;font-size:14px}
 }
+
+.bg-guide :focus-visible,.bg-banner :focus-visible{outline:3px solid var(--green);outline-offset:3px}
+.bg-guide :is(.bg-mini,.bg-table) :focus-visible{outline-color:#ffdf9e}
 </style>
 </head>
 <body>
@@ -10971,7 +10974,7 @@ const BeginnerUI=(()=>{
   const link=()=>action('home','Beginner guide '+icon('arrow'),'text-btn bg-link');
   function banner(){
     return `<section class="bg-banner panel${s.collapsed?' compact':''}">
-      <button class="bg-toggle" data-action="beginner-toggle" aria-expanded="${!s.collapsed}" aria-controls="bg-intro">
+      <button data-no-hints class="bg-toggle" data-action="beginner-toggle" aria-expanded="${!s.collapsed}" aria-controls="bg-intro">
         <span>New to Mahjong? Start Here</span>${icon('down')}</button>
       <div id="bg-intro" ${s.collapsed?'hidden':''}>
         <span class="bg-art" aria-hidden="true">${tiles(M.parse('1s5p7z'))}</span>
@@ -11100,11 +11103,11 @@ const BeginnerUI=(()=>{
       ${step.declaration&&result?.ok?declaration():''}
       <h2 id="bg-question">${step.ask}</h2>
       <div class="bg-options" data-no-hints role="group" aria-labelledby="bg-question">${choices}</div>
-      ${step.multi&&!result?.ok?'<div class="bg-check">'+action('check','Check waits','primary')+'</div>':''}
+      ${step.multi&&!result?.ok?'<div class="bg-check" data-no-hints>'+action('check','Check waits','primary')+'</div>':''}
       ${s.hint&&!result?.ok?'<p id="bg-hint" tabindex="-1"><b>Hint</b> · '+step.hint+'</p>':''}
       ${result?`<div class="study-feedback${result.ok?'':' bg-error'}" role="status" tabindex="-1"><b>${result.ok?'Correct':'Try another choice'}</b><p>${result.text}</p></div>`:''}
-      <div class="bg-controls">${s.step?action('back','Previous'):action('home','All lessons')}
-        ${result?.ok?advance:action('hint',s.hint?'Hide hint':'Show hint')}</div></section>`,focus);
+      <div class="bg-controls" data-no-hints>${s.step?action('back','Previous'):action('home','All lessons')}
+        ${result?.ok?advance:'<button class="text-btn" data-action="beginner-hint" aria-expanded="'+s.hint+'">'+(s.hint?'Hide hint':'Show hint')+'</button>'}</div></section>`,focus);
   }
   function handle(arg){
     if(arg==='toggle'){
