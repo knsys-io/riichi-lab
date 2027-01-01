@@ -6,6 +6,7 @@ const B=require('./beginner');
 const M=require('./engine');
 const S=require('./score');
 const steps=B.lessons.flatMap(l=>l.steps);
+const clickAnswer=s=>s.multi?"click('beginner-pick_1');click('beginner-pick_3');click('beginner-check')":"click('beginner-pick_"+right(s)+"')";
 const right=s=>B.options(s).findIndex(g=>B.check(s,g).ok);
 const kind=code=>B.groupKind(M.parse(code));
 
@@ -22,9 +23,11 @@ test('all red fives have distinct physical codes and artwork examples',()=>{
   }
 });
 test('every step has one valid answer and useful guidance',()=>{
-  assert.equal(B.lessons.length,4);
+  assert.equal(B.lessons.length,6);
   for(const s of steps){
-    const responses=B.options(s).map(g=>B.check(s,g));
+    const choices=B.options(s);
+    const groups=s.multi?choices.reduce((sets,g)=>sets.concat(sets.map(a=>a.concat(g))),[[]]):choices;
+    const responses=groups.map(g=>B.check(s,g));
     assert.equal(responses.filter(r=>r.ok).length,1,s.title);
     assert.ok(s.hint&&responses.every(r=>r.text.length>15));
   }
@@ -85,10 +88,13 @@ test('lesson state rejects invalid destinations and resets hints on movement',()
   g.choose(90);assert.equal(g.state.pick,null);
   g.open(1);assert.equal(g.state.hint,false);
 });
-test('completion is scoped to this guide instance and stops after lesson four',()=>{
+test('completion is scoped to this guide instance and stops after lesson six',()=>{
   const g=B.create();
-  for(const step of steps){assert.equal(g.current(),step);g.choose(right(step));g.next();}
-  assert.deepEqual([...g.state.completed],[0,1,2,3]);assert.equal(g.next(),false);
+  for(const step of steps){assert.equal(g.current(),step);
+    if(step.multi){g.choose(1);g.choose(3);g.checkWaits();}
+    else g.choose(right(step));
+    g.next();}
+  assert.deepEqual([...g.state.completed],[0,1,2,3,4,5]);assert.equal(g.next(),false);
   assert.equal(B.create().state.completed.size,0);
 });
 
@@ -152,7 +158,7 @@ test('all lessons preserve active match, paused decks, course and profile storag
   const run=portable();
   run("saved.match=Match.create(4,()=>.42);start('daily');start('rules');go('home');persist();const prior=JSON.stringify(saved),disk=localStorage.getItem(saveKey);click('beginner-home');click('beginner-lesson_0')");
   for(const s of steps){
-    run("click('beginner-pick_"+right(s)+"')");
+    run(clickAnswer(s));
     if(s!==steps.at(-1))run("click('beginner-next')");
   }
   assert.match(run('page.innerHTML'),/Continue to Learning Path/);
@@ -304,4 +310,127 @@ test('miniature hands reset after reload without recording match history or rewa
   for(const step of turnSteps)run("click('beginner-pick_"+right(step)+"');click('beginner-next')");
   assert.ok(run('JSON.stringify(saved)===originalState'));
   const fresh=portable();assert.doesNotMatch(fresh("click('beginner-home');page.innerHTML"),/steps · Complete/);
+});
+
+const [reach,safety]=B.lessons.slice(4).map(l=>l.steps);
+const waiting=reach[0].show[0][1];
+const readyPlayer={hand:waiting,melds:[]};
+const waits=M.parse('36m');
+const position=B.practiceTable;
+const declare=g=>Match.discard(g,parsed('9p'),true);
+test('tenpai diagram is zero shanten with two exact waits',()=>{
+  assert.equal(M.distance(M.counts(waiting)),0);
+  assert.deepEqual(Match.waits(readyPlayer),waits);
+});
+test('both ends complete a scoring dragon hand',()=>{
+  for(const t of waits){
+    const r=S.score({hand:waiting.concat(t)});
+    assert.ok(r.valid&&r.yaku.some(y=>y.name==='Yakuhai'));
+  }
+});
+test('wait selection rejects missing, extra and duplicate tiles in any order',()=>{
+  for(const group of [[],M.parse('3m'),M.parse('336m'),M.parse('367m')])assert.equal(B.check(reach[1],group).ok,false);
+  assert.ok(B.check(reach[1],M.parse('63m')).ok);
+});
+test('editing a wait selection clears errors and requires explicit submission',()=>{
+  const g=B.create();g.open(4,1);g.choose(1);g.checkWaits();assert.equal(g.next(),false);
+  g.choose(2);g.choose(2);g.choose(3);assert.equal(g.state.pick,null);
+  assert.equal(g.next(),false);g.checkWaits();assert.ok(g.next());assert.deepEqual(g.state.selected,[]);
+});
+test('portable picker exposes pressed state and submits both ends',()=>{
+  const run=portable();
+  run("click('beginner-home');click('beginner-lesson_4');click('beginner-pick_0');click('beginner-next');click('beginner-pick_1')");
+  assert.match(run('page.innerHTML'),/aria-pressed="true"/);
+  assert.match(run("click('beginner-check');page.innerHTML"),/Try another choice/);
+  assert.match(run("click('beginner-pick_3');click('beginner-check');page.innerHTML"),/two-sided wait/);
+});
+test('closed hand qualifies with precisely four draws and 1000 points',()=>{
+  const g=position('declare');g.scores[0]=1000;g.wall.length=4;declare(g);assert.equal(g.pending,true);
+});
+test('insufficient deposit or too few draws prevents declaration',()=>{
+  for(const [score,draws] of [[900,4],[1000,3]]){
+    const g=position('declare');g.scores[0]=score;g.wall.length=draws;
+    assert.throws(()=>declare(g),/Illegal riichi/);
+  }
+});
+test('open dragon Pon retains waits but prevents riichi',()=>{
+  const g=position('open'),p=g.players[0];assert.throws(()=>declare(g),/Illegal riichi/);
+  assert.deepEqual(p.melds,[M.parse('777z')]);assert.deepEqual(Match.waits({...p,hand:p.hand.slice(0,-1)}),waits);
+  assert.match(reach[3].text,/concealed Kan/);
+});
+test('only the taught declaration choice leaves tenpai',()=>{
+  for(const group of B.options(reach[4])){
+    const g=position('declare'),attempt=()=>Match.discard(g,group[0],true);
+    if(B.check(reach[4],group).ok){attempt();assert.deepEqual(Match.waits(g.players[0]),waits);}
+    else assert.throws(attempt,/Illegal riichi/);
+  }
+});
+test('accepted deposit and sideways discard belong to East',()=>{
+  const g=position('declare','accepted'),p=g.players[0];
+  assert.ok(p.riichi);assert.equal(p.river[p.declared],parsed('9p'));
+  assert.equal(g.sticks,1);assert.equal(g.scores[0],24000);
+});
+test('declaration graphic appears only after a correct discard',()=>{
+  const run=portable();run("click('beginner-home');click('beginner-lesson_4')");
+  for(const s of reach.slice(0,4))run(clickAnswer(s)+";click('beginner-next')");
+  assert.doesNotMatch(run("click('beginner-pick_0');page.innerHTML"),/bg-sideways|bg-stick/);
+  assert.match(run("click('beginner-pick_1');page.innerHTML"),/24,000[\s\S]*bg-sideways[\s\S]*data-code="9p"[\s\S]*bg-stick/);
+});
+test('sideways orientation remains static when reduced motion is requested',()=>{
+  const css=fs.readFileSync('beginner.css','utf8');
+  assert.match(css,/bg-sideways\{[^}]+rotate\(90deg\)/);
+  assert.match(css,/prefers-reduced-motion:no-preference\)\{\s*@keyframes bg-declare/);
+});
+test('locked example permits only the new 8p discard',()=>{
+  const g=position('lockDraw','draw');
+  assert.equal(g.players[0].hand.at(-1),parsed('8p'));
+  assert.throws(()=>Match.discard(g,parsed('5m')),/Illegal discard/);
+  Match.discard(g,parsed(reach[5].target));assert.equal(g.last.tile,parsed('8p'));
+});
+test('uninterrupted first ron earns Ippatsu and only settlement exposes ura',()=>{
+  const g=position('declare','south'),r=Match.win(g,0,false);
+  assert.ok(r.yaku.some(y=>y.name===reach[6].answer));assert.deepEqual(r.ura,[]);
+  assert.deepEqual(Match.win(g,0,false,true).ura,[g.dead[9]]);
+});
+test('discarded 3m blocks ron on 6m despite qualifying yaku',()=>{
+  const g=position('river','south'),r=Match.win(g,0,false);
+  assert.deepEqual(g.players[0].river,safety[0].show[1][1]);assert.equal(g.last.tile,parsed('6m'));
+  assert.ok(r.valid&&r.blocked);assert.ok(!Match.reactions(g,0).some(a=>a.type==='Ron'));
+});
+test('same river allows a 6m self draw',()=>{
+  const g=position('river','draw'),r=Match.win(g,0,true);
+  assert.equal(g.players[0].hand.at(-1),parsed('6m'));assert.ok(r.valid&&!r.blocked);
+});
+test('before and after riichi the first passed 3m really allows ron',()=>{
+  for(const id of ['pass','declare']){
+    const g=position(id,'south');assert.equal(g.last.tile,parsed('3m'));
+    assert.ok(Match.reactions(g,0).some(a=>a.type==='Ron'));
+  }
+});
+test('temporary furiten blocks West and clears on next draw',()=>{
+  const g=position('pass','west');assert.equal(g.last.tile,parsed('6m'));
+  assert.ok(g.players[0].temporary&&Match.win(g,0,false).blocked);
+  assert.equal(position('pass','draw').players[0].temporary,false);
+});
+test('riichi furiten remains locked after drawing but allows tsumo',()=>{
+  assert.ok(Match.win(position('declare','west'),0,false).blocked);
+  const g=position('declare','draw'),p=g.players[0],r=Match.win(g,0,true);
+  assert.ok(p.locked&&!p.temporary&&r.valid&&!r.blocked);
+});
+test('genbutsu exercise has exactly one confirmed safe choice',()=>{
+  const s=safety[4],river=s.show[0][1];
+  for(const group of B.options(s))assert.equal(M.risk(group[0],{river},M.counts(river)).value===0,B.check(s,group).ok);
+});
+test('South’s genbutsu can still deal into West',()=>{
+  const rivers=safety[5].show.map(x=>x[1]),visible=M.counts(rivers.flat());
+  const risks=rivers.map(river=>M.risk(parsed('3m'),{river,riichi:true},visible).value);
+  assert.equal(risks[0],0);assert.ok(risks[1]>0);
+});
+test('scripted practice draws conserve every physical tile and isolate state',()=>{
+  for(const id of ['declare','open','river','pass','lockDraw']){
+    const g=position(id,'draw');
+    const tiles=g.players.flatMap(p=>p.hand.concat(p.river,p.melds.flat())).concat(g.wall,g.dead);
+    assert.deepEqual(tiles.sort(M.compare),M.wall(false).sort(M.compare));
+    g.players[0].hand.pop();assert.equal(position(id).players[0].hand.length,id==='open'?11:14);
+  }
 });

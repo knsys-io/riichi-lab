@@ -96,3 +96,16 @@
   .bg-hand .bg-set .tile{width:clamp(26px,8vw,34px)}
   .bg-option:not(:has(.tile)){padding-inline:18px}
 }
+
+/* Wait selection and declaration use the same tile faces as the table. */
+.bg-guide .bg-option[aria-pressed="true"]{border-color:var(--green);background:var(--pale);box-shadow:inset 0 -4px var(--green)}
+.bg-guide .bg-check{display:flex;justify-content:center;margin-top:14px}
+.bg-guide .bg-declaration{display:grid;justify-items:center;gap:9px;text-align:center;padding:14px;background:#0b473d;color:#fff;border-radius:12px}
+.bg-declaration strong{color:#ffdf9e}
+.bg-declaration .bg-sideways{display:grid;place-items:center;width:78px;height:60px;transform:rotate(90deg)}
+.bg-sideways .tile{width:40px}
+.bg-declaration .bg-stick{width:92px;height:10px;border-radius:3px;background:radial-gradient(circle,#c02432 3px,#fff 3.5px);box-shadow:0 2px 0 #ccbfa5}
+@media(prefers-reduced-motion:no-preference){
+  @keyframes bg-declare{from{transform:rotate(0deg)}}
+  .bg-declaration .bg-sideways{animation:bg-declare .4s ease-out}
+}

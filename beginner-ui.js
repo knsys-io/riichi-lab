@@ -9,7 +9,7 @@ const BeginnerUI=(()=>{
         <span>New to Mahjong? Start Here</span>${icon('down')}</button>
       <div id="bg-intro" ${s.collapsed?'hidden':''}>
         <span class="bg-art" aria-hidden="true">${tiles(M.parse('1s5p7z'))}</span>
-        <span>Explore tiles, turns, calls and winning hands in four short lessons.</span>
+        <span>Explore tiles, calls, winning hands, Riichi and safety in six short lessons.</span>
         ${action('home','Start learning '+icon('arrow'),'primary')}
       </div></section>`;
   }
@@ -25,7 +25,7 @@ const BeginnerUI=(()=>{
       <p>Choose a lesson. You can try each example as often as you like. Checkmarks last until you reload.</p>
       <div class="bg-lessons">${lessons.map((l,i)=>`<article class="panel block">
         <div class="eyebrow">Lesson ${i+1} · ${l.steps.length} steps${s.completed.has(i)?' · Complete':''}</div>
-        <h2>${l.title}</h2><div class="bg-sample" aria-hidden="true">${tiles(M.parse(['1m2p3s1z','456p77z','345m1z','777z'][i]))}</div>
+        <h2>${l.title}</h2><div class="bg-sample" aria-hidden="true">${tiles(M.parse(['1m2p3s1z','456p77z','345m1z','777z','3456m','3m6m9p'][i]))}</div>
         <p>${l.summary}</p>${action('lesson_'+i,s.completed.has(i)?'Practice again':'Start lesson '+(i+1),'primary')}</article>`).join('')}</div>
       <div class="film-tools">${btn('course-home','Explore the Learning Path','text-btn')}</div>`);
   }
@@ -73,23 +73,35 @@ const BeginnerUI=(()=>{
       '<div class="bg-comparison">'+cards+'</div>'+
       (step.bonus?'<div class="bg-bonus">Indicator '+tile(M.parse('3p')[0])+' → Dora '+tile(M.parse('4p')[0])+'</div>':'');
   }
+  function declaration(){
+    const g=Beginner.practiceTable('declare','accepted'),p=g.players[0];
+    return `<div class="bg-declaration">
+      <strong>Riichi · ${g.scores[0].toLocaleString('en-US')} points</strong>
+      <span class="bg-sideways">${tile(p.river[p.declared])}</span>
+      <span class="bg-stick" aria-hidden="true"></span>
+      <small>9p sideways · 1,000 points deposited</small>
+    </div>`;
+  }
   function lesson(focus){
     const l=lessons[s.lesson],step=guide.current(),n=s.step+1,last=n===l.steps.length,done=last&&s.lesson===lessons.length-1;
     const result=s.pick;
     const show=step.kind==='finish'&&result?.ok?step.show.concat([['Fourth meld',groups(step.choices)[result.i]]]):step.show;
     const choices=Beginner.options(step).map((g,i)=>{
-      const chosen=result?.i===i;
-      return `<button data-action="beginner-pick_${i}" class="bg-option${chosen?result.ok?' correct':' wrong':''}" ${result?.ok?'disabled':''}>
-        ${typeof g==='string'?g:tiles(g)}${chosen?icon(result.ok?'check':'close'):''}</button>`;
+      const chosen=step.multi?s.selected.includes(g[0]):result?.i===i;
+      const pressed=step.multi?'aria-pressed="'+chosen+'"':'';
+      return `<button data-action="beginner-pick_${i}" ${pressed} class="bg-option${chosen&&result&&!step.multi?result.ok?' correct':' wrong':''}" ${result?.ok?'disabled':''}>
+        ${typeof g==='string'?g:tiles(g)}${chosen?icon(result&&!result.ok&&!step.multi?'close':'check'):''}</button>`;
     }).join('');
     const advance=done?btn('course-home','Continue to Learning Path','primary'):action('next',last?'Start lesson '+(s.lesson+2):'Next step '+icon('arrow'),'primary');
     render(`<div class="section-title">${action('home','← Beginner guide')}<span>Lesson ${s.lesson+1} · Step ${n} of ${l.steps.length}</span></div>
       <section class="panel block chapter"><progress max="${l.steps.length}" value="${s.step+Number(!!result?.ok)}" aria-label="Lesson progress"></progress>
       <h1 tabindex="-1">${step.title}</h1><p>${step.text}</p>
       ${step.scene?miniature(step.scene,result?.ok):step.examples?compareHands(step,result?.ok):
-        '<div class="bg-table">'+show.map(example).join('')+'</div>'}
+        '<div class="bg-table">'+(step.declaration&&result?.ok?show.slice(0,1):show).map(example).join('')+'</div>'}
+      ${step.declaration&&result?.ok?declaration():''}
       <h2 id="bg-question">${step.ask}</h2>
       <div class="bg-options" data-no-hints role="group" aria-labelledby="bg-question">${choices}</div>
+      ${step.multi&&!result?.ok?'<div class="bg-check">'+action('check','Check waits','primary')+'</div>':''}
       ${s.hint&&!result?.ok?'<p id="bg-hint" tabindex="-1"><b>Hint</b> · '+step.hint+'</p>':''}
       ${result?`<div class="study-feedback${result.ok?'':' bg-error'}" role="status" tabindex="-1"><b>${result.ok?'Correct':'Try another choice'}</b><p>${result.text}</p></div>`:''}
       <div class="bg-controls">${s.step?action('back','Previous'):action('home','All lessons')}
@@ -105,7 +117,11 @@ const BeginnerUI=(()=>{
     if(arg==='back'&&guide.open(s.lesson,s.step-1))return lesson();
     if(arg==='next'&&guide.next())return lesson();
     if(arg==='hint'){s.hint=!s.hint;return lesson(s.hint?'#bg-hint':'[data-action="beginner-hint"]');}
-    if(/^pick_\d+$/.test(arg)){guide.choose(Number(arg.slice(5)));lesson('.study-feedback');}
+    if(arg==='check'){guide.checkWaits();return lesson('.study-feedback');}
+    if(/^pick_\d+$/.test(arg)){
+      guide.choose(Number(arg.slice(5)));
+      lesson(s.pick?'.study-feedback':'[data-action="beginner-'+arg+'"]');
+    }
   }
   return {handle,banner,link};
 })();

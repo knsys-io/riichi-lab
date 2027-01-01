@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-BhxBg34CtHbHuLTz3fM04xwXl6YZ8KSE4RIXV0SyMn0='; frame-src 'self' file:; connect-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-D6aluQ2emg+A6XneF8hj8ktFqdcO4Kbn56psmAYOHkU='; frame-src 'self' file:; connect-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
   <title>Riichi Lab · Training</title>
   <style>*{box-sizing:border-box}
 :root{--ink:#192e2b;--muted:#60736f;--green:#096b58;--line:#e1e7e3;--pale:#e6f5ee;font:15px/1.45 "Segoe UI",system-ui,sans-serif;color:var(--ink);background:#f5f7f5}
@@ -1950,6 +1950,19 @@ header{background:var(--paper)}
   .bg-rack>span:first-child{flex-basis:100%}
   .bg-hand .bg-set .tile{width:clamp(26px,8vw,34px)}
   .bg-option:not(:has(.tile)){padding-inline:18px}
+}
+
+/* Wait selection and declaration use the same tile faces as the table. */
+.bg-guide .bg-option[aria-pressed="true"]{border-color:var(--green);background:var(--pale);box-shadow:inset 0 -4px var(--green)}
+.bg-guide .bg-check{display:flex;justify-content:center;margin-top:14px}
+.bg-guide .bg-declaration{display:grid;justify-items:center;gap:9px;text-align:center;padding:14px;background:#0b473d;color:#fff;border-radius:12px}
+.bg-declaration strong{color:#ffdf9e}
+.bg-declaration .bg-sideways{display:grid;place-items:center;width:78px;height:60px;transform:rotate(90deg)}
+.bg-sideways .tile{width:40px}
+.bg-declaration .bg-stick{width:92px;height:10px;border-radius:3px;background:radial-gradient(circle,#c02432 3px,#fff 3.5px);box-shadow:0 2px 0 #ccbfa5}
+@media(prefers-reduced-motion:no-preference){
+  @keyframes bg-declare{from{transform:rotate(0deg)}}
+  .bg-declaration .bg-sideways{animation:bg-declare .4s ease-out}
 }
 </style>
 </head>
@@ -10514,7 +10527,7 @@ const Blind=(()=>{
 })();
 
 ;
-// The guide has no profile, timers or match. Examples use physical tile IDs.
+// The guide uses isolated examples with physical tile IDs and no profile or timers.
 const Beginner=((m,match,sc)=>{
   const groups=text=>text.split(' ').map(m.parse);
   const standard=groups('123m 456p 789s 555z 22p');
@@ -10612,7 +10625,8 @@ const Beginner=((m,match,sc)=>{
     }
     const call=calls[id],demo=cases[id]?example(id).input:null;
     const from=call?call[2]:demo&&!demo.tsumo?2:0;
-    const hand=call?m.parse(call[0]):demo?demo.hand.slice():m.parse('12345m456p789s55z9p');
+    const practice=['practice','river','lockDraw'].includes(id);
+    const hand=practice?rack[1].concat(tile(id==='river'?'3m':'9p')):call?m.parse(call[0]):demo?demo.hand.slice():m.parse('12345m456p789s55z9p');
     const offered=call?m.parse(call[1])[0]:from?hand.pop():null;
     p.hand=hand.map(take);
     p.melds=demo?.melds.map(g=>g.map(take))||[];
@@ -10624,9 +10638,10 @@ const Beginner=((m,match,sc)=>{
       g.last={from,tile:offered};g.turn=from;g.phase='react';
     }
     const visible=take(indicator);
+    const draws=practice?m.parse(id==='river'?'6m8p1s6m':id==='lockDraw'?'7p8s1s8p':'36m1s6m').map(take):[];
     for(const opponent of g.players.slice(1))opponent.hand=bag.splice(0,13);
     g.dead=bag.splice(0,13);g.dead.splice(4,0,visible);
-    g.wall=bag;
+    g.wall=bag.concat(draws.reverse());
     if(id==='start'){g.wall.push(p.hand.pop());g.phase='beforeDraw';}
     if(id==='response')match.discard(g,p.hand.at(-1));
     return g;
@@ -10722,8 +10737,100 @@ const Beginner=((m,match,sc)=>{
   ];
   lessons.push({title:'How a turn works',summary:'Draw, discard, call or pass at a miniature table.',steps:turns},
     {title:'Why can’t I win? Understanding Yaku',summary:'Compare complete hands and find five ways to qualify for a win.',steps:yaku});
+  // The same ready shape runs through both lessons. Script the draws, then let
+  // the normal discard/response loop handle deposits and furiten.
+  const ready=groups('45m 123p 789s 777z 22s');
+  const rack=['Your hand',ready.flat(),ready];
+  const waits=match.waits({hand:rack[1],melds:[]});
+  const tile=code=>m.parse(code)[0];
+  function practiceTable(id,stage='turn'){
+    const g=table(['river','lockDraw'].includes(id)?id:'practice'),p=g.players[0];
+    if(id==='open'){
+      p.melds.push(p.hand.splice(p.hand.indexOf(tile('7z')),3));
+      return g;
+    }
+    if(stage==='turn')return g;
+    const pass=()=>match.resolve(g,null,false,()=>null);
+    const discardDraw=()=>match.discard(g,g.players[g.turn].hand.at(-1));
+    match.discard(g,p.hand.at(-1),id==='declare'||id==='lockDraw');
+    pass();
+    if(stage==='accepted')return g;
+    discardDraw();
+    if(stage==='south')return g;
+    pass();
+    discardDraw();
+    if(stage==='west')return g;
+    pass();
+    discardDraw();
+    pass(); // East draws again.
+    return g;
+  }
+  const readySteps=[
+    {title:'One tile from winning',show:[rack],
+      text:'Shanten counts how many improvements you need to reach a ready hand. At one shanten you need one more improvement. At zero you are in tenpai. Here only the 4–5 of Characters needs finishing.',
+      ask:'What is this hand’s shanten?',answers:['Zero · tenpai','One','Two'],answer:'Zero · tenpai',
+      hint:'One more tile can finish the whole hand.',why:'Zero means ready. You still need a winning tile and a yaku. The red dragon triplet gives this hand Yakuhai.'},
+    {title:'Find both ends',show:[rack],multi:true,choices:'2m 3m 4m 6m 7m',
+      text:'A wait is a tile that completes your shape. Try adding one tile at a time to 4–5. Tap again to undo a choice.',
+      ask:'Select all winning tiles, then check your waits.',
+      hint:'Build three consecutive numbers ending at 5 or starting at 4.',why:'3m makes 3–4–5 and 6m makes 4–5–6. This is a two-sided wait.'},
+    {title:'Can you declare Riichi?',show:[rack,['Draw',m.parse('9p')]],
+      text:'Riichi gives a closed hand a yaku. Your discard must leave tenpai. You need at least 1,000 points and four tiles left in the live wall. You have 25,000 points and 69 draws left.',
+      ask:'Can you declare with this closed hand?',answers:['Yes','No'],answer:'Yes',
+      hint:'Look for a tile outside the ready shape.',why:'Yes. You can discard the extra tile and keep both waits. Declaring is optional.'},
+    {title:'What counts as closed?',show:[['Concealed tiles',[],ready.filter((_,i)=>i!==3)],['Open Pon',ready[3]],['Draw',m.parse('9p')]],
+      text:'Imagine you called Pon for the red dragons. Chii, Pon and open Kan open your hand. A concealed Kan made entirely from your own tiles keeps it closed.',
+      ask:'Can this hand declare Riichi after the Pon?',answers:['Yes','No'],answer:'No',
+      hint:'The dragons came from a call.',why:'The open Pon rules out Riichi. You still have Yakuhai and can win with that yaku.'},
+    {title:'Place your Riichi stick',show:[rack,['Draw',m.parse('9p')]],declaration:true,
+      text:'Say “Riichi” and turn the declaration discard sideways. If nobody wins on it, put a 1,000-point stick on the table. The next winner collects the deposits.',
+      ask:'Which discard keeps both winning tiles?',choices:'4m 9p 2s',target:'9p',
+      hint:'Keep 4–5 and the pair of Bamboo.',why:'9p goes sideways. The declaration stands and your score drops from 25,000 to 24,000. You still wait on 3m and 6m.'},
+    {title:'Your hand is locked',show:[rack,['Next draw',m.parse('8p')]],
+      text:'After Riichi you cannot call Chii, Pon or open Kan. Normally you win or discard exactly what you draw. A concealed Kan is possible only under strict conditions that preserve the waits and hand structure.',
+      ask:'You draw 8p. What must you discard?',choices:'5m 8p 2s',target:'8p',
+      hint:'8p cannot win here or complete a quad.',why:'Return the new 8p. You cannot switch to a different wait.'},
+    {title:'Two possible bonuses',show:[rack,['South discards',m.parse('3m')]],
+      text:'Ippatsu adds one han for winning within the first uninterrupted turn after Riichi, through your next draw. A call or Kan cancels it. On a Riichi win, reveal the hidden indicators under the visible ones to count extra bonuses called ura-dora.',
+      ask:'South discards 3m immediately after your Riichi. No calls occurred. Which bonus is certain if you win?',
+      answers:['Ippatsu','An extra ura-dora'],answer:'Ippatsu',
+      hint:'A hidden indicator might point to a tile you do not hold.',why:'The timing earns Ippatsu. You check ura-dora after winning, but they may add nothing.'}
+  ];
+  const safety=[
+    {title:'You discarded one of your waits',show:[rack,['Your river',m.parse('3m')],['South discards',m.parse('6m')]],
+      text:'You wait on 3m and 6m. Earlier you discarded 3m. This puts you in discard furiten. If any current winning tile is in your own river, you cannot win by Ron on any of your waits.',
+      ask:'Can you call Ron on South’s 6m?',answers:['Ron','Pass'],answer:'Pass',
+      hint:'Check both waits against your entire discard history.',why:'Even 6m is blocked. Before Riichi you may change your hand to a wait that no longer overlaps your discards.'},
+    {title:'A draw still counts',show:[rack,['Your river',m.parse('3m')],['Your draw',m.parse('6m')]],
+      text:'Same wait and same river. This time you draw the 6m yourself.',
+      ask:'Which win is legal?',answers:['Ron','Tsumo','Neither'],answer:'Tsumo',
+      hint:'Furiten restricts winning on someone else’s discard.',why:'Tsumo stays legal in furiten. The dragons already give you a yaku.'},
+    ...[false,true].map(locked=>({
+      title:locked?'Passing after Riichi':'Passing before Riichi',
+      show:[rack,['South · you passed',m.parse('3m')],['West discards',m.parse('6m')]],
+      text:'New hand. Your only discard was 9p. '+(locked?'You declared Riichi on it.':'You have not declared Riichi.')+' You pass a legal Ron on 3m. Before your next draw West discards 6m.',
+      ask:'How long is Ron blocked?',answers:['Only on 3m','Until your next draw','For the rest of this hand'],
+      answer:locked?'For the rest of this hand':'Until your next draw',
+      hint:locked?'Riichi locks in a missed win.':'Your next draw clears temporary furiten.',
+      why:locked?'Riichi furiten lasts through the hand, even after your next draw. You can still win by Tsumo.':'Temporary furiten blocks both waits until your next draw. West’s discard comes too early.'
+    })),
+    {title:'Look for genbutsu',show:[['South’s river',m.parse('38m1s')],['West’s river',m.parse('9p4s')]],
+      text:'A tile an opponent already discarded is genbutsu against that player. Their own discard would put them in furiten if they waited on it.',
+      ask:'Which tile is confirmed safe against South?',choices:'6m 3m 9p',target:'3m',
+      hint:'Find an exact match in South’s river.',why:'South discarded 3m. Another 3m cannot deal into South.'},
+    {title:'Check each opponent separately',show:[['South’s river',m.parse('38m1s')],['West’s river',m.parse('9p4s')]],
+      text:'South and West are both in Riichi. You have another 3m. South discarded one, but West did not. You have no other safety information.',
+      ask:'Who might still win on your 3m?',answers:['South','West','Neither'],answer:'West',
+      hint:'Each player has a separate discard history.',why:'West could still be waiting for 3m. Check each threat separately. The Defense Academy covers more advanced reads.'}
+  ];
+  lessons.push({title:'Tenpai and Riichi',summary:'Find your waits and make a sideways declaration discard.',steps:readySteps},
+    {title:'Furiten and basic safety',summary:'Know when Ron is blocked and find safe discards.',steps:safety});
   const options=step=>step.answers||groups(step.choices);
   function check(step,group){
+    if(step.multi){
+      const ok=group.length===waits.length&&waits.every(t=>group.includes(t));
+      return {ok,text:ok?step.why:step.hint};
+    }
     if(step.answers){
       const ok=group===step.answer;
       return {ok,text:ok?step.why:step.hint};
@@ -10744,25 +10851,37 @@ const Beginner=((m,match,sc)=>{
     return {ok,text};
   }
   function create(){
-    const state={lesson:0,step:0,hint:false,pick:null,completed:new Set(),collapsed:false};
+    const state={lesson:0,step:0,hint:false,pick:null,selected:[],completed:new Set(),collapsed:false};
     const current=()=>lessons[state.lesson].steps[state.step];
     function open(lesson,step=0){
       if(!Number.isInteger(lesson)||!Number.isInteger(step)||!lessons[lesson]?.steps[step])return false;
-      Object.assign(state,{lesson,step,hint:false,pick:null});return true;
+      Object.assign(state,{lesson,step,hint:false,pick:null,selected:[]});return true;
     }
     function choose(i){
       const choices=options(current());
       if(state.pick?.ok||!Number.isInteger(i)||!choices[i])return;
-      state.pick={i,...check(current(),choices[i])};
+      if(current().multi){
+        const t=choices[i][0];
+        state.selected=state.selected.includes(t)?state.selected.filter(x=>x!==t):state.selected.concat(t);
+        state.pick=null;
+        return;
+      }
+      submit(i,choices[i]);
+    }
+    function checkWaits(){
+      if(current().multi&&!state.pick?.ok)submit(null,state.selected);
+    }
+    function submit(i,group){
+      state.pick={i,...check(current(),group)};
       if(state.pick.ok&&state.step===lessons[state.lesson].steps.length-1)state.completed.add(state.lesson);
     }
     function next(){
       if(!state.pick?.ok)return false;
       return open(state.lesson,state.step+1)||open(state.lesson+1);
     }
-    return {state,current,open,choose,next};
+    return {state,current,open,choose,checkWaits,next};
   }
-  return {options,example,table,scene,lessons,examples,standard,pairs,orphans,groups,groupKind,standardShape,check,create};
+  return {options,practiceTable,example,table,scene,lessons,examples,standard,pairs,orphans,groups,groupKind,standardShape,check,create};
 })(typeof module==='undefined'?Mahjong:require('./engine'),
   typeof module==='undefined'?Match:require('./match'),
   typeof module==='undefined'?Scoring:require('./score'));
@@ -10780,7 +10899,7 @@ const BeginnerUI=(()=>{
         <span>New to Mahjong? Start Here</span>${icon('down')}</button>
       <div id="bg-intro" ${s.collapsed?'hidden':''}>
         <span class="bg-art" aria-hidden="true">${tiles(M.parse('1s5p7z'))}</span>
-        <span>Explore tiles, turns, calls and winning hands in four short lessons.</span>
+        <span>Explore tiles, calls, winning hands, Riichi and safety in six short lessons.</span>
         ${action('home','Start learning '+icon('arrow'),'primary')}
       </div></section>`;
   }
@@ -10796,7 +10915,7 @@ const BeginnerUI=(()=>{
       <p>Choose a lesson. You can try each example as often as you like. Checkmarks last until you reload.</p>
       <div class="bg-lessons">${lessons.map((l,i)=>`<article class="panel block">
         <div class="eyebrow">Lesson ${i+1} · ${l.steps.length} steps${s.completed.has(i)?' · Complete':''}</div>
-        <h2>${l.title}</h2><div class="bg-sample" aria-hidden="true">${tiles(M.parse(['1m2p3s1z','456p77z','345m1z','777z'][i]))}</div>
+        <h2>${l.title}</h2><div class="bg-sample" aria-hidden="true">${tiles(M.parse(['1m2p3s1z','456p77z','345m1z','777z','3456m','3m6m9p'][i]))}</div>
         <p>${l.summary}</p>${action('lesson_'+i,s.completed.has(i)?'Practice again':'Start lesson '+(i+1),'primary')}</article>`).join('')}</div>
       <div class="film-tools">${btn('course-home','Explore the Learning Path','text-btn')}</div>`);
   }
@@ -10844,23 +10963,35 @@ const BeginnerUI=(()=>{
       '<div class="bg-comparison">'+cards+'</div>'+
       (step.bonus?'<div class="bg-bonus">Indicator '+tile(M.parse('3p')[0])+' → Dora '+tile(M.parse('4p')[0])+'</div>':'');
   }
+  function declaration(){
+    const g=Beginner.practiceTable('declare','accepted'),p=g.players[0];
+    return `<div class="bg-declaration">
+      <strong>Riichi · ${g.scores[0].toLocaleString('en-US')} points</strong>
+      <span class="bg-sideways">${tile(p.river[p.declared])}</span>
+      <span class="bg-stick" aria-hidden="true"></span>
+      <small>9p sideways · 1,000 points deposited</small>
+    </div>`;
+  }
   function lesson(focus){
     const l=lessons[s.lesson],step=guide.current(),n=s.step+1,last=n===l.steps.length,done=last&&s.lesson===lessons.length-1;
     const result=s.pick;
     const show=step.kind==='finish'&&result?.ok?step.show.concat([['Fourth meld',groups(step.choices)[result.i]]]):step.show;
     const choices=Beginner.options(step).map((g,i)=>{
-      const chosen=result?.i===i;
-      return `<button data-action="beginner-pick_${i}" class="bg-option${chosen?result.ok?' correct':' wrong':''}" ${result?.ok?'disabled':''}>
-        ${typeof g==='string'?g:tiles(g)}${chosen?icon(result.ok?'check':'close'):''}</button>`;
+      const chosen=step.multi?s.selected.includes(g[0]):result?.i===i;
+      const pressed=step.multi?'aria-pressed="'+chosen+'"':'';
+      return `<button data-action="beginner-pick_${i}" ${pressed} class="bg-option${chosen&&result&&!step.multi?result.ok?' correct':' wrong':''}" ${result?.ok?'disabled':''}>
+        ${typeof g==='string'?g:tiles(g)}${chosen?icon(result&&!result.ok&&!step.multi?'close':'check'):''}</button>`;
     }).join('');
     const advance=done?btn('course-home','Continue to Learning Path','primary'):action('next',last?'Start lesson '+(s.lesson+2):'Next step '+icon('arrow'),'primary');
     render(`<div class="section-title">${action('home','← Beginner guide')}<span>Lesson ${s.lesson+1} · Step ${n} of ${l.steps.length}</span></div>
       <section class="panel block chapter"><progress max="${l.steps.length}" value="${s.step+Number(!!result?.ok)}" aria-label="Lesson progress"></progress>
       <h1 tabindex="-1">${step.title}</h1><p>${step.text}</p>
       ${step.scene?miniature(step.scene,result?.ok):step.examples?compareHands(step,result?.ok):
-        '<div class="bg-table">'+show.map(example).join('')+'</div>'}
+        '<div class="bg-table">'+(step.declaration&&result?.ok?show.slice(0,1):show).map(example).join('')+'</div>'}
+      ${step.declaration&&result?.ok?declaration():''}
       <h2 id="bg-question">${step.ask}</h2>
       <div class="bg-options" data-no-hints role="group" aria-labelledby="bg-question">${choices}</div>
+      ${step.multi&&!result?.ok?'<div class="bg-check">'+action('check','Check waits','primary')+'</div>':''}
       ${s.hint&&!result?.ok?'<p id="bg-hint" tabindex="-1"><b>Hint</b> · '+step.hint+'</p>':''}
       ${result?`<div class="study-feedback${result.ok?'':' bg-error'}" role="status" tabindex="-1"><b>${result.ok?'Correct':'Try another choice'}</b><p>${result.text}</p></div>`:''}
       <div class="bg-controls">${s.step?action('back','Previous'):action('home','All lessons')}
@@ -10876,7 +11007,11 @@ const BeginnerUI=(()=>{
     if(arg==='back'&&guide.open(s.lesson,s.step-1))return lesson();
     if(arg==='next'&&guide.next())return lesson();
     if(arg==='hint'){s.hint=!s.hint;return lesson(s.hint?'#bg-hint':'[data-action="beginner-hint"]');}
-    if(/^pick_\d+$/.test(arg)){guide.choose(Number(arg.slice(5)));lesson('.study-feedback');}
+    if(arg==='check'){guide.checkWaits();return lesson('.study-feedback');}
+    if(/^pick_\d+$/.test(arg)){
+      guide.choose(Number(arg.slice(5)));
+      lesson(s.pick?'.study-feedback':'[data-action="beginner-'+arg+'"]');
+    }
   }
   return {handle,banner,link};
 })();
